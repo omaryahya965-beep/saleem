@@ -1010,3 +1010,12 @@ Per-stream notes: `docs/transformation/notes/*.md`.
     not require what the rule checks): SA-BANK-022, SAMA-ADV-05-2, SAMA-ADV-05-8, SAMA-ADV-09, SAMA-ADV-10,
     SAMA-ADV-13, CMA-CMI-35-RETAIL, SA-CMA-008, SA-CMA-015. They leave the advisory tier; 36 stay advisory.
   - Wording mismatches are flagged for legal review; rule obligations are not rewritten by engineers.
+- **D247. Seats and honest plan claims (BE).**
+  - A seat is an active internal member (owner, admin, compliance lead, reviewer, legal, creator, viewer); an open
+    internal invitation reserves one (not in the demo sandbox); external partners take none (partner-link count
+    instead). Enforced by BEFORE triggers on `org_invites` and `org_members` under a per-org advisory lock, so
+    simultaneous invitations cannot both take the last seat (`seat_limit`). Plan changes below the team size are
+    blocked (`seats_over_limit`); orgs already over keep their members but cannot add any.
+  - Entitlement audit (`SALEEM_BUSINESS_MODEL.md` §3.1): "priority processing" removed (no queue exists); history
+    and version export moved to "every plan includes"; risk acceptance and audit export included from Team; SLA and
+    dedicated rule packs "by contract"; the unused voice meter removed from /billing.

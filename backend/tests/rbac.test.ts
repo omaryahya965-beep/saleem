@@ -81,6 +81,9 @@ describe.skipIf(!enabled)("RBAC: a new organisation, real users per role, enforc
     if (a.error || b.error) throw new Error(`create_organization: ${a.error?.message ?? b.error?.message}`);
     orgA = a.data as string;
     orgB = b.data as string;
+    // D247: a new organisation starts on a 5-seat Team trial; org A needs a seat for every internal role.
+    const up = await u.owner.c.rpc("simulate_checkout", { _plan: "business", _interval: "month", _org: orgA });
+    if (up.error) throw new Error(`simulate_checkout: ${up.error.message}`);
     for (const r of ORG_ROLES.filter((r) => r !== "owner")) await join(u.owner.c, orgA, u[r], r);
     // Multi-org: the marketer of A is only a viewer in B.
     await join(ownerB.c, orgB, u.creator, "viewer");

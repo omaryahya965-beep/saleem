@@ -41,6 +41,9 @@ export function errorCode(e: unknown): string {
     "usage_unavailable",
     "demo_quota",
     "role_disabled",
+    // D247: seat limits (org_invites / org_members triggers and simulate_checkout).
+    "seats_over_limit",
+    "seat_limit",
   ];
   return (
     known.find((k) => msg.includes(k)) ??

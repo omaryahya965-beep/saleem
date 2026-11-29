@@ -621,7 +621,9 @@
     "feature_off": "This feature is not enabled for your organisation.",
     "usage_unavailable": "Usage could not be checked right now, so the request was not sent. Please try again shortly.",
     "demo_quota": "The demo has reached its daily AI request limit. Try again tomorrow or create an account.",
-    "role_disabled": "This role is not enabled in your organisation. Enable it on the «Roles and permissions» page first."
+    "role_disabled": "This role is not enabled in your organisation. Enable it on the «Roles and permissions» page first.",
+    "seat_limit": "All seats on the plan are taken. Remove a member, revoke an open invitation, or upgrade on the Plan and usage page.",
+    "seats_over_limit": "Your team is larger than this plan's seats. Remove members first or choose a larger plan."
   },
   "archive": {
     "title": "Archive audit",
