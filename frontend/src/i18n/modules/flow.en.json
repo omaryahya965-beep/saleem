@@ -175,6 +175,37 @@
       "pdfPages": "The first 30 pages are checked",
       "previewAlt": "Preview of the chosen file",
       "errorType": "This format isn't supported here. Accepted formats: {formats}."
+    },
+    "transcript": {
+      "heading": "Transcript of the speech",
+      "segments": "{n} segments",
+      "uncertain": "unclear",
+      "uncertainHint": "Segments marked “unclear” need human confirmation and are never treated as confirmed evidence.",
+      "seekHint": "Select a timestamp to jump to that point in the video.",
+      "empty": "No transcript is stored for this analysis.",
+      "testModeBanner": "Test mode: no AI provider was called in this analysis. The speech was not transcribed, and the rules the model evaluates were not genuinely assessed.",
+      "legacy": "Result of an older analysis that relied on a single provider answer; re-run the check to verify.",
+      "state": {
+        "transcribing": "Transcribing the speech",
+        "completed": "Speech transcribed",
+        "requires_review": "Speech needs human review",
+        "partial": "Partial transcript: some speech is unclear",
+        "no_speech": "No speech in this clip",
+        "no_audio_track": "This clip has no audio track",
+        "extraction_failed": "The audio could not be extracted",
+        "audio_missing": "The audio file is not available for analysis",
+        "provider_failed": "The speech could not be transcribed",
+        "not_performed_test_mode": "Speech not transcribed (test mode)",
+        "unknown": "Transcription status unknown"
+      },
+      "body": {
+        "no_speech": "The clip's audio was processed and reliable evidence shows no speech, so we checked the on-screen text, the caption and the frames.",
+        "no_audio_track": "The video file has no audio track, so we checked the on-screen text, the caption and the frames.",
+        "not_performed_test_mode": "This environment runs in test mode: the audio was not sent to any transcription provider, so we do not know whether the clip contains speech. Rules that depend on speech were not assessed and coverage is partial.",
+        "notAssessed": "The spoken content was not assessed in this check, so rules the speech could break were not counted as passed and coverage is partial. Re-run the check, or listen to the clip before publishing.",
+        "unconfirmed": "The transcription provider recognised no speech, and nothing independent confirms the clip is speech-free; someone needs to listen to it. Rules that depend on speech were not counted as passed.",
+        "unclear": "Speech was heard but some of it is unclear; findings based on it need human confirmation."
+      }
     }
   }
 }

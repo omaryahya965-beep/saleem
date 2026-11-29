@@ -1,10 +1,11 @@
-import { ChevronDown, FileText, Film, ImageOff } from "lucide-react";
+import { ChevronDown, FileText, Film, ImageOff, TriangleAlert, VolumeX } from "lucide-react";
 import { forwardRef, useEffect, useRef, type ReactNode } from "react";
 import { Card, VideoTimeline, type IssueView } from "@/components/ui";
 import { formatClock, useI18n } from "@/i18n";
 import type { Submission, TranscriptSegment } from "@/lib/api/data";
 import { cn } from "@/lib/utils";
 import { highlightSpans } from "./model";
+import type { TranscriptionView } from "./transcription";
 
 type Quote = { id: string; quote: string; severity: "violation" | "warning" };
 
@@ -202,18 +203,61 @@ export const MediaPanel = forwardRef<HTMLVideoElement, MediaPanelProps>(function
   );
 });
 
-/** Transcript with the active segment highlighted; clicking a line seeks the player. Collapsible. */
+/** Why the report shows what it shows about speech (VIDEO bug): one note per transcription state. */
+export function TranscriptStatusNote({ view }: { view: TranscriptionView | null }) {
+  const { t } = useI18n();
+  if (!view || view.state === "completed" || view.state === "unknown" || view.state === "transcribing") return null;
+  const body =
+    view.state === "no_speech" || view.state === "no_audio_track" || view.state === "not_performed_test_mode"
+      ? t(`flow.transcript.body.${view.state}`)
+      : view.state === "requires_review" && !view.assessed
+        ? t("flow.transcript.body.unconfirmed")
+        : view.state === "requires_review" || view.state === "partial"
+          ? t("flow.transcript.body.unclear")
+          : t("flow.transcript.body.notAssessed");
+  const quiet = view.assessed;
+  const Icon = view.state === "no_speech" || view.state === "no_audio_track" ? VolumeX : TriangleAlert;
+  return (
+    <div
+      role="note"
+      data-testid="transcript-status"
+      data-state={view.state}
+      className={cn(
+        "flex items-start gap-2 rounded-md px-4 py-3 text-sm",
+        quiet ? "bg-sunken text-fg" : "border border-amber/40 bg-amber-bg text-amber-text",
+      )}
+    >
+      <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+      <p>
+        <span className="font-bold">{t(`flow.transcript.state.${view.state}`)}. </span>
+        {body}
+        {view.reason === "legacy" && (
+          <span className="block text-xs text-fg-muted">{t("flow.transcript.legacy")}</span>
+        )}
+      </p>
+    </div>
+  );
+}
+
+/**
+ * The full transcript, one line per timed segment (Arabic, right to left); the active segment is highlighted and
+ * selecting a line seeks the player. Unclear segments are marked. Collapsible; open when there is a transcript.
+ * When there is none, the transcription state says why (never «no speech» unless the analysis established it).
+ */
 export function TranscriptPanel({
   segments,
   time,
   onSeek,
+  view = null,
   noSpeech = false,
   seekDisabled = false,
 }: {
-  segments: TranscriptSegment[];
+  segments: (TranscriptSegment & { uncertain?: boolean })[];
   time: number;
   onSeek: (t: number) => void;
-  /** Clip has no speech (music only or no audio track). */
+  /** Transcription state of the run (features/reports/transcription.ts). */
+  view?: TranscriptionView | null;
+  /** Older callers: the clip has no speech (only honoured when no state is given). */
   noSpeech?: boolean;
   /** Media deleted: the transcript stays readable but lines no longer seek. */
   seekDisabled?: boolean;
@@ -221,26 +265,39 @@ export function TranscriptPanel({
   const { t } = useI18n();
   const listRef = useRef<HTMLOListElement>(null);
   const active = segments.findIndex((s) => time >= s.start && time < s.end);
+  const uncertain = segments.some((s) => s.uncertain);
 
   useEffect(() => {
     const el = listRef.current?.querySelector<HTMLElement>("[data-active=true]");
     if (el && listRef.current) {
       const box = listRef.current;
-      box.scrollTo({
+      box.scrollTo?.({
         top: el.offsetTop - box.clientHeight / 2 + el.clientHeight / 2,
         behavior: "smooth",
       });
     }
   }, [active]);
 
+  const emptyText = view
+    ? view.state === "unknown"
+      ? t("flow.transcript.empty")
+      : t(`flow.transcript.state.${view.state}`)
+    : noSpeech
+      ? t("flow.transcript.state.no_speech")
+      : t("flow.transcript.empty");
+
   return (
-    <details className="group rounded-lg border border-border bg-surface">
+    <details
+      className="group rounded-lg border border-border bg-surface"
+      open={segments.length > 0}
+      data-testid="transcript-panel"
+    >
       <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-5 py-3.5 text-sm font-bold [&::-webkit-details-marker]:hidden">
         <span>
-          {t("report.transcriptHeading")}
+          {t("flow.transcript.heading")}
           {segments.length > 0 && (
             <span className="ms-2 text-xs font-normal text-fg-muted">
-              {t("flow.report.segments", { n: segments.length })}
+              {t("flow.transcript.segments", { n: segments.length })}
             </span>
           )}
         </span>
@@ -251,33 +308,56 @@ export function TranscriptPanel({
       </summary>
       <div className="border-t border-border">
         {segments.length === 0 ? (
-          <p className="px-5 py-4 text-sm text-fg-muted">
-            {noSpeech ? t("report.transcriptNoSpeech") : t("report.transcriptEmpty")}
+          <p className="px-5 py-4 text-sm text-fg-muted" data-testid="transcript-empty">
+            {emptyText}
           </p>
         ) : (
-          <ol ref={listRef} className="relative max-h-72 overflow-y-auto p-2">
-            {segments.map((s, i) => (
-              <li key={i} data-active={i === active}>
-                <button
-                  type="button"
-                  disabled={seekDisabled}
-                  onClick={() => onSeek(s.start)}
-                  className={cn(
-                    "disabled:cursor-default",
-                    "flex w-full gap-3 rounded-sm px-3 py-2 text-start transition-colors duration-150",
-                    i === active ? "bg-green-bg" : "hover:bg-sunken",
-                  )}
+          <>
+            {!seekDisabled && (
+              <p className="px-5 pt-3 text-xs text-fg-muted">{t("flow.transcript.seekHint")}</p>
+            )}
+            <ol ref={listRef} dir="rtl" lang="ar" className="relative max-h-96 overflow-y-auto p-2">
+              {segments.map((s, i) => (
+                <li
+                  key={i}
+                  data-active={i === active}
+                  data-uncertain={s.uncertain ? "true" : undefined}
                 >
-                  <span className="tabular shrink-0 pt-0.5 text-xs font-bold text-green">
-                    {formatClock(s.start)}
-                  </span>
-                  <span dir="auto" className="text-sm leading-relaxed text-fg">
-                    {s.text}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ol>
+                  <button
+                    type="button"
+                    disabled={seekDisabled}
+                    onClick={() => onSeek(s.start)}
+                    className={cn(
+                      "disabled:cursor-default",
+                      "flex w-full gap-3 rounded-sm px-3 py-2 text-start transition-colors duration-150",
+                      i === active ? "bg-green-bg" : "hover:bg-sunken",
+                    )}
+                  >
+                    <span dir="ltr" className="tabular shrink-0 pt-0.5 text-xs font-bold text-green">
+                      {formatClock(s.start)}
+                    </span>
+                    <span
+                      dir="auto"
+                      className={cn(
+                        "text-sm leading-relaxed text-fg",
+                        s.uncertain && "underline decoration-amber decoration-dotted underline-offset-4",
+                      )}
+                    >
+                      {s.text}
+                      {s.uncertain && (
+                        <span className="ms-2 inline-block rounded-full bg-amber-bg px-1.5 py-0.5 text-[11px] font-medium text-amber-text">
+                          {t("flow.transcript.uncertain")}
+                        </span>
+                      )}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+            {uncertain && (
+              <p className="px-5 pb-3 text-xs text-fg-muted">{t("flow.transcript.uncertainHint")}</p>
+            )}
+          </>
         )}
       </div>
     </details>

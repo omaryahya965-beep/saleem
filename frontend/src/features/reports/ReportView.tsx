@@ -12,6 +12,7 @@ import {
   CircleCheck,
   CircleX,
   FileCheck2,
+  FlaskConical,
   Info,
   MoreHorizontal,
   Plus,
@@ -20,7 +21,6 @@ import {
   Trash2,
   TriangleAlert,
   Upload,
-  VolumeX,
   Wand2,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -33,7 +33,8 @@ import { qk, useRulebook } from "@/lib/api/hooks";
 import { rerunSubmission } from "@/lib/api/features";
 import { ShareDialog } from "@/features/share/SharePages";
 import { cn } from "@/lib/utils";
-import { MediaPanel, TranscriptPanel } from "./MediaPanel";
+import { MediaPanel, TranscriptPanel, TranscriptStatusNote } from "./MediaPanel";
+import { isTestModeRun, transcriptionView } from "./transcription";
 import {
   countBySeverity,
   diffFindings,
@@ -439,11 +440,14 @@ export function ReportView({
             })
           : t("report.summaryNeedsFixesOnly", { violations: tn("count.violations", gViolations) });
 
+  // VIDEO bug (2026-11-29): what the report says about speech comes from the run's transcription state, never from
+  // an empty transcript alone; test-mode runs (no AI provider called) are labelled as such.
+  const transcription = transcriptionView(sub.kind, run, transcript);
+  const testMode = isTestModeRun(run);
   const audioMode =
-    sub.kind === "video"
+    sub.kind === "video" && transcription?.assessed
       ? (run?.audio_mode as "speech" | "music_no_speech" | "no_audio" | null)
       : null;
-  const noSpeech = audioMode === "music_no_speech" || audioMode === "no_audio";
 
   const meta = (
     <>
@@ -599,15 +603,17 @@ export function ReportView({
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-start lg:gap-6">
         <div className="flex min-w-0 flex-col gap-5">
-          {noSpeech && (
+          {testMode && (
             <p
               role="note"
-              className="flex items-start gap-2 rounded-md bg-sunken px-4 py-3 text-sm text-fg"
+              data-testid="test-mode-banner"
+              className="flex items-start gap-2 rounded-md border border-amber/40 bg-amber-bg px-4 py-3 text-sm text-amber-text"
             >
-              <VolumeX aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-fg-muted" />
-              {t("report.noSpeechNote")}
+              <FlaskConical aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+              {t("flow.transcript.testModeBanner")}
             </p>
           )}
+          <TranscriptStatusNote view={transcription} />
           <IssueList
             findings={findings}
             issues={issues}
@@ -656,7 +662,7 @@ export function ReportView({
               segments={transcript}
               time={time}
               onSeek={seek}
-              noSpeech={noSpeech}
+              view={transcription}
               seekDisabled={!sub.is_demo && Boolean(sub.file_path) && !bundle.mediaUrl}
             />
           )}
