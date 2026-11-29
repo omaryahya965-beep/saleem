@@ -2,7 +2,8 @@
 //   npm run clips [-- <file-or-dir> ...]      (default: tests/fixtures, recursively)
 // For each .mp4/.mov/.webm: headless Chromium runs the SAME browser extraction code the app uses
 // (frames 1/s ≤ 60 + first/last ≤ 768 px, mono 16 kHz WAV) → ASR → vision/reasoning model →
-// deterministic checks → merge. Writes docs/demo/clips/<name>.json, contact sheet frames and a
+// v2 rule engine (D234: the same provider chain and evaluate() as the analyze function, via eval/live.ts; REAL, BILLED
+// provider calls — run only with the owner's approval). Writes docs/demo/clips/<name>.json, contact sheet frames and a
 // markdown summary (docs/demo/CLIPS.md). Optional sidecar <clip>.json sets submission fields
 // (caption, is_paid_ad, …) and "expected" rules for scoring.
 import { chromium } from "@playwright/test";
@@ -10,19 +11,17 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { analysisProvider, config, transcriptionProvider } from "../supabase/functions/_shared/providers/index.ts";
-import { runDeterministicChecks } from "../supabase/functions/_shared/rules/deterministic.ts";
-import { mergeAndFilterFindings } from "../supabase/functions/_shared/pipeline/merge.ts";
-import { audioCost, textCost } from "../supabase/functions/_shared/pipeline/cost.ts";
+import { primaryModel } from "../supabase/functions/_shared/providers/index.ts";
 import type { SubmissionData } from "../supabase/functions/_shared/types.ts";
-import { loadEnv, loadRules } from "./lib.ts";
+import { loadEnv } from "./lib.ts";
+import { analyzeLive } from "./live.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "../..");
 const outDir = path.join(root, "docs/demo/clips");
 fs.mkdirSync(outDir, { recursive: true });
 const env = loadEnv();
-const cfg = config(env);
+const primary = primaryModel(env);
 
 function findClips(p: string): string[] {
   if (!fs.existsSync(p)) return [];
@@ -46,7 +45,6 @@ if (!targets.length) {
   process.exit(0);
 }
 
-const rules = await loadRules(env);
 const browser = await chromium.launch();
 const summary: string[] = [];
 
@@ -92,47 +90,44 @@ for (const file of targets) {
   fs.mkdirSync(frameDir, { recursive: true });
   extracted.frames.forEach((f, i) => i % 5 === 0 && fs.writeFileSync(path.join(frameDir, `${String(Math.round(f.t * 1000)).padStart(7, "0")}.jpg`), Buffer.from(f.b64, "base64")));
 
-  let t1 = Date.now();
   const audioBlob = extracted.audio ? new Blob([Buffer.from(extracted.audio, "base64")], { type: "audio/wav" }) : new Blob([fs.readFileSync(file)], { type: mime });
-  const asr = await transcriptionProvider(env).transcribe(audioBlob, extracted.audio ? "audio.wav" : path.basename(file));
-  const asrMs = Date.now() - t1;
-
   const sub: SubmissionData = {
     id: name, is_demo: false, kind: "video", caption: "", platform: "snapchat", product_category: "other",
     is_paid_ad: false, has_written_contract: false, ai_used: false, mawthooq_license_no: null,
     status: "analyzing", progress: 0, current_step: "llm", duration_seconds: duration, ...sidecar.submission,
   };
-  t1 = Date.now();
-  const llm = await analysisProvider(env).analyze({
-    submission: sub, segments: asr.segments, rules, duration,
+  const t1 = Date.now();
+  const live = await analyzeLive(env, {
+    submission: sub,
+    audio: { blob: audioBlob, name: extracted.audio ? "audio.wav" : path.basename(file) },
     frames: extracted.frames.map((f) => ({ t: f.t, url: `data:image/jpeg;base64,${f.b64}` })),
   });
-  const llmMs = Date.now() - t1;
-  const det = runDeterministicChecks(sub, asr.segments, llm.on_screen_text);
-  const merged = mergeAndFilterFindings([...det.findings, ...llm.findings], new Set(rules.map((r) => r.code)));
-  // NaN = no verified price for a model (never reported as $0).
-  const cost = (textCost(llm.model, llm.usage) ?? Number.NaN) + (asr.usage ? (textCost(asr.model, asr.usage) ?? Number.NaN) : audioCost(asr.model, asr.seconds));
+  const aiMs = Date.now() - t1;
+  const cost = live.cost; // null = no verified price for a model (never reported as $0)
   const totalMs = Date.now() - t0;
-
+  const findings = live.result.findings;
+  const asrModel = live.asr?.model ?? "none";
   const result = {
-    clip: path.relative(root, file).replace(/\\/g, "/"), at: new Date().toISOString(), models: { asr: asr.model, llm: llm.model },
-    duration, frames: extracted.frames.length, timings_ms: { extract: extractMs, asr: asrMs, llm: llmMs, total: totalMs },
-    usage: llm.usage, cost_usd: cost, status: merged.overallStatus, transcript: asr.segments, on_screen_text: llm.on_screen_text,
-    findings: merged.mergedFindings, dropped: merged.dropped, expected: sidecar.expected ?? null,
+    clip: path.relative(root, file).replace(/\\/g, "/"), at: new Date().toISOString(), models: { asr: asrModel, llm: live.analysis.model },
+    provider: live.analysis.provider, fallback: live.analysis.fallback, trace: live.trace,
+    duration, frames: extracted.frames.length, timings_ms: { extract: extractMs, ai: aiMs, total: totalMs },
+    tokens: live.tokens, cost_usd: cost, status: live.result.overallStatus, transcript: live.segments, on_screen_text: live.onScreen,
+    findings, rule_checks: live.result.ruleChecks, expected: sidecar.expected ?? null,
   };
   fs.writeFileSync(path.join(outDir, `${name}.json`), JSON.stringify(result, null, 2));
-  console.log(`  ${merged.overallStatus} · ${merged.mergedFindings.length} findings · ${(totalMs / 1000).toFixed(1)} s · $${cost.toFixed(4)}`);
-  for (const f of merged.mergedFindings) console.log(`    ${f.rule_code} ${f.severity.padEnd(9)} t=${f.t_start ?? "—"} [${f.source}] ${f.evidence_text ?? ""}`);
+  const money = cost === null ? "$?" : `$${cost.toFixed(4)}`;
+  console.log(`  ${live.result.overallStatus} · ${findings.length} findings · ${(totalMs / 1000).toFixed(1)} s · ${money}`);
+  for (const f of findings) console.log(`    ${f.rule_code} ${f.severity.padEnd(9)} t=${f.evidence?.t_start ?? "—"} [${f.source}/${f.evidence_status}] ${f.evidence?.quote ?? ""}`);
 
   summary.push(
-    `## ${name}\n\n- Clip: \`${result.clip}\` · ${duration?.toFixed(1)} s · ${extracted.frames.length} frames\n- Models: ${asr.model} + ${llm.model}\n- Time: ${(totalMs / 1000).toFixed(1)} s (extract ${(extractMs / 1000).toFixed(1)}, ASR ${(asrMs / 1000).toFixed(1)}, model ${(llmMs / 1000).toFixed(1)}) · Cost: $${cost.toFixed(4)}\n- Status: **${merged.overallStatus}**\n\n| Rule | Severity | Time | Source | Evidence |\n|---|---|---|---|---|\n` +
-      merged.mergedFindings.map((f) => `| ${f.rule_code} | ${f.severity} | ${f.t_start ?? "—"} | ${f.source} | ${(f.evidence_text ?? "").replace(/\|/g, "/")} |`).join("\n") +
-      `\n\nTranscript:\n\n${asr.segments.map((s) => `- [${s.start.toFixed(1)}–${s.end.toFixed(1)}] ${s.text}`).join("\n")}\n`,
+    `## ${name}\n\n- Clip: \`${result.clip}\` · ${duration?.toFixed(1)} s · ${extracted.frames.length} frames\n- Models: ${asrModel} + ${live.analysis.model} (${live.analysis.provider}${live.analysis.fallback ? ", fallback" : ""})\n- Time: ${(totalMs / 1000).toFixed(1)} s (extract ${(extractMs / 1000).toFixed(1)}, AI ${(aiMs / 1000).toFixed(1)}) · Cost: ${money}\n- Status: **${live.result.overallStatus}**\n\n| Rule | Severity | Time | Source | Evidence |\n|---|---|---|---|---|\n` +
+      findings.map((f) => `| ${f.rule_code} | ${f.severity} | ${f.evidence?.t_start ?? "—"} | ${f.source} | ${(f.evidence?.quote ?? "").replace(/\|/g, "/")} |`).join("\n") +
+      `\n\nTranscript:\n\n${live.segments.map((x) => `- [${x.start.toFixed(1)}–${x.end.toFixed(1)}] ${x.text}`).join("\n")}\n`,
   );
 }
 await browser.close();
 fs.writeFileSync(
   path.join(root, "docs/demo/CLIPS.md"),
-  `# Clip runs\n\nGenerated by \`npm run clips\` on ${new Date().toISOString()} with ${cfg.transcriptionModel} + ${cfg.llmModel}.\nRaw results: \`docs/demo/clips/*.json\`; sample frames: \`docs/demo/clips/<clip>/\`.\n\n${summary.join("\n")}`,
+  `# Clip runs\n\nGenerated by \`npm run clips\` on ${new Date().toISOString()} with the provider chain (primary ${primary ? `${primary.provider}:${primary.model}` : "none"}).\nRaw results: \`docs/demo/clips/*.json\`; sample frames: \`docs/demo/clips/<clip>/\`.\n\n${summary.join("\n")}`,
 );
 console.log("\nWrote docs/demo/CLIPS.md");

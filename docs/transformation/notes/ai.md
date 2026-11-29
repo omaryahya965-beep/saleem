@@ -130,5 +130,4 @@ Eval changes:
 - No live provider call was made. The OpenAI path is verified only with mocked HTTP; live verification needs
   `OPENAI_API_KEY` and an owner-approved budget.
 - The circuit breaker is per Edge Function isolate, not shared across instances.
-- `run-clips.ts` and `gemini-smoke.ts` (paid, opt-in scripts) still import the removed v1 API. They are left for the
-  cleanup wave (rewrite on `eval/live.ts` or delete).
+- Done in the cleanup pass: `run-clips.ts` now runs on `eval/live.ts` (same chain and engine as production); `gemini-smoke.ts` (v1 API) was removed, `npm run smoke` (`provider-smoke.ts`) replaces it.
