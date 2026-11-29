@@ -149,7 +149,7 @@ if (!only || only.includes("switch")) {
   try {
     await enter(page, "owner");
     for (const [to, home] of [["reviewer", "role-home"], ["individual", "personal-dashboard"], ["owner", "role-home"]]) {
-      await page.locator("[data-testid=app-sidebar] [data-testid=workspace-pill]").first().click();
+      await page.getByTestId("workspace-switcher").first().click();
       await page.getByTestId(`switch-demo-${to}`).click();
       await page.getByTestId(home).waitFor({ timeout: 30000 });
       await page.waitForLoadState("networkidle", { timeout: 20000 }).catch(() => {});
