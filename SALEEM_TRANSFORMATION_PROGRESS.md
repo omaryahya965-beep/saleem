@@ -147,6 +147,13 @@ twice before writing results (checkpoints `d681561`, notes). Owner's urgent vide
 spend US$0.2135 of US$5). QA running alone (third attempt). Remaining after VIDEO: QA (e2e, 10 demo accounts, CTA routing, deep links,
 security, CSP), clean demo re-seed, final reports.
 
+
+**FINAL (2026-11-29): all streams done.** Final report: `SALEEM_FINAL_POLISH_REPORT.md` (verdict CONDITIONAL GO for
+prototype demonstration). QA (third run) passed 11/11 personas, 9/9 CTAs, 14/14 deep links, e2e 66/66, CSP 0
+violations; the coordinator fixed QA3-1…6 (D252), added the CSP, re-ran the gate (tsc, lint 0 errors, frontend 265,
+backend 429, pgTAP 294, deno 12/12, build, e2e 66/66, security probe 84/84) and re-seeded the demo cleanly. Live AI
+spend US$0.2135 of US$5. Nothing pushed or deployed. Owner actions: report §27.
+
 Crash recovery: `git log`, this table, the notes files, `POLISH_CONTRACTS.md` §9, `OWNER_REDESIGN_OVERRIDE.md`.
 
 ## Current task (previous transformation)
