@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { analysisStartStalled } from "@/features/reports/model";
+import { analysisNeverStarted, analysisStartStalled } from "@/features/reports/model";
 import { I18nProvider } from "@/i18n";
 import type { Submission } from "@/lib/api/data";
 
@@ -55,9 +55,40 @@ describe("analysis start failure", () => {
 
   it("shows «تعذّر بدء التحليل» with a retry that re-invokes analyze", async () => {
     invoke.mockResolvedValue({ error: null });
-    view({ ...base, created_at: new Date(Date.now() - 60_000).toISOString() } as Submission);
+    // A worker claimed it once (attempts 1) and it is queued again with no heartbeat: a real start problem.
+    view({
+      ...base,
+      attempts: 1,
+      created_at: new Date(Date.now() - 60_000).toISOString(),
+    } as Submission);
     expect(screen.getByTestId("start-failed")).toHaveTextContent("تعذّر بدء التحليل");
     fireEvent.click(screen.getByRole("button", { name: /إعادة المحاولة|أعد المحاولة/ }));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("analyze", { body: { submission_id: "s1" } }),
+    );
+  });
+
+  it("QA3-4: a saved check that no worker ever claimed is «not checked yet» with a start button", async () => {
+    const created = "2026-11-17T10:00:00Z";
+    const t0 = new Date(created).getTime();
+    const sub = { status: "queued", heartbeat_at: null, created_at: created, attempts: 0 };
+    expect(analysisNeverStarted(sub, t0 + 1_000, false)).toBe(false); // grace period
+    expect(analysisNeverStarted(sub, t0 + 6_000, false)).toBe(true);
+    expect(analysisNeverStarted(sub, t0 + 6_000, true)).toBe(false); // this tab's start failed: the red message
+    expect(analysisNeverStarted({ ...sub, attempts: 1 }, t0 + 60_000, false)).toBe(false);
+    expect(analysisNeverStarted({ ...sub, status: "done" }, t0 + 60_000, false)).toBe(false);
+
+    invoke.mockClear();
+    invoke.mockResolvedValue({ error: null });
+    view({
+      ...base,
+      attempts: 0,
+      created_at: new Date(Date.now() - 60_000).toISOString(),
+    } as Submission);
+    expect(screen.getByTestId("not-started")).toHaveTextContent("لم يُفحص هذا الإعلان بعد");
+    expect(screen.queryByTestId("start-failed")).toBeNull();
+    expect(screen.queryByTestId("processing-view")).toBeNull();
+    fireEvent.click(screen.getByTestId("not-started-start"));
     await waitFor(() =>
       expect(invoke).toHaveBeenCalledWith("analyze", { body: { submission_id: "s1" } }),
     );

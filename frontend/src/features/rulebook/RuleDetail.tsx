@@ -352,7 +352,8 @@ function OfficialReference({ rule }: { rule: RuleView }) {
         {title}
       </p>
       {meta.length > 0 && (
-        <p className="text-sm text-fg" dir="auto">
+        // QA3-5: no dir="auto": every part sits in <bdi>, so "auto" found no strong character and fell back to LTR.
+        <p className="text-sm text-fg">
           {meta.map((m, i) => (
             <span key={m}>
               {i > 0 && <span aria-hidden="true"> · </span>}

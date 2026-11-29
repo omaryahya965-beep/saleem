@@ -156,7 +156,9 @@ export async function extractAudioWithProbe(file: File): Promise<AudioExtraction
     // upload without a WAV, so the server transcribes the original container instead of waiting forever.
     const decoded = await Promise.race([
       ctx.decodeAudioData(await file.arrayBuffer()),
-      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("decode timeout")), DECODE_TIMEOUT_MS)),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error("decode timeout")), DECODE_TIMEOUT_MS),
+      ),
     ]);
     const length = Math.ceil(decoded.duration * AUDIO_SAMPLE_RATE);
     if (length <= 0) return { wav: null, probe: NO_AUDIO_PROBE };

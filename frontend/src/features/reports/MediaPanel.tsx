@@ -206,9 +206,17 @@ export const MediaPanel = forwardRef<HTMLVideoElement, MediaPanelProps>(function
 /** Why the report shows what it shows about speech (VIDEO bug): one note per transcription state. */
 export function TranscriptStatusNote({ view }: { view: TranscriptionView | null }) {
   const { t } = useI18n();
-  if (!view || view.state === "completed" || view.state === "unknown" || view.state === "transcribing") return null;
+  if (
+    !view ||
+    view.state === "completed" ||
+    view.state === "unknown" ||
+    view.state === "transcribing"
+  )
+    return null;
   const body =
-    view.state === "no_speech" || view.state === "no_audio_track" || view.state === "not_performed_test_mode"
+    view.state === "no_speech" ||
+    view.state === "no_audio_track" ||
+    view.state === "not_performed_test_mode"
       ? t(`flow.transcript.body.${view.state}`)
       : view.state === "requires_review" && !view.assessed
         ? t("flow.transcript.body.unconfirmed")
@@ -216,7 +224,8 @@ export function TranscriptStatusNote({ view }: { view: TranscriptionView | null 
           ? t("flow.transcript.body.unclear")
           : t("flow.transcript.body.notAssessed");
   const quiet = view.assessed;
-  const Icon = view.state === "no_speech" || view.state === "no_audio_track" ? VolumeX : TriangleAlert;
+  const Icon =
+    view.state === "no_speech" || view.state === "no_audio_track" ? VolumeX : TriangleAlert;
   return (
     <div
       role="note"
@@ -333,14 +342,18 @@ export function TranscriptPanel({
                       i === active ? "bg-green-bg" : "hover:bg-sunken",
                     )}
                   >
-                    <span dir="ltr" className="tabular shrink-0 pt-0.5 text-xs font-bold text-green">
+                    <span
+                      dir="ltr"
+                      className="tabular shrink-0 pt-0.5 text-xs font-bold text-green"
+                    >
                       {formatClock(s.start)}
                     </span>
                     <span
                       dir="auto"
                       className={cn(
                         "text-sm leading-relaxed text-fg",
-                        s.uncertain && "underline decoration-amber decoration-dotted underline-offset-4",
+                        s.uncertain &&
+                          "underline decoration-amber decoration-dotted underline-offset-4",
                       )}
                     >
                       {s.text}
@@ -355,7 +368,9 @@ export function TranscriptPanel({
               ))}
             </ol>
             {uncertain && (
-              <p className="px-5 pb-3 text-xs text-fg-muted">{t("flow.transcript.uncertainHint")}</p>
+              <p className="px-5 pb-3 text-xs text-fg-muted">
+                {t("flow.transcript.uncertainHint")}
+              </p>
             )}
           </>
         )}

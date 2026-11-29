@@ -16,7 +16,16 @@ import flow from "./modules/flow.ar.json";
  * Every Arabic module (tests and tools). The app uses the eager/app split below; the pure annotation lets the build
  * drop this object, and with it the static imports of the app-only modules (a plain object spread is kept).
  */
-export const arModules = /* @__PURE__ */ Object.assign({}, web, rb, me, work, billing, engine, flow) as ArModules;
+export const arModules = /* @__PURE__ */ Object.assign(
+  {},
+  web,
+  rb,
+  me,
+  work,
+  billing,
+  engine,
+  flow,
+) as ArModules;
 export type ArModules = typeof web &
   typeof rb &
   typeof me &

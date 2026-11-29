@@ -55,10 +55,22 @@ export function useReport(id: string, enabled = true) {
     // per signed-in user: the cache is cleared when the user changes) instead of ~1 MB downloaded per report.
     queryFn: () =>
       fetchReport(id, {
-        rulebook: qc.fetchQuery({ queryKey: qk.rulebook, queryFn: fetchRulebook, staleTime: REFERENCE_STALE }),
-        sources: qc.fetchQuery({ queryKey: ["sources"], queryFn: fetchSources, staleTime: REFERENCE_STALE }),
+        rulebook: qc.fetchQuery({
+          queryKey: qk.rulebook,
+          queryFn: fetchRulebook,
+          staleTime: REFERENCE_STALE,
+        }),
+        sources: qc.fetchQuery({
+          queryKey: ["sources"],
+          queryFn: fetchSources,
+          staleTime: REFERENCE_STALE,
+        }),
         // Always fresh (staleTime 0), but joins the status poll's request when one is in flight for this row.
-        submission: qc.fetchQuery({ queryKey: qk.submission(id), queryFn: () => fetchSubmission(id), staleTime: 0 }),
+        submission: qc.fetchQuery({
+          queryKey: qk.submission(id),
+          queryFn: () => fetchSubmission(id),
+          staleTime: 0,
+        }),
       }),
     enabled,
     staleTime: 60_000,

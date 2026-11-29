@@ -3,7 +3,7 @@
 // with the stored reason, the stage where it stopped, automatic retry for transient provider errors, and a manual retry.
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Check, CircleX, RotateCcw, X } from "lucide-react";
+import { Check, CircleX, Play, RotateCcw, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button, Dialog, Page, Spinner, toast } from "@/components/ui";
 import { formatClock, useI18n, type TKey } from "@/i18n";
@@ -16,7 +16,7 @@ import {
   type Submission,
 } from "@/lib/api/data";
 import { cn } from "@/lib/utils";
-import { analysisStartStalled, pipelineErrorText } from "./model";
+import { analysisNeverStarted, analysisStartStalled, pipelineErrorText } from "./model";
 import { qk } from "@/lib/api/hooks";
 
 const STEPS = ["upload", "transcribe", "deterministic", "llm", "merge"] as const;
@@ -170,6 +170,35 @@ export function ProcessingView({ submission: sub }: { submission: Submission }) 
   });
 
   const failedStage = t(stepLabel(STEPS[Math.min(current, STEPS.length - 1)]!, sub.kind));
+
+  // QA3-4: a saved check that was never started is not "running" and not a connection problem.
+  if (!failed && analysisNeverStarted(sub, now, startFailed(sub.id)))
+    return (
+      <Page narrow className="flex flex-col gap-6">
+        <section
+          className="flex flex-col items-center gap-4 rounded-lg border border-border bg-surface px-5 py-10 text-center sm:px-10"
+          data-testid="not-started"
+        >
+          <h1 className="text-2xl font-bold sm:text-3xl">{t("flow.processing.notStartedTitle")}</h1>
+          <p className="prose-measure text-fg-muted">{t("flow.processing.notStartedBody")}</p>
+          {sub.title && (
+            <p className="inline-flex rounded-full bg-sunken px-3 py-1 text-sm font-medium text-fg">
+              <bdi>{sub.title}</bdi>
+            </p>
+          )}
+          {isOwner && (
+            <Button
+              icon={<Play />}
+              loading={restart.isPending}
+              onClick={() => restart.mutate()}
+              data-testid="not-started-start"
+            >
+              {t("flow.processing.startNow")}
+            </Button>
+          )}
+        </section>
+      </Page>
+    );
 
   return (
     <Page narrow className="flex flex-col gap-6">

@@ -13,7 +13,10 @@ type RootLoader = (ctx: { location: { pathname: string } }) => unknown;
 const rootOptions = routeTree.options as { loader?: RootLoader };
 const rootLoader = rootOptions.loader;
 rootOptions.loader = async (ctx) => {
-  const [, data] = await Promise.all([dictionaryReadyFor(ctx.location.pathname), rootLoader?.(ctx)]);
+  const [, data] = await Promise.all([
+    dictionaryReadyFor(ctx.location.pathname),
+    rootLoader?.(ctx),
+  ]);
   return data;
 };
 

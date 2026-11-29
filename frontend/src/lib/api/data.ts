@@ -71,7 +71,10 @@ export async function fetchRulebook(): Promise<{ version: RulebookVersion | null
   // Only the active release's rules: an archived version keeps its rows (same codes) for history
   // (from PR #1, ahmad daghra). Without an active release every rule is listed, as before.
   if (!version) {
-    const { data: rules, error: rErr } = await supabase.from("rules").select(RULE_COLUMNS).order("code");
+    const { data: rules, error: rErr } = await supabase
+      .from("rules")
+      .select(RULE_COLUMNS)
+      .order("code");
     if (rErr) fail(rErr);
     return { version, rules: (rules ?? []) as unknown as Rule[] };
   }

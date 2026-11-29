@@ -28,7 +28,16 @@ const itemClass =
 
 /** Query caches that survive a workspace switch (the workspace list itself). */
 // PERF FE-2: workspace-independent reference data (same user, same RLS) survives a workspace switch.
-const KEEP = ["orgs", "my-memberships", "personal-workspace", "is-admin", "rulebook", "rule-packs", "sources", "plan-catalog"];
+const KEEP = [
+  "orgs",
+  "my-memberships",
+  "personal-workspace",
+  "is-admin",
+  "rulebook",
+  "rule-packs",
+  "sources",
+  "plan-catalog",
+];
 
 /**
  * The active workspace, always visible in the header (FE redesign: it used to be inside the account menu). It shows

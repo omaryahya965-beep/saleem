@@ -94,7 +94,10 @@
       "now": "Now",
       "elapsed": "{time} elapsed",
       "notCharged": "A check that cannot be completed does not count against your allowance.",
-      "failedHint": "SALEEM keeps your upload, so a retry continues from where the check stopped."
+      "failedHint": "SALEEM keeps your upload, so a retry continues from where the check stopped.",
+      "notStartedTitle": "This ad has not been checked yet",
+      "notStartedBody": "The ad is saved but its check has not started. Start it now and the result appears here within minutes.",
+      "startNow": "Check it now"
     },
     "new": {
       "eyebrow": "New ad",

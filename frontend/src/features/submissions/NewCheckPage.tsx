@@ -470,6 +470,8 @@ export function NewCheckPage() {
       void qc.invalidateQueries({ queryKey: ["submissions"] });
       void qc.invalidateQueries({ queryKey: ["promotions"] });
       void qc.invalidateQueries({ queryKey: ["usage"] });
+      // QA3-2: the plan card (sidebar, home) reads my_subscription's usage under ["billing", …].
+      void qc.invalidateQueries({ queryKey: ["billing"] });
       void navigate({ to: "/checks/$id", params: { id } });
     },
     onError: (err) => {

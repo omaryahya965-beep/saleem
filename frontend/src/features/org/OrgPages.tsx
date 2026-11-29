@@ -514,7 +514,8 @@ export function OrgPage({ id }: { id: string }) {
                       >
                         {display.trim()[0]}
                       </span>
-                      <span className="min-w-0 flex-1">
+                      {/* QA3-6: a 12rem basis makes the role controls wrap below on phones instead of crushing the name. */}
+                      <span className="min-w-0 flex-1 basis-48">
                         <span className="flex items-center gap-2 font-semibold">
                           <bdi className="truncate">{m.display_name || "—"}</bdi>
                           {m.user_id === user?.id && (

@@ -178,6 +178,29 @@ export function analysisStartStalled(
   return requestFailed || nowMs - new Date(sub.created_at).getTime() > START_STALL_MS;
 }
 
+/** Grace period before a queued check that no worker ever claimed counts as never started. */
+export const NOT_STARTED_GRACE_MS = 5_000;
+
+/**
+ * QA3-4: true for a check that was saved but never started (no worker ever claimed it: `attempts` 0, no heartbeat)
+ * and whose start was not requested from this tab, e.g. the individual demo's sample ads. Shown as "not checked yet"
+ * with a start button, never as a running check or a connection error.
+ */
+export function analysisNeverStarted(
+  sub: {
+    status: string;
+    heartbeat_at: string | null;
+    created_at: string;
+    attempts?: number | null;
+  },
+  nowMs: number,
+  requestFailed: boolean,
+): boolean {
+  if (sub.status !== "queued" || sub.heartbeat_at || (sub.attempts ?? 0) > 0 || requestFailed)
+    return false;
+  return nowMs - new Date(sub.created_at).getTime() > NOT_STARTED_GRACE_MS;
+}
+
 /**
  * Translates a stored pipeline error. New errors are stored as `code:<key>` tokens
  * (see backend/supabase/functions/_shared/providers/errors.ts); older rows hold plain text.
