@@ -998,3 +998,15 @@ Per-stream notes: `docs/transformation/notes/*.md`.
     Nothing uses Realtime, and analytics only feeds Studio's log pages. The isolated stack already turns them off.
   - `SALEEM_V2_UPGRADE.md` (the owner's V2 brief) moved from the repository root to `docs/saleem-v2/`, next to the
     checklist that cites it.
+- **D245. Final polish runs in parallel (owner override, 2026-11-29).**
+  - Six streams (FE, REG, REG-FIN, AI, BE, QA; PERF later) in one working tree with strict file ownership, a
+    heavy-operation mutex (`.iso/heavy.lock`) and reserved migration numbers: `docs/transformation/POLISH_CONTRACTS.md`.
+  - D219/D221 (keep the dashboards) are superseded: the owner asked for a redesign of both authenticated experiences.
+  - The isolated stack blanks every paid provider key (OpenAI as well as Gemini) unless `ISO_ALLOW_REAL_AI=1`.
+  - Live AI tests: owner-approved cap of US$5, run only by the AI stream through one budget-controlled script.
+- **D246. Advisory tier tightened by source verification.**
+  - REG-FIN read the official text behind all 101 SAMA/CMA rules. Nine of the 45 advisory rules cannot be judged
+    from the ad alone (they need consent records, rights data, recipient data or outside facts, or the article does
+    not require what the rule checks): SA-BANK-022, SAMA-ADV-05-2, SAMA-ADV-05-8, SAMA-ADV-09, SAMA-ADV-10,
+    SAMA-ADV-13, CMA-CMI-35-RETAIL, SA-CMA-008, SA-CMA-015. They leave the advisory tier; 36 stay advisory.
+  - Wording mismatches are flagged for legal review; rule obligations are not rewritten by engineers.
