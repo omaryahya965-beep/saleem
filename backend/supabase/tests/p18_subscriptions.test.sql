@@ -30,8 +30,8 @@ set local role anon;
 do $$ begin
   if (select string_agg(id, ',' order by sort) from public.plan_catalog()) <> 'free,creator,creator_pro,team,business,enterprise' then
     raise exception 'catalogue: %', (select string_agg(id, ',' order by sort) from public.plan_catalog()); end if;
-  if (select price_monthly_sar from public.plan_catalog() where id = 'business') <> 3490
-     or (select price_yearly_sar from public.plan_catalog() where id = 'creator') <> 890
+  if (select price_monthly_sar from public.plan_catalog() where id = 'business') <> 2490
+     or (select price_yearly_sar from public.plan_catalog() where id = 'creator') <> 590
      or (select (limits->>'analysis')::int from public.plan_catalog() where id = 'team') <> 300
      or (select seats from public.plan_catalog() where id = 'business') <> 20
      or not (select contact_sales from public.plan_catalog() where id = 'enterprise') then
@@ -98,12 +98,12 @@ do $$ declare a uuid := current_setting('test.org_a')::uuid; r jsonb; inv text; 
   perform pg_temp.expect_error(format('select public.create_api_key(%L, %L, %L, 30)', a, 'k', '{promotions:read}'), 'code:plan_feature_missing');
   perform pg_temp.expect_error(format('select public.save_webhook_endpoint(%L, %L, %L, %L)', a, 'webhook', 'https://example.com/h', '{submitted}'), 'code:plan_feature_missing');
   r := public.simulate_checkout('team', 'month', a);
-  if r->'invoice'->>'kind' <> 'checkout' or (r->'invoice'->>'amount_sar')::numeric <> 1190 or (r->'invoice'->>'vat_sar')::numeric <> 178.5
-     or (r->'invoice'->>'total_sar')::numeric <> 1368.5 or r->'subscription'->>'status' <> 'active' then raise exception 'trial checkout: %', r; end if;
+  if r->'invoice'->>'kind' <> 'checkout' or (r->'invoice'->>'amount_sar')::numeric <> 799 or (r->'invoice'->>'vat_sar')::numeric <> 119.85
+     or (r->'invoice'->>'total_sar')::numeric <> 918.85 or r->'subscription'->>'status' <> 'active' then raise exception 'trial checkout: %', r; end if;
   perform pg_temp.expect_error(format('select public.simulate_checkout(%L, %L, %L)', 'team', 'month', a), 'code:already_on_plan');
   r := public.simulate_checkout('business', 'year', a);
-  if r->'invoice'->>'kind' <> 'upgrade' or (r->'invoice'->>'amount_sar')::numeric <> 34900 or (r->'invoice'->>'vat_sar')::numeric <> 5235
-     or (r->'invoice'->>'total_sar')::numeric <> 40135 or r->'subscription'->>'plan_id' <> 'business' then raise exception 'upgrade: %', r; end if;
+  if r->'invoice'->>'kind' <> 'upgrade' or (r->'invoice'->>'amount_sar')::numeric <> 24900 or (r->'invoice'->>'vat_sar')::numeric <> 3735
+     or (r->'invoice'->>'total_sar')::numeric <> 28635 or r->'subscription'->>'plan_id' <> 'business' then raise exception 'upgrade: %', r; end if;
   inv := r->'invoice'->>'invoice_no';
   if inv !~ '^SLM-SIM-[0-9]{4}-[0-9]{6}$' then raise exception 'invoice number %', inv; end if;
   if public.my_subscription(a)->'plan'->>'id' <> 'business' then raise exception 'upgrade applies immediately'; end if;
@@ -154,8 +154,8 @@ do $$ declare r jsonb; begin
   perform pg_temp.expect_error($q$select public.simulate_checkout('team', 'month')$q$, 'code:plan_audience');
   perform pg_temp.expect_error($q$select public.simulate_checkout('free', 'month')$q$, 'code:already_on_plan');
   r := public.simulate_checkout('creator', 'month');
-  if (r->'invoice'->>'total_sar')::numeric <> 102.35 or (select plan_id from public.profiles where id = auth.uid()) <> 'creator' then raise exception 'creator: %', r; end if;
-  if (public.my_subscription()->'usage'->'analysis'->>'limit')::int <> 60 then raise exception 'creator limits'; end if;
+  if (r->'invoice'->>'total_sar')::numeric <> 67.85 or (select plan_id from public.profiles where id = auth.uid()) <> 'creator' then raise exception 'creator: %', r; end if;
+  if (public.my_subscription()->'usage'->'analysis'->>'limit')::int <> 40 then raise exception 'creator limits'; end if;
   r := public.simulate_checkout('free', 'month');
   if r->'invoice'->>'kind' <> 'downgrade' then raise exception 'to free is a scheduled downgrade'; end if;
 end $$;
@@ -174,7 +174,7 @@ do $$ declare r jsonb := public.billing_lifecycle(); a uuid := current_setting('
   if (select status from public.subscriptions where user_id = '18000000-0000-0000-0000-000000000005') <> 'canceled'
      or (select plan_id from public.profiles where id = '18000000-0000-0000-0000-000000000005') <> 'free' then raise exception 'scheduled free'; end if;
   if (select status from public.subscriptions where org_id = a and status = 'active') is null
-     or not exists (select 1 from public.billing_events e join public.subscriptions s on s.id = e.subscription_id where s.org_id = a and e.kind = 'renewal' and e.total_sar = 40135)
+     or not exists (select 1 from public.billing_events e join public.subscriptions s on s.id = e.subscription_id where s.org_id = a and e.kind = 'renewal' and e.total_sar = 28635)
     then raise exception 'renewal: %', r; end if;
   if (select status from public.subscriptions where org_id = '28000000-0000-0000-0000-000000000002') <> 'expired' then raise exception 'trial end'; end if;
   if public.effective_plan(null, '28000000-0000-0000-0000-000000000002') <> 'free' then raise exception 'lapsed org = free allowance'; end if;
