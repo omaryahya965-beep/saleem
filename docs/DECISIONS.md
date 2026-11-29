@@ -1041,3 +1041,16 @@ Per-stream notes: `docs/transformation/notes/*.md`.
     (individual), FLOW (New Ad + results), ENTRY (login, pricing, billing, price-ladder migration `20261130150000`),
     REG (source verification + Rules page). QA and PERF pause until the redesign lands (their partial work is
     checkpointed in `d681561`, `7b94e96`).
+- **D250. Stability rules after repeated session crashes (2026-11-29).**
+  - Cause: Windows commit memory exhausted (two 1.6–2 GB Vite dev servers, up to five agents with browsers, Edge,
+    WSL); the page file on C: grew to 8 GB and filled the drive. A session crash kills every agent with it.
+  - Rules: at most one or two agents; one heavy operation at a time under `.iso/heavy.lock`; agents commit after
+    each step; the coordinator restarts its own 3200 Vite server when it bloats; `isolated-stack.mjs test` no
+    longer rewrites the functions env.
+  - Performance stream outcome (`SALEEM_PERFORMANCE_REPORT.md`): stuck account switch fixed (React Query `clear()`
+    cancelled in-flight queries); Arabic dictionary split; entry chunk 252 → 217 KB gzip; public mounts 28–43 %
+    faster; duplicates removed. Proposals FE-1/FE-2/FLOW-1/REG-1 applied by the coordinator (`efb4b82`).
+- **D251. Video transcription bug (owner, urgent).** "No speech" was reported for a video with Arabic speech. On
+  the review preview the deterministic test transcriber returns an empty transcript that the pipeline labelled
+  `music_no_speech`; with real AI, an empty stored transcript, an empty provider answer or a wrong browser probe
+  could also become "no speech". Fix in progress by the VIDEO stream (`docs/transformation/VIDEO_BUG_BRIEF.md`).

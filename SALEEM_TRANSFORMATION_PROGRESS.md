@@ -141,6 +141,12 @@ seed OK. Gate: tsc clean; lint 0 errors (42 warnings); frontend 45 files / 250 p
 1.00; build OK. Next: QA + PERF agents (e2e, personas, security, CSP, measurements), coordinator browser review, final
 reports.
 
+
+**After the fourth/fifth crashes (D250):** PERF done (`f66d970`…`2a5d73a`, proposals applied in `efb4b82`). QA was killed
+twice before writing results (checkpoints `d681561`, notes). Owner's urgent video transcription bug (D251): VIDEO
+stream running alone (`notes/video.md`). Remaining after VIDEO: QA (e2e, 10 demo accounts, CTA routing, deep links,
+security, CSP), clean demo re-seed, final reports.
+
 Crash recovery: `git log`, this table, the notes files, `POLISH_CONTRACTS.md` §9, `OWNER_REDESIGN_OVERRIDE.md`.
 
 ## Current task (previous transformation)
