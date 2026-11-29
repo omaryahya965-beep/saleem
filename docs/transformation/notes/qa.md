@@ -120,3 +120,16 @@ Results (each line written right after its run):
   ```
   The two hashes are the inline language-boot script of `index.html`/`spa.html` (LF and CRLF checkouts); any edit
   of that script needs new hashes (the check reports it as a violation).
+- **Bugs found while checking 2/6 (sweep still running):**
+  - **QA3-2 (Low, FLOW):** the sidebar plan card keeps «0 من 40 فحص هذا الشهر» right after a check is started
+    (seen on the CSP upload report; `ai_usage` has the 1 analysis). `features/submissions/NewCheckPage.tsx:468-472`
+    invalidates `["usage"]` but not `billingKey(null)` (`["billing","personal"]`, `lib/api/billing.ts:214-222`,
+    staleTime 30 s) that `components/layout/PlanCard.tsx:20` reads. Fix: also invalidate `["billing"]` on submit.
+  - **QA3-3 (Medium, ENTRY + coordinator):** every new individual demo session sees a contradictory billing page:
+    hero «خطتك الحالية: صانع محتوى 59 ر.س» but the Free card is labelled «خطتك الحالية» and Creator offers a
+    checkout (`qa3\pricing\signed-in-individual-summary.png`). Cause: `demo-login` `individualSession`
+    (`backend/supabase/functions/demo-login/index.ts:~158`) creates the is_demo workspace but no subscription row
+    (only the daily `demo_reset_subscriptions` adds one), so `my_subscription` resolves plan «creator» with
+    `subscription=null`, and `planChangeKind` (`frontend/src/lib/api/billing.ts:262`) calls a price-0 plan «current»
+    whenever no subscription is live. Fix: insert the creator subscription in `individualSession` (as the reset
+    does), and/or in `planChangeKind` treat `target.id === sub.plan.id` as current when nothing is live.
