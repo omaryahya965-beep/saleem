@@ -1019,3 +1019,16 @@ Per-stream notes: `docs/transformation/notes/*.md`.
   - Entitlement audit (`SALEEM_BUSINESS_MODEL.md` §3.1): "priority processing" removed (no queue exists); history
     and version export moved to "every plan includes"; risk acceptance and audit export included from Team; SLA and
     dedicated rule packs "by contract"; the unused voice meter removed from /billing.
+- **D248. Live AI verification and failover timing (AI).**
+  - Models confirmed on 2026-11-29 against official docs and the providers' model lists: Gemini `gemini-3.6-flash`
+    (primary in the local env; code default `gemini-3.8-flash`, same price), `gemini-3.1-flash-lite` (alternative),
+    OpenAI `gpt-6.2-sol` (new default, same price as 6.1-sol), `whisper-1` (only OpenAI model with segment
+    timestamps; deprecated, shuts down 2027-02-26: owner decision needed).
+  - Each attempt's timeout reserves 25 s for every untried later link; truncated answers are not re-prompted on the
+    same model; permanent errors skip at once. `analyze` claims a submission atomically with a 15 s heartbeat, so a
+    double click, second tab or resume cannot start a second paid worker.
+  - A model "missing disclosure" claim contradicted by SALEEM's deterministic check becomes a warning for human
+    review. Quotes found only in model OCR are never `verified`.
+  - Live run within the owner's US$5 cap: 27 requests, US$0.173; 15 mandatory cases LIVE VERIFIED, 1 (both
+    providers down) DETERMINISTIC VERIFIED via injected failures; 5 extra feature checks LIVE VERIFIED
+    (`SALEEM_LIVE_AI_VERIFICATION.md`).
