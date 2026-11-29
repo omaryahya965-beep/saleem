@@ -1065,3 +1065,12 @@ Per-stream notes: `docs/transformation/notes/*.md`.
     timestamps. Live: V01–V13 + one end-to-end upload through `/new` with real keys (Whisper transcript, spoken
     health claim found at 8.2 s). Spend this fix US$0.0405; cumulative **US$0.2135 of US$5**. 29 backend + 14
     frontend regression tests.
+- **D252. QA acceptance fixes and CSP (2026-11-29).** QA (third run, `a8912d9`…`8eea271`): demo accounts 11/11,
+  pricing CTAs 9/9, rule deep links 14/14, e2e 66/66 (the three historical failures were the shared Vite dev server
+  reloading mid-test; 30/30 on a static build), security probe 82/84, CSP 61 loads / 0 violations, sweep 156 loads.
+  Fixed by the coordinator: QA3-1 shared personas can no longer be renamed by visitors (migration
+  `20261130170000`, pgTAP p26); QA3-3 the individual demo session gets its live Creator subscription; QA3-4 a check
+  that was never started shows «لم يُفحص بعد» with a start button instead of a fake clock and a false error; QA3-2
+  plan usage refreshes after a check; QA3-5 rule reference direction; QA3-6 team page on phones. The validated
+  Content-Security-Policy is added to `frontend/vercel.json` (the two script hashes are the inline language-boot
+  script with LF and CRLF line endings; editing that script needs new hashes).
