@@ -18,27 +18,68 @@
 
 ## 2. Plans
 
-Prices are in SAR, **excluding 15% VAT**. Yearly billing = 10 × the monthly price (two months free).
+Prices are in SAR, **excluding 15% VAT**. Yearly billing = 10 × the monthly price (two months free, ≈ 17 % off) on
+every paid plan. Ladder of 2026-11-29 (owner redesign §7, migration `20261130150000_v2_price_ladder`): the creator /
+individual paid entry plan is **59 SAR a month** (was 89) and the rest of the ladder was rebalanced around it.
 
-| Plan | Audience | Monthly | Yearly | Seats | Ad checks / month | Ask SALEEM | Studio scripts | SALEEM Fix | What it adds |
+| Plan | Family | Monthly | Yearly | Seats | Ad checks / month | Ask SALEEM | Studio scripts | SALEEM Fix | What it adds |
 |---|---|---|---|---|---|---|---|---|---|
 | **مجاني / Free** | individual | 0 | 0 | 1 | 5 | 20 | 3 | 3 | try Fix and Studio (3 each a month) |
-| **صانع محتوى / Creator** | individual | 89 | 890 | 1 | 60 | 200 | 30 | 30 | 12 × the checks, full Fix and Studio allowances |
-| **احترافي / Pro** | individual | 229 | 2,290 | 1 | 200 | 600 | 100 | 100 | a larger allowance (≈ 3.3 × Creator) for freelancers and heavy publishers |
-| **فريق / Team** | business | 1,190 | 11,900 | 5 | 300 | 500 | 100 | 100 | review and approval with roles, company policies (30 AI drafts, 100 tests a month), risk acceptance, audit-log export, 2 partner links |
-| **أعمال / Business** | business | 3,490 | 34,900 | 20 | 1,500 | 2,000 | 400 | 400 | + unlimited partner links, API and webhooks, compliance analytics |
-| **مؤسسات / Enterprise** | business | by agreement | by agreement | by agreement | by agreement | by agreement | by agreement | by agreement | + dedicated rule packs and an SLA **as contract items** (no self-service checkout) |
+| **صانع محتوى / Creator** | individual | **59** | 590 | 1 | 40 | 100 | 20 | 20 | 8 × the checks, full Fix and Studio allowances |
+| **احترافي / Pro** | individual | **149** | 1,490 | 1 | 120 | 300 | 60 | 60 | 3 × Creator's allowances for freelancers and heavy publishers |
+| **فريق / Team** | business | **799** | 7,990 | 5 | 300 | 500 | 100 | 100 | review and approval with roles, company policies (30 AI drafts, 100 tests a month), risk acceptance, audit-log export, 2 partner links |
+| **أعمال / Business** | business | **2,490** | 24,900 | 20 | 1,000 | 1,500 | 300 | 300 | + unlimited partner links, API and webhooks, compliance analytics (100 policy drafts, 300 tests) |
+| **مؤسسات / Enterprise** | business | by contract | by contract | by contract | by contract | by contract | by contract | by contract | + rule packs for your organisation and an SLA **as contract items** (no self-service checkout) |
+
+Previous ladder (C4, 2026-11-29 morning): Creator 89, Pro 229, Team 1,190, Business 3,490 (60 / 200 / 300 / 1,500
+checks).
+
+**Rationale (proposed, not validated with customers):**
+
+- **Two families, priced on different logic.** Individual plans are priced on monthly volume for one person; business
+  plans are priced on the team (seats) plus the workflow (review, approval, company policies, partners, API).
+- **Creator 59** is the entry point the owner set: low enough for a single creator who publishes sponsored posts every
+  week (40 checks ≈ 10–20 ads with a fix-and-recheck each). Free → Creator is the biggest jump in value (8 × checks,
+  full Fix and Studio) for the smallest price step.
+- **Pro 149** = 2.5 × Creator's price for 3 × its allowances: the cost per check falls from ≈ 1.48 to ≈ 1.24 SAR, so a
+  heavy publisher has a reason to move up. Pro adds volume only (there is no priority lane to sell, §3.1).
+- **Team 799** for 5 seats ≈ **160 SAR per seat**, about one Pro subscription per member: a team pays roughly what its
+  members would pay individually, and gets the workflow (roles, review, approval, company policies, risk acceptance,
+  audit export, partner links). The previous ladder kept the same logic (Team ≈ 238/seat ≈ Pro 229); lowering Pro
+  lowered Team with it.
+- **Business 2,490** for 20 seats ≈ **125 SAR per seat** (≈ 22 % less per seat than Team), with 3.3 × Team's checks,
+  unlimited partner links, API, webhooks and analytics: the plan for companies with several teams or agencies.
+- **Enterprise** stays a contract: custom limits, rule packs for the organisation and an SLA are services, not
+  self-service features. In this prototype there is no sales channel yet; the pricing page says so and offers the
+  company demo or the Business plan.
+- **Every price went down or stayed.** No existing (simulated) subscriber pays more at renewal; the renewal job charges
+  the plan's current price. Existing simulated invoices are immutable and keep their historical amounts.
+- Seats, features and the Free and Team allowances are unchanged, so no organisation crosses a seat or feature limit.
 
 **Every plan includes:** text, image, video and PDF checks; the detailed report with regulatory references; full history
 of ads and versions with version comparison; the printable compliance log (save as PDF). These are not plan
 differentiators and are listed once on `/pricing` ("every plan includes").
 
-**Price per seat (business):** Team ≈ 238 SAR/seat/month, Business ≈ 175 SAR/seat/month at full seats. Yearly is
-10 × monthly (≈ 17 % off). With VAT: Creator 102.35, Pro 263.35, Team 1,368.50, Business 4,013.50 SAR a month.
+**Price per seat (business):** Team ≈ 160 SAR/seat/month, Business ≈ 125 SAR/seat/month at full seats. With VAT:
+Creator 67.85, Pro 171.35, Team 918.85, Business 2,863.50 SAR a month (yearly: 678.50, 1,713.50, 9,188.50,
+28,635 SAR).
 
 The catalogue lives in the database (`plans`, seeded by migration `20261129110000_v2_subscriptions`, features
-corrected by `20261130110000_v2_seat_limits`). The public pricing page, the in-app plan page and the server's limits
-all read it.
+corrected by `20261130110000_v2_seat_limits`, prices and allowances by `20261130150000_v2_price_ladder`). The public
+pricing page, the in-app plan page and the server's limits all read it.
+
+### 2.1 Pricing page and plan entry (owner redesign §7–§8)
+
+| Plan button on `/pricing` | Signed out | Signed in |
+|---|---|---|
+| Free | `/login?demo=individual` (individual demo or sign-in) | `/dashboard` |
+| Creator, Pro | `/signup?plan=<id>&interval=<month\|year>` → `/welcome?plan=` (personal space) → `/billing?plan=` order summary | `/billing?plan=<id>&interval=` order summary |
+| Team, Business | `/signup?plan=<id>&interval=&intent=business` → `/welcome?plan=` (create the organisation) → `/billing?plan=` | `/billing?plan=<id>&interval=` |
+| Enterprise | `/pricing?audience=business#enterprise` (contract path) | same |
+
+`/login?plan=<id>&interval=` (the "have an account?" link of a paid entry) signs in and goes straight to the order
+summary. On `/billing`, a plan of the other account type offers to switch to (or create) the matching workspace.
+The routing rules are in `frontend/src/features/pricing/planModel.ts` (`planCta`) and tested in `planModel.test.ts`.
 
 ## 3. Entitlements and where they are enforced
 
@@ -105,36 +146,54 @@ server refuses it when the plan lacks it.
 
 **Demo:**
 
-- The public sandbox organisation runs on **Business** and the individual demo on **Creator** (simulated).
+- The public sandbox organisation runs on **Business** and the individual demo on **Creator** (simulated; 40 checks a month since the 2026-11-29 ladder).
 - The daily billing job resets them, so a visitor's simulated change never breaks the next demo.
 - The shared demo daily AI cap (`DEMO_AI_DAILY_LIMIT`) still protects provider spend.
 
 ## 4. Estimated AI operating cost (assumptions)
 
-**Prices used.** Gemini 3.6/3.8 Flash at $0.75 per 1M input tokens and $3.75 per 1M output tokens (paid tier,
-recorded in `pipeline/cost.ts` on 2026-11-19; a 2027 price change is also recorded there). 1 USD = 3.75 SAR.
+**Prices used** (verified prices recorded in `backend/supabase/functions/_shared/pipeline/cost.ts`, checked
+2026-11-29 against the Google AI Studio and OpenAI pricing pages, see `SALEEM_AI_ARCHITECTURE.md`):
+
+- Gemini 3.6 / 3.8 Flash (primary): $0.75 per 1M input tokens, $3.75 per 1M output tokens (thinking included).
+  **Google's announced price from 2027-01-01: $1.50 / $7.50 (double).**
+- OpenAI `gpt-6.2-sol` (text/image fallback only; no audio or video input): $2.00 / $10.00.
+- 1 USD = 3.75 SAR.
 
 **Token assumptions** (not measured on production traffic):
 
-| Ad type | Assumed input tokens | Assumed output + thinking tokens | Est. cost / analysis |
-|---|---|---|---|
-| Text post | ~6,000 | ~2,000 | ≈ $0.012 (≈ 0.05 SAR) |
-| Image | ~8,000 | ~2,500 | ≈ $0.015 (≈ 0.06 SAR) |
-| 60–90 s video (≈ 60 frames + audio + transcript) | ~40,000 | ~5,000 | ≈ $0.05 (≈ 0.19 SAR) |
-| Fix / Studio script / Ask answer | ~4,000 | ~1,500 | ≈ $0.009 (≈ 0.03 SAR) |
+| Job | Assumed input tokens | Assumed output + thinking tokens | Gemini Flash now | Gemini Flash from 2027 | OpenAI fallback |
+|---|---|---|---|---|---|
+| Text post check | ~6,000 | ~2,000 | $0.012 ≈ 0.045 SAR | ≈ 0.09 SAR | $0.032 ≈ 0.12 SAR |
+| Image check | ~8,000 | ~2,500 | $0.015 ≈ 0.058 SAR | ≈ 0.115 SAR | — |
+| 60–90 s video check (≈ 60 frames + audio + transcript) | ~40,000 | ~5,000 | $0.049 ≈ 0.183 SAR | ≈ 0.366 SAR | not sent to OpenAI |
+| Fix / Studio script / Ask answer / policy draft or test | ~4,000 | ~1,500 | $0.0086 ≈ 0.032 SAR | ≈ 0.065 SAR | $0.023 ≈ 0.086 SAR |
 
-**Worst-case AI cost if a plan's full allowance is used, all as video** (excluding hosting, storage, VAT and support):
+**Worst case: a plan's full allowance used, every check a video** (excluding hosting, storage, VAT and support):
 
-| Plan | Price excl. VAT (SAR) | Worst-case AI cost (SAR) | AI cost as share of price |
-|---|---|---|---|
-| Creator | 89 | ≈ 60 × 0.19 + 260 × 0.03 ≈ 19 | ≈ 21 % |
-| Pro | 229 | ≈ 200 × 0.19 + 800 × 0.03 ≈ 62 | ≈ 27 % |
-| Team | 1,190 | ≈ 300 × 0.19 + 830 × 0.03 ≈ 82 | ≈ 7 % |
-| Business | 3,490 | ≈ 1,500 × 0.19 + 3,300 × 0.03 ≈ 384 | ≈ 11 % |
+| Plan | Price excl. VAT (SAR) | Allowance used | Worst-case AI cost now (SAR) | Share now | Worst case from 2027 (SAR) | Share from 2027 |
+|---|---|---|---|---|---|---|
+| Free | 0 | 5 checks + 26 light jobs | ≈ 1.75 a user | — | ≈ 3.5 a user | — |
+| Creator | 59 | 40 checks + 140 light jobs | ≈ 11.8 | ≈ 20 % | ≈ 23.7 | ≈ 40 % |
+| Pro | 149 | 120 checks + 420 light jobs | ≈ 35.5 | ≈ 24 % | ≈ 71.0 | ≈ 48 % |
+| Team | 799 | 300 checks + 830 light jobs | ≈ 81.7 | ≈ 10 % | ≈ 163 | ≈ 20 % |
+| Business | 2,490 | 1,000 checks + 2,500 light jobs | ≈ 264 | ≈ 11 % | ≈ 527 | ≈ 21 % |
+
+Previous ladder at today's prices: Creator ≈ 21 %, Pro ≈ 27 %, Team ≈ 7 %, Business ≈ 11 %. The new allowances keep
+the worst case at or below the previous ratios at today's prices.
+
+**Reading the table:**
+
+- The worst case assumes every check is a long video and every allowance is used to the last unit; text and image
+  checks cost a quarter to a third of a video check. Real usage is unknown until there is live traffic.
+- The individual plans carry the highest ratio. If Google's 2027 price applies and heavy video use is common, Pro's
+  worst case approaches half of its price: review Pro's price or allowances before 2027-01-01, or route part of the
+  work to a cheaper model once its price is verified.
+- Business plans stay around 10 % today (20 % from 2027) because a seat-based price grows faster than AI use.
 
 **Caveats:**
 
-- An OpenAI fallback answer has a different price; GPT-class models may cost several times more per call.
+- A fallback answer from OpenAI costs ≈ 2.5–3 × a Gemini text check; frequent failovers would raise the ratios.
 - Unknown prices (e.g. the Gemini Flash-Lite fallback) are recorded as null, never 0.
 - The real cost per analysis must be measured from `analysis_runs.cost_usd` and `ai_usage` once live traffic exists.
 

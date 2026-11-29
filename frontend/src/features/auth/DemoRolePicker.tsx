@@ -251,9 +251,7 @@ export function DemoRolePicker({
             data-testid="demo-advanced-toggle"
             className="flex items-center justify-between gap-3 rounded-[12px] px-1 py-1.5 text-start text-sm font-medium text-cream/80 hover:text-cream"
           >
-            <span>
-              {showAdvanced ? t("auth.demo.hideAdvanced") : t("auth.demo.showAdvanced")}
-            </span>
+            <span>{showAdvanced ? t("auth.demo.hideAdvanced") : t("auth.demo.showAdvanced")}</span>
             <ChevronDown
               aria-hidden="true"
               className={cn("size-4 shrink-0 transition-transform", showAdvanced && "rotate-180")}

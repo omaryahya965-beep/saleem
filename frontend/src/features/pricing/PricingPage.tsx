@@ -80,17 +80,18 @@ function AudienceSwitch({
                 on ? "bg-white/10 text-gold" : "bg-cream text-gold-deep",
               )}
             >
-              {a === "individual" ? <UserRound aria-hidden="true" /> : <Building2 aria-hidden="true" />}
+              {a === "individual" ? (
+                <UserRound aria-hidden="true" />
+              ) : (
+                <Building2 aria-hidden="true" />
+              )}
             </span>
             <span className="min-w-0">
               <span className="block text-sm font-bold sm:text-[15px]">
                 {t(`billing.plans.audience.${a}`)}
               </span>
               <span
-                className={cn(
-                  "hidden text-xs sm:block",
-                  on ? "text-cream/70" : "text-forest/60",
-                )}
+                className={cn("hidden text-xs sm:block", on ? "text-cream/70" : "text-forest/60")}
               >
                 {t(`billing.plans.audience.${a}Hint`)}
               </span>
@@ -303,7 +304,12 @@ export function PlanCard({
       <header className="flex flex-col gap-1.5">
         <h3 className="font-display text-2xl font-bold ltr:font-sans">{name}</h3>
         {tagline && (
-          <p className={cn("min-h-10 text-sm leading-relaxed", dark ? "text-cream/75" : "text-forest/70")}>
+          <p
+            className={cn(
+              "min-h-10 text-sm leading-relaxed",
+              dark ? "text-cream/75" : "text-forest/70",
+            )}
+          >
             {tagline}
           </p>
         )}
@@ -394,7 +400,10 @@ export function PlanGrid({
     return (
       <div className="grid gap-6 md:grid-cols-3" aria-busy="true">
         {[0, 1, 2].map((i) => (
-          <div key={i} className="h-[560px] animate-pulse rounded-[28px] bg-white ring-1 ring-forest/10" />
+          <div
+            key={i}
+            className="h-[560px] animate-pulse rounded-[28px] bg-white ring-1 ring-forest/10"
+          />
         ))}
       </div>
     );
@@ -452,10 +461,16 @@ function Compare({ audience, interval }: { audience: PlanAudience; interval: Pla
   if (!plans.length) return null;
   const rows = audience === "business" ? BUSINESS_ROWS : INDIVIDUAL_ROWS;
   const yes = (
-    <Check aria-label={t("billing.plans.compare.included")} className="mx-auto size-[18px] text-green" />
+    <Check
+      aria-label={t("billing.plans.compare.included")}
+      className="mx-auto size-[18px] text-green"
+    />
   );
   const no = (
-    <Minus aria-label={t("billing.plans.compare.notIncluded")} className="mx-auto size-[18px] text-forest/30" />
+    <Minus
+      aria-label={t("billing.plans.compare.notIncluded")}
+      className="mx-auto size-[18px] text-forest/30"
+    />
   );
   const cell = (p: Plan, r: Row): ReactNode => {
     switch (r.kind) {
@@ -473,16 +488,27 @@ function Compare({ audience, interval }: { audience: PlanAudience; interval: Pla
       }
       case "partners": {
         const v = p.features["partner_links"];
-        return v === null ? t("billing.plans.compare.unlimited") : typeof v === "number" && v > 0 ? formatNumber(v) : no;
+        return v === null
+          ? t("billing.plans.compare.unlimited")
+          : typeof v === "number" && v > 0
+            ? formatNumber(v)
+            : no;
       }
       case "feature":
         return p.features[r.feature] === true ? yes : no;
     }
   };
   return (
-    <section aria-labelledby="pricing-compare" className="flex flex-col gap-4" data-testid="pricing-compare">
+    <section
+      aria-labelledby="pricing-compare"
+      className="flex flex-col gap-4"
+      data-testid="pricing-compare"
+    >
       <div className="flex flex-col gap-1">
-        <h2 id="pricing-compare" className="font-display text-2xl font-bold text-forest ltr:font-sans">
+        <h2
+          id="pricing-compare"
+          className="font-display text-2xl font-bold text-forest ltr:font-sans"
+        >
           {t("billing.plans.compare.title")}
         </h2>
         <p className="text-sm text-forest/65">{t("billing.plans.compare.body")}</p>
@@ -574,7 +600,9 @@ function EnterprisePanel({ interval }: { interval: PlanInterval }) {
               </li>
             ))}
           </ol>
-          <p className="text-xs leading-relaxed text-cream/60">{t("billing.plans.enterprise.note")}</p>
+          <p className="text-xs leading-relaxed text-cream/60">
+            {t("billing.plans.enterprise.note")}
+          </p>
         </div>
       </div>
     </section>
@@ -597,12 +625,18 @@ function Baseline() {
       className="flex flex-col gap-4"
       data-testid="pricing-baseline"
     >
-      <h2 id="pricing-baseline" className="font-display text-2xl font-bold text-forest ltr:font-sans">
+      <h2
+        id="pricing-baseline"
+        className="font-display text-2xl font-bold text-forest ltr:font-sans"
+      >
         {t("billing.pricing.baselineTitle")}
       </h2>
       <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         {BASELINE.map(([k, icon]) => (
-          <li key={k} className="flex flex-col gap-3 rounded-[20px] bg-white p-5 text-sm text-forest ring-1 ring-forest/10">
+          <li
+            key={k}
+            className="flex flex-col gap-3 rounded-[20px] bg-white p-5 text-sm text-forest ring-1 ring-forest/10"
+          >
             <span className="grid size-9 place-items-center rounded-full bg-cream text-gold-deep [&_svg]:size-[18px]">
               {icon}
             </span>
@@ -620,7 +654,11 @@ const FAQ = ["check", "limit", "seats", "trial", "change", "prices"] as const;
 function PricingFaq() {
   const { t } = useI18n();
   return (
-    <section aria-labelledby="pricing-faq" className="flex flex-col gap-4" data-testid="pricing-faq">
+    <section
+      aria-labelledby="pricing-faq"
+      className="flex flex-col gap-4"
+      data-testid="pricing-faq"
+    >
       <h2 id="pricing-faq" className="font-display text-2xl font-bold text-forest ltr:font-sans">
         {t("billing.pricing.faqTitle")}
       </h2>
@@ -630,7 +668,9 @@ function PricingFaq() {
             <summary className="cursor-pointer font-medium text-forest marker:text-forest/40">
               {t(`billing.pricing.faq.${k}Q`)}
             </summary>
-            <p className="mt-2 text-sm leading-relaxed text-forest/75">{t(`billing.pricing.faq.${k}A`)}</p>
+            <p className="mt-2 text-sm leading-relaxed text-forest/75">
+              {t(`billing.pricing.faq.${k}A`)}
+            </p>
           </details>
         ))}
       </div>

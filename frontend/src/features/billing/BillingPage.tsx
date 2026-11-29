@@ -149,7 +149,10 @@ function CurrentPlan({ sub, org }: { sub: MySubscription; org: string | null }) 
           <div className="flex flex-col gap-1">
             <p className="text-sm text-cream/65">{t("billing.current")}</p>
             <h2
-              className={cn("text-3xl font-bold", lang === "ar" ? "font-display" : "tracking-tight")}
+              className={cn(
+                "text-3xl font-bold",
+                lang === "ar" ? "font-display" : "tracking-tight",
+              )}
               data-testid="billing-plan-name"
             >
               {name}
@@ -170,7 +173,7 @@ function CurrentPlan({ sub, org }: { sub: MySubscription; org: string | null }) 
               {t(`billing.status.${status}` as TKey)}
             </Badge>
             {s?.simulated && (
-              <Badge variant="inverse" className="gap-1">
+              <Badge variant="inverse" className="gap-1 bg-white/10 text-cream">
                 <FlaskConical aria-hidden="true" className="size-3.5" />
                 {t("billing.workspace.simulatedTag")}
               </Badge>
@@ -285,7 +288,10 @@ function Seats({ e }: { e: MySubscription["entitlements"] }) {
   const over = limit !== null && e.seats_used > limit;
   const full = limit !== null && !over && e.seats_used + reserved >= limit;
   return (
-    <div className="flex flex-col gap-1.5 border-t border-border pt-4 text-sm" data-testid="billing-seats">
+    <div
+      className="flex flex-col gap-1.5 border-t border-border pt-4 text-sm"
+      data-testid="billing-seats"
+    >
       <div className="flex items-baseline justify-between gap-3">
         <span className="font-medium text-fg">{t("billing.usage.seats")}</span>
         <span className="tabular-nums text-fg-muted">
@@ -381,13 +387,16 @@ function Checkout({
         <div className="flex flex-col gap-4" data-testid="checkout-summary">
           <div className="flex items-start justify-between gap-3 rounded-[14px] bg-sunken p-4">
             <div>
-              <p className="text-lg font-bold text-fg">{lang === "ar" ? plan.name_ar : plan.name_en}</p>
+              <p className="text-lg font-bold text-fg">
+                {lang === "ar" ? plan.name_ar : plan.name_en}
+              </p>
               <p className="text-sm text-fg-muted">
                 {t(`billing.plans.interval.${interval}`)} · {t(`billing.change.kind.${change}`)}
               </p>
             </div>
             <p className="text-end text-sm text-fg-muted tabular-nums">
-              {formatNumber(Number(plan.limits.analysis ?? 0))} {t("billing.plans.allowance.analysis")}
+              {formatNumber(Number(plan.limits.analysis ?? 0))}{" "}
+              {t("billing.plans.allowance.analysis")}
             </p>
           </div>
           <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2 text-sm">
@@ -396,7 +405,10 @@ function Checkout({
             <dt className="text-fg-muted">{t("billing.checkout.vat")}</dt>
             <dd className="tabular-nums">{sar(money.vat)}</dd>
             <dt className="border-t border-border pt-2 font-bold">{t("billing.checkout.total")}</dt>
-            <dd className="border-t border-border pt-2 text-lg font-bold tabular-nums" data-testid="checkout-total">
+            <dd
+              className="border-t border-border pt-2 text-lg font-bold tabular-nums"
+              data-testid="checkout-total"
+            >
               {sar(money.total)}
             </dd>
           </dl>
@@ -405,8 +417,12 @@ function Checkout({
               {t("billing.checkout.renewsAt", { total: sar(withVat(price).total) })}
             </p>
           )}
-          {downgrade && <p className="text-sm text-fg-muted">{t("billing.checkout.downgradeNote")}</p>}
-          {change === "upgrade" && <p className="text-sm text-fg-muted">{t("billing.checkout.noProration")}</p>}
+          {downgrade && (
+            <p className="text-sm text-fg-muted">{t("billing.checkout.downgradeNote")}</p>
+          )}
+          {change === "upgrade" && (
+            <p className="text-sm text-fg-muted">{t("billing.checkout.noProration")}</p>
+          )}
           {over > 0 && (
             <p
               role="alert"
@@ -459,7 +475,11 @@ function ChangePlan({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- opens once per ?plan= link
   }, [initialPlan, catalog.data, audience]);
   return (
-    <section className="flex flex-col gap-4" data-testid="billing-change" aria-labelledby="billing-change-title">
+    <section
+      className="flex flex-col gap-4"
+      data-testid="billing-change"
+      aria-labelledby="billing-change-title"
+    >
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 id="billing-change-title" className="text-xl font-bold text-fg">
@@ -526,8 +546,12 @@ function ChangePlan({
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="text-lg font-bold text-fg">{lang === "ar" ? p.name_ar : p.name_en}</p>
-                    {tagline && <p className="mt-0.5 text-xs leading-relaxed text-fg-muted">{tagline}</p>}
+                    <p className="text-lg font-bold text-fg">
+                      {lang === "ar" ? p.name_ar : p.name_en}
+                    </p>
+                    {tagline && (
+                      <p className="mt-0.5 text-xs leading-relaxed text-fg-muted">{tagline}</p>
+                    )}
                   </div>
                   {current && <Badge variant="green">{t("billing.change.currentTag")}</Badge>}
                 </div>
@@ -566,8 +590,13 @@ function ChangePlan({
                 {sub.can_manage && !current && !p.contact_sales && kind !== "contact" && (
                   <div className="mt-auto flex flex-col gap-1.5">
                     {over > 0 ? (
-                      <p className="text-xs text-amber-text" data-testid={`billing-too-small-${p.id}`}>
-                        {t("billing.change.tooSmall", { used: formatNumber(sub.entitlements.seats_used) })}
+                      <p
+                        className="text-xs text-amber-text"
+                        data-testid={`billing-too-small-${p.id}`}
+                      >
+                        {t("billing.change.tooSmall", {
+                          used: formatNumber(sub.entitlements.seats_used),
+                        })}
                       </p>
                     ) : (
                       <p className="text-xs text-fg-muted">{t(`billing.change.kind.${kind}`)}</p>
@@ -598,7 +627,13 @@ function ChangePlan({
           })}
         </ul>
       )}
-      <Checkout plan={chosen} interval={interval} org={org} sub={sub} onClose={() => setChosen(null)} />
+      <Checkout
+        plan={chosen}
+        interval={interval}
+        org={org}
+        sub={sub}
+        onClose={() => setChosen(null)}
+      />
     </section>
   );
 }
@@ -606,7 +641,8 @@ function ChangePlan({
 function History({ org }: { org: string | null }) {
   const { t, formatDate, formatNumber } = useI18n();
   const q = useBillingHistory(org, true);
-  const money = (n: number) => formatNumber(n, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const money = (n: number) =>
+    formatNumber(n, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return (
     <Card className="flex flex-col gap-4" data-testid="billing-history">
       <CardTitle>{t("billing.history.title")}</CardTitle>
@@ -621,7 +657,9 @@ function History({ org }: { org: string | null }) {
           <table className="w-full min-w-[640px] text-sm">
             <thead className="text-fg-muted">
               <tr className="border-b border-border text-start">
-                {(["date", "kind", "invoice", "amount", "vatCol", "totalCol", "statusCol"] as const).map((h) => (
+                {(
+                  ["date", "kind", "invoice", "amount", "vatCol", "totalCol", "statusCol"] as const
+                ).map((h) => (
                   <th key={h} scope="col" className="px-2 py-2 text-start font-medium">
                     {t(`billing.history.${h}`)}
                   </th>
@@ -640,7 +678,9 @@ function History({ org }: { org: string | null }) {
                   <td className="px-2 py-2.5 tabular-nums">{money(e.vat_sar)}</td>
                   <td className="px-2 py-2.5 font-medium tabular-nums">{money(e.total_sar)}</td>
                   <td className="px-2 py-2.5">
-                    {e.status === "simulated_paid" ? t("billing.history.paid") : t("billing.history.void")}
+                    {e.status === "simulated_paid"
+                      ? t("billing.history.paid")
+                      : t("billing.history.void")}
                   </td>
                 </tr>
               ))}
@@ -662,11 +702,12 @@ function WorkspaceMismatch({ plan, interval }: { plan: Plan; interval: PlanInter
   const navigate = useNavigate();
   const name = lang === "ar" ? plan.name_ar : plan.name_en;
   const wantsPersonal = plan.audience === "individual";
-  const org = (picker.orgs.data ?? []).find((o) =>
-    o.org_members.some(
-      (m) => m.user_id === picker.userId && (m.role === "owner" || m.role === "admin"),
-    ),
-  ) ?? (picker.orgs.data ?? [])[0];
+  const org =
+    (picker.orgs.data ?? []).find((o) =>
+      o.org_members.some(
+        (m) => m.user_id === picker.userId && (m.role === "owner" || m.role === "admin"),
+      ),
+    ) ?? (picker.orgs.data ?? [])[0];
   const action = wantsPersonal ? (
     picker.personal.data ? (
       <Button onClick={() => picker.setOrgId(PERSONAL)} data-testid="billing-switch-personal">
@@ -675,7 +716,9 @@ function WorkspaceMismatch({ plan, interval }: { plan: Plan; interval: PlanInter
       </Button>
     ) : (
       <Button
-        onClick={() => void navigate({ to: "/welcome", search: { plan: plan.id, interval } as never })}
+        onClick={() =>
+          void navigate({ to: "/welcome", search: { plan: plan.id, interval } as never })
+        }
       >
         {t("billing.workspace.createPersonal")}
       </Button>
@@ -687,7 +730,9 @@ function WorkspaceMismatch({ plan, interval }: { plan: Plan; interval: PlanInter
     </Button>
   ) : (
     <Button
-      onClick={() => void navigate({ to: "/welcome", search: { plan: plan.id, interval } as never })}
+      onClick={() =>
+        void navigate({ to: "/welcome", search: { plan: plan.id, interval } as never })
+      }
     >
       {t("billing.workspace.createOrg")}
     </Button>
@@ -718,8 +763,11 @@ export function BillingPage() {
   const catalog = usePlanCatalog(Boolean(search.plan));
   const interval: PlanInterval | undefined =
     search.interval === "year" ? "year" : search.interval === "month" ? "month" : undefined;
-  const wanted = search.plan ? catalog.data?.find((p) => p.id === search.plan && !p.contact_sales) : undefined;
-  const mismatch = wanted && wanted.audience !== (org ? "business" : "individual") ? wanted : undefined;
+  const wanted = search.plan
+    ? catalog.data?.find((p) => p.id === search.plan && !p.contact_sales)
+    : undefined;
+  const mismatch =
+    wanted && wanted.audience !== (org ? "business" : "individual") ? wanted : undefined;
   return (
     <Page>
       <PageHeader

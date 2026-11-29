@@ -51,7 +51,10 @@ export function WelcomePage() {
   const [orgName, setOrgName] = useState("");
   const hasOrg = (picker.orgs.data ?? []).length > 0 || (picker.mine.data ?? []).length > 0;
 
-  const next = () => void navigate(planFits && target ? target : { to: "/dashboard" });
+  const next = () => {
+    if (planFits && target) void navigate(target);
+    else void navigate({ to: "/dashboard" });
+  };
 
   const personal = useMutation({
     mutationFn: () => ensurePersonalWorkspace(name.trim() || undefined),
@@ -73,10 +76,15 @@ export function WelcomePage() {
 
   return (
     <Page narrow>
-      <div className="mx-auto flex max-w-3xl flex-col gap-6 py-6 sm:py-10" data-testid="welcome-page">
+      <div
+        className="mx-auto flex max-w-3xl flex-col gap-6 py-6 sm:py-10"
+        data-testid="welcome-page"
+      >
         <div className="flex flex-col items-start gap-3">
           <Brand size="lg" />
-          <h1 className={cn("text-3xl font-bold", lang === "ar" ? "font-display" : "tracking-tight")}>
+          <h1
+            className={cn("text-3xl font-bold", lang === "ar" ? "font-display" : "tracking-tight")}
+          >
             {t("welcome.title")}
           </h1>
           <p className="text-fg-muted">{t("welcome.body")}</p>
@@ -94,11 +102,25 @@ export function WelcomePage() {
           </p>
         )}
 
-        <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label={t("welcome.title")}>
+        <div
+          className="grid gap-3 sm:grid-cols-2"
+          role="radiogroup"
+          aria-label={t("welcome.title")}
+        >
           {(
             [
-              ["personal", <UserRound key="p" />, "border-gold-deep bg-cream", "bg-amber-bg text-amber-text"],
-              ["organization", <Building2 key="o" />, "border-forest bg-green-bg", "bg-green-bg text-green"],
+              [
+                "personal",
+                <UserRound key="p" />,
+                "border-gold-deep bg-cream",
+                "bg-amber-bg text-amber-text",
+              ],
+              [
+                "organization",
+                <Building2 key="o" />,
+                "border-forest bg-green-bg",
+                "bg-green-bg text-green",
+              ],
             ] as const
           ).map(([k, icon, on, iconCls]) => (
             <button
@@ -114,7 +136,12 @@ export function WelcomePage() {
               )}
             >
               <span className="flex items-center justify-between">
-                <span className={cn("grid size-11 place-items-center rounded-full [&_svg]:size-5", iconCls)}>
+                <span
+                  className={cn(
+                    "grid size-11 place-items-center rounded-full [&_svg]:size-5",
+                    iconCls,
+                  )}
+                >
                   {icon}
                 </span>
                 {choice === k && <Check aria-hidden="true" className="size-5 text-green" />}
@@ -144,7 +171,12 @@ export function WelcomePage() {
             ) : (
               <>
                 <Field label={t("welcome.personal.name")} hint={t("welcome.personal.nameHint")}>
-                  <Input value={name} dir="auto" maxLength={80} onChange={(e) => setName(e.target.value)} />
+                  <Input
+                    value={name}
+                    dir="auto"
+                    maxLength={80}
+                    onChange={(e) => setName(e.target.value)}
+                  />
                 </Field>
                 <ul className="flex flex-col gap-1.5 text-sm text-fg-muted">
                   {(["noOrg", "noApproval", "advisory"] as const).map((k) => (
@@ -190,7 +222,10 @@ export function WelcomePage() {
                   if (orgName.trim()) organization.mutate();
                 }}
               >
-                <Field label={t("billing.entry.welcome.orgName")} hint={t("billing.entry.welcome.orgNameHint")}>
+                <Field
+                  label={t("billing.entry.welcome.orgName")}
+                  hint={t("billing.entry.welcome.orgNameHint")}
+                >
                   <Input
                     value={orgName}
                     dir="auto"
@@ -211,7 +246,9 @@ export function WelcomePage() {
                     disabled={!orgName.trim()}
                     data-testid="welcome-org-create"
                   >
-                    {planFits ? t("billing.entry.welcome.createOrg") : t("welcome.organization.create")}
+                    {planFits
+                      ? t("billing.entry.welcome.createOrg")
+                      : t("welcome.organization.create")}
                   </Button>
                 </div>
               </form>

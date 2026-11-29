@@ -35,7 +35,10 @@ const linkCls = "font-medium text-green underline-offset-4 hover:underline";
 /** Two-column entry frame: the dark brand / demo / plan panel and the account column. */
 function EntryFrame({ panel, children }: { panel: ReactNode; children: ReactNode }) {
   return (
-    <div className="mx-auto w-full max-w-[1240px] px-4 py-6 sm:px-8 sm:py-12" data-testid="login-page">
+    <div
+      className="mx-auto w-full max-w-[1240px] px-4 py-6 sm:px-8 sm:py-12"
+      data-testid="login-page"
+    >
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:gap-6">
         <section className="relative isolate overflow-hidden rounded-[32px] bg-forest p-5 text-cream sm:p-9">
           <span
@@ -56,7 +59,12 @@ function EntryFrame({ panel, children }: { panel: ReactNode; children: ReactNode
 
 function AccountCard({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cn("flex flex-col gap-5 rounded-[28px] bg-white p-6 ring-1 ring-forest/10 sm:p-8", className)}>
+    <div
+      className={cn(
+        "flex flex-col gap-5 rounded-[28px] bg-white p-6 ring-1 ring-forest/10 sm:p-8",
+        className,
+      )}
+    >
       {children}
     </div>
   );
@@ -66,7 +74,10 @@ function FormError({ code }: { code: AuthErrorKey | null }) {
   const { t } = useI18n();
   if (!code) return null;
   return (
-    <p role="alert" className="rounded-[14px] border border-red/25 bg-red-bg px-4 py-3 text-sm text-red">
+    <p
+      role="alert"
+      className="rounded-[14px] border border-red/25 bg-red-bg px-4 py-3 text-sm text-red"
+    >
       {t(`auth.errors.${code}`)}
     </p>
   );
@@ -78,7 +89,9 @@ function PanelHeading({ title, body }: { title: string; body?: string }) {
     <div className="flex flex-col gap-3">
       <Brand inverse size="md" />
       <Eyebrow inverse>{t("billing.entry.eyebrow")}</Eyebrow>
-      <h1 className="font-display text-[28px] leading-tight font-bold sm:text-4xl ltr:font-sans">{title}</h1>
+      <h1 className="font-display text-[28px] leading-tight font-bold sm:text-4xl ltr:font-sans">
+        {title}
+      </h1>
       {body && <p className="max-w-xl text-cream/70">{body}</p>}
     </div>
   );
@@ -113,7 +126,11 @@ function PlanPanel({
     <div className="flex flex-col gap-7" data-testid="entry-plan">
       <PanelHeading
         title={t("billing.entry.plan.chosen", { plan: name })}
-        body={mode === "signin" ? t("billing.entry.plan.bodySignIn") : t("billing.entry.plan.bodySignUp")}
+        body={
+          mode === "signin"
+            ? t("billing.entry.plan.bodySignIn")
+            : t("billing.entry.plan.bodySignUp")
+        }
       />
       <div className="flex flex-col gap-4 rounded-[24px] bg-white/[0.06] p-5 ring-1 ring-white/10 sm:p-6">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
@@ -121,7 +138,8 @@ function PlanPanel({
           <p className="text-sm text-cream/80 tabular-nums" data-testid="entry-plan-price">
             {t("billing.entry.plan.price", {
               price: formatNumber(price),
-              period: interval === "year" ? t("billing.plans.perYear") : t("billing.plans.perMonth"),
+              period:
+                interval === "year" ? t("billing.plans.perYear") : t("billing.plans.perMonth"),
             })}
           </p>
         </div>
@@ -137,7 +155,10 @@ function PlanPanel({
           ))}
         </dl>
       </div>
-      <ol className="grid grid-cols-3 gap-2" aria-label={t("billing.entry.plan.chosen", { plan: name })}>
+      <ol
+        className="grid grid-cols-3 gap-2"
+        aria-label={t("billing.entry.plan.chosen", { plan: name })}
+      >
         {steps.map((s, i) => (
           <li
             key={s}
@@ -181,7 +202,9 @@ function PlanPanel({
 }
 
 function PanelSkeleton() {
-  return <div className="h-[420px] animate-pulse rounded-[24px] bg-white/[0.05]" aria-busy="true" />;
+  return (
+    <div className="h-[420px] animate-pulse rounded-[24px] bg-white/[0.05]" aria-busy="true" />
+  );
 }
 
 function BrandPoints() {
@@ -281,15 +304,28 @@ function CreateAccountTiles() {
         <span className="block text-sm font-bold text-forest">{t(title)}</span>
         <span className="block text-xs text-forest/60">{t(body)}</span>
       </span>
-      <ArrowLeft aria-hidden="true" className="size-4 text-forest/40 group-hover:text-forest ltr:rotate-180" />
+      <ArrowLeft
+        aria-hidden="true"
+        className="size-4 text-forest/40 group-hover:text-forest ltr:rotate-180"
+      />
     </Link>
   );
   return (
     <AccountCard className="gap-4">
       <h2 className="text-lg font-bold text-forest">{t("billing.entry.create.title")}</h2>
       <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-        {tile("personal", <UserRound aria-hidden="true" />, "billing.entry.create.personal", "billing.entry.create.personalBody")}
-        {tile("business", <Building2 aria-hidden="true" />, "billing.entry.create.business", "billing.entry.create.businessBody")}
+        {tile(
+          "personal",
+          <UserRound aria-hidden="true" />,
+          "billing.entry.create.personal",
+          "billing.entry.create.personalBody",
+        )}
+        {tile(
+          "business",
+          <Building2 aria-hidden="true" />,
+          "billing.entry.create.business",
+          "billing.entry.create.businessBody",
+        )}
       </div>
     </AccountCard>
   );
@@ -338,11 +374,13 @@ export function LoginPage() {
       {paid.plan ? (
         <Link
           to="/signup"
-          search={{
-            plan: paid.plan.id,
-            interval: interval ?? "month",
-            ...(paid.plan.audience === "business" ? { intent: "business" } : {}),
-          } as never}
+          search={
+            {
+              plan: paid.plan.id,
+              interval: interval ?? "month",
+              ...(paid.plan.audience === "business" ? { intent: "business" } : {}),
+            } as never
+          }
           className={cta("outline", "w-full justify-center bg-white")}
           data-testid="entry-plan-signup"
         >
@@ -420,10 +458,7 @@ export function SignupPage() {
           {t("auth.checkEmailBody", { email: sentTo })}
         </p>
         <Button asChild variant="secondary">
-          <Link
-            to="/login"
-            search={(paid.plan ? { plan: paid.plan.id, interval } : {}) as never}
-          >
+          <Link to="/login" search={(paid.plan ? { plan: paid.plan.id, interval } : {}) as never}>
             {t("auth.backToSignIn")}
           </Link>
         </Button>
@@ -458,7 +493,9 @@ export function SignupPage() {
           <FormError code={error} />
           {!paid.plan && (
             <fieldset className="flex flex-col gap-2" data-testid="signup-intent">
-              <legend className="mb-2 text-sm font-medium text-forest">{t("auth.intent.label")}</legend>
+              <legend className="mb-2 text-sm font-medium text-forest">
+                {t("auth.intent.label")}
+              </legend>
               <div className="grid gap-2 sm:grid-cols-2">
                 {(["personal", "organization"] as const).map((k) => (
                   <label
@@ -485,7 +522,11 @@ export function SignupPage() {
                         k === "personal" ? "bg-amber-bg text-gold-deep" : "bg-green-bg text-green",
                       )}
                     >
-                      {k === "personal" ? <UserRound aria-hidden="true" /> : <Building2 aria-hidden="true" />}
+                      {k === "personal" ? (
+                        <UserRound aria-hidden="true" />
+                      ) : (
+                        <Building2 aria-hidden="true" />
+                      )}
                     </span>
                     <span className="min-w-0">
                       <span className="block text-sm font-bold text-forest">
@@ -501,7 +542,12 @@ export function SignupPage() {
             </fieldset>
           )}
           <Field label={t("auth.displayName")} error={fieldErr.name}>
-            <Input autoComplete="name" dir="auto" value={name} onChange={(e) => setName(e.target.value)} />
+            <Input
+              autoComplete="name"
+              dir="auto"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
           </Field>
           <Field label={t("auth.email")} error={fieldErr.email}>
             <Input
