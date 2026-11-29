@@ -1,18 +1,45 @@
-// Reproducible performance measurement (D229, spec §21). Runs a production build (vite preview) in Chromium and
-// records the same metrics for every build so before/after numbers are comparable.
-//   node scripts/perf-measure.mjs <baseURL> <out.json> [runs=3]
+// Reproducible performance measurement (D229, spec §21; extended by PERF after D249). Runs a production build
+// (vite preview) in Chromium and records the same metrics for every build so before/after numbers are comparable.
+//   node scripts/perf-measure.mjs <baseURL> <out.json> [runs=3] [--throttle] [--only=pages,journeys,throttled]
 // Point it ONLY at a preview served against the isolated stack (it logs in through the demo broker).
+// --throttle adds a throttled pass (CDP: 150 ms RTT, 1.6 Mbit/s down, 750 kbit/s up, 4x CPU) for the public pages
+// and the owner demo login. All numbers are localhost numbers.
 import { chromium } from "@playwright/test";
 import { writeFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
 
-const [base, out, runsArg] = process.argv.slice(2);
-if (!base || !out) throw new Error("usage: perf-measure.mjs <baseURL> <out.json> [runs]");
+const argv = process.argv.slice(2);
+const flags = argv.filter((a) => a.startsWith("--"));
+const [base, out, runsArg] = argv.filter((a) => !a.startsWith("--"));
+if (!base || !out) throw new Error("usage: perf-measure.mjs <baseURL> <out.json> [runs] [--throttle] [--only=…]");
 const RUNS = Number(runsArg ?? 3);
+const THROTTLE = flags.includes("--throttle");
+const only = flags.find((f) => f.startsWith("--only="))?.slice(7).split(",") ?? ["pages", "journeys", "throttled"];
 
 const median = (xs) => {
   const s = xs.filter((x) => typeof x === "number").sort((a, b) => a - b);
   return s.length ? s[Math.floor(s.length / 2)] : null;
 };
+const medianObj = (rs) => {
+  const ok = rs.filter((r) => r && !r.error);
+  const keys = Object.keys(ok[0] ?? {}).filter((k) => typeof ok[0][k] === "number");
+  return { ...Object.fromEntries(keys.map((k) => [k, median(ok.map((r) => r[k]))])), failures: rs.length - ok.length, ...(ok.length ? {} : { error: rs[0]?.error }) };
+};
+
+const THROTTLE_PROFILE = { latency: 150, downloadThroughput: (1.6 * 1024 * 1024) / 8, uploadThroughput: (750 * 1024) / 8 };
+async function newPage(browser, throttled) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  if (throttled) {
+    const cdp = await ctx.newCDPSession(page);
+    await cdp.send("Network.enable");
+    await cdp.send("Network.emulateNetworkConditions", { offline: false, ...THROTTLE_PROFILE });
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+  }
+  return { ctx, page };
+}
+
+const isApi = (url) => /:544\d\d\//.test(url) || /supabase\.co/.test(url);
 
 /** Tracks requests so we can wait for "settled" (no request in flight for `quiet` ms) and count API calls. */
 function tracker(page) {
@@ -22,7 +49,7 @@ function tracker(page) {
   page.on("request", (r) => {
     inflight++;
     last = Date.now();
-    log.push({ url: r.url(), type: r.resourceType(), method: r.method() });
+    log.push({ url: r.url(), type: r.resourceType(), method: r.method(), body: r.method() === "GET" ? "" : (r.postData() ?? "") });
   });
   const done = () => {
     inflight = Math.max(0, inflight - 1);
@@ -45,60 +72,124 @@ function tracker(page) {
   };
 }
 
+/** API requests and duplicates. A duplicate = same method + URL (+ body for POST/RPC) seen twice in one step. */
 function apiStats(log) {
-  const api = log.filter((r) => /:544\d\d\//.test(r.url) || /supabase\.co/.test(r.url));
-  const keys = api.map((r) => `${r.method} ${r.url.replace(/[?&](apikey|access_token)=[^&]+/g, "")}`);
+  const api = log.filter((r) => isApi(r.url) && r.method !== "OPTIONS");
+  const keys = api.map((r) => `${r.method} ${r.url.replace(/[?&](apikey|access_token)=[^&]+/g, "")} ${r.body}`);
   const dup = keys.length - new Set(keys).size;
   return { api_requests: api.length, duplicate_api_requests: dup };
 }
+/** Short endpoint list for diagnosis (path + first query param names), first run only. */
+const apiPaths = (log) =>
+  log
+    .filter((r) => isApi(r.url) && r.method !== "OPTIONS")
+    .map((r) => {
+      const u = new URL(r.url);
+      const sel = u.searchParams.get("select");
+      const filters = [...u.searchParams.keys()].filter((k) => !["select", "apikey", "order", "limit", "offset"].includes(k));
+      return `${r.method} ${u.pathname.replace(/^\/(rest|functions|auth|storage)\/v1/, "$1")}${filters.length ? `?${filters.join(",")}` : ""}${sel && sel.length < 60 ? ` [${sel}]` : ""}`;
+    });
 
-async function coldLoad(browser, path) {
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  const page = await ctx.newPage();
+const OBSERVERS = () => {
+  window.__lcp = 0;
+  window.__cls = 0;
+  window.__shifts = [];
+  window.__mounted = null;
+  new PerformanceObserver((l) => {
+    for (const e of l.getEntries()) window.__lcp = e.startTime;
+  }).observe({ type: "largest-contentful-paint", buffered: true });
+  new PerformanceObserver((l) => {
+    for (const e of l.getEntries())
+      if (!e.hadRecentInput) {
+        window.__cls += e.value;
+        const src = (e.sources ?? []).map((s) => {
+          const n = s.node;
+          if (!n || !n.tagName) return "?";
+          const tid = n.getAttribute?.("data-testid");
+          return `${n.tagName.toLowerCase()}${n.id ? `#${n.id}` : ""}${tid ? `[${tid}]` : ""}.${String(n.className?.baseVal ?? n.className ?? "").split(" ").slice(0, 3).join(".")}`;
+        });
+        window.__shifts.push({ t: Math.round(e.startTime), v: Number(e.value.toFixed(4)), src });
+      }
+  }).observe({ type: "layout-shift", buffered: true });
+  // When the SPA mounts (first child in #root): the page is interactive from here on.
+  const mark = () => {
+    const r = document.getElementById("root");
+    if (r && r.childElementCount && window.__mounted == null) window.__mounted = performance.now();
+  };
+  new MutationObserver(mark).observe(document, { childList: true, subtree: true });
+};
+
+async function coldLoad(browser, path, { throttled = false, extra } = {}) {
+  const { ctx, page } = await newPage(browser, throttled);
   const tr = tracker(page);
-  let jsBytes = 0;
+  const scripts = [];
   page.on("response", async (res) => {
     if (res.request().resourceType() === "script") {
-      const len = Number(res.headers()["content-length"] ?? 0);
-      if (len) jsBytes += len;
-      else jsBytes += (await res.body().catch(() => Buffer.alloc(0))).length;
+      const body = await res.body().catch(() => Buffer.alloc(0));
+      scripts.push({ file: res.url().split("/").pop(), raw: body.length, gzip: gzipSync(body).length });
     }
   });
-  await page.addInitScript(() => {
-    window.__lcp = 0;
-    window.__cls = 0;
-    new PerformanceObserver((l) => {
-      for (const e of l.getEntries()) window.__lcp = e.startTime;
-    }).observe({ type: "largest-contentful-paint", buffered: true });
-    new PerformanceObserver((l) => {
-      for (const e of l.getEntries()) if (!e.hadRecentInput) window.__cls += e.value;
-    }).observe({ type: "layout-shift", buffered: true });
-  });
+  await page.addInitScript(OBSERVERS);
   const t0 = Date.now();
-  await page.goto(base + path, { waitUntil: "domcontentloaded" });
-  const settledAt = await tr.settled();
+  await page.goto(base + path, { waitUntil: "domcontentloaded", timeout: 60000 });
+  let extraMs = {};
+  if (extra) extraMs = await extra(page, t0);
+  const settledAt = await tr.settled(throttled ? 800 : 400, throttled ? 60000 : 20000);
+  await page.waitForTimeout(300); // let late layout shifts land
   const m = await page.evaluate(() => {
     const nav = performance.getEntriesByType("navigation")[0];
+    const fcp = performance.getEntriesByName("first-contentful-paint")[0];
     return {
       ttfb_ms: nav ? Math.round(nav.responseStart) : null,
+      fcp_ms: fcp ? Math.round(fcp.startTime) : null,
       dcl_ms: nav ? Math.round(nav.domContentLoadedEventEnd) : null,
       lcp_ms: Math.round(window.__lcp),
+      app_mounted_ms: window.__mounted == null ? null : Math.round(window.__mounted),
       cls: Number(window.__cls.toFixed(4)),
+      shifts: window.__shifts.sort((a, b) => b.v - a.v).slice(0, 5),
     };
   });
-  const res = { ...m, settled_ms: settledAt - t0, js_kb: Math.round(jsBytes / 1024), requests: tr.log.length, ...apiStats(tr.log) };
+  const { shifts, ...metrics } = m;
+  const res = {
+    ...metrics,
+    ...extraMs,
+    settled_ms: settledAt - t0,
+    js_files: scripts.length,
+    js_raw_kb: Math.round(scripts.reduce((a, s) => a + s.raw, 0) / 1024),
+    js_gzip_kb: Math.round(scripts.reduce((a, s) => a + s.gzip, 0) / 1024),
+    requests: tr.log.length,
+    ...apiStats(tr.log),
+    _diag: { shifts, scripts: scripts.map((s) => `${s.file} ${Math.round(s.raw / 1024)}K/${Math.round(s.gzip / 1024)}Kgz`), api: apiPaths(tr.log) },
+  };
   await ctx.close();
   return res;
 }
 
-async function demoJourney(browser, persona) {
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  const page = await ctx.newPage();
-  const tr = tracker(page);
+/** /login: when the one-click demo becomes clickable (the picker is lazy). */
+const loginExtra = async (page, t0) => {
+  await page.getByTestId("demo-open").waitFor({ state: "visible", timeout: 60000 }).catch(() => {});
+  return { demo_ready_ms: Date.now() - t0 };
+};
+
+async function step(page, tr, name, act, { waitUrl = true, timeout = 20000 } = {}) {
+  tr.reset();
+  const before = page.url();
+  const c0 = Date.now();
+  await act();
+  let u = null;
+  if (waitUrl) {
+    await page.waitForFunction((x) => location.href !== x, before, { timeout: 10000 }).catch(() => {});
+    u = Date.now();
+  }
+  const s = await tr.settled(400, timeout, u ?? c0);
+  return { name, url_ms: u ? u - c0 : null, settle_ms: s - c0, ...apiStats(tr.log), _api: apiPaths(tr.log), _url: page.url().replace(base, "") };
+}
+
+async function demoLogin(page, tr, persona) {
   await page.goto(`${base}/login`, { waitUntil: "domcontentloaded" });
   await tr.settled();
-  await page.getByTestId("demo-open").click();
   if (persona === "individual") await page.getByTestId("demo-audience-individual").click();
+  else await page.getByTestId("demo-open").click();
   const btn = page.getByTestId(`demo-enter-${persona}`);
   if (!(await btn.isVisible().catch(() => false))) {
     const toggle = page.getByTestId("demo-advanced-toggle");
@@ -109,60 +200,154 @@ async function demoJourney(browser, persona) {
   await btn.click();
   await page.waitForURL(/\/(dashboard|welcome|promotions)/, { timeout: 30000 });
   const urlAt = Date.now();
+  // "Home visible": the dashboard's main content rendered (not a skeleton / spinner).
+  await page
+    .waitForFunction(() => {
+      const m = document.querySelector("main#main");
+      return m && m.textContent.trim().length > 40 && !m.querySelector("[aria-busy=true], [class*=skeleton-pulse], .animate-pulse");
+    }, null, { timeout: 30000 })
+    .catch(() => {});
+  const homeAt = Date.now();
   const settledAt = await tr.settled(400, 20000, urlAt);
-  const login = { login_to_url_ms: urlAt - t0, login_to_usable_ms: settledAt - t0, ...apiStats(tr.log) };
+  return { login_to_url_ms: urlAt - t0, login_to_home_ms: homeAt - t0, login_to_usable_ms: settledAt - t0, ...apiStats(tr.log), _api: apiPaths(tr.log) };
+}
 
-  // Navigation: click each visible sidebar item once, measure click → settled.
-  const nav = {};
-  const items = await page
-    .locator("[data-testid=app-sidebar] a")
-    .evaluateAll((as) => as.map((a) => a.dataset.testid).filter(Boolean));
-  for (const id of items.slice(0, 6)) {
-    tr.reset();
-    const c0 = Date.now();
-    const before = page.url();
-    await page.getByTestId(id).first().click();
-    await page.waitForFunction((u) => location.href !== u, before, { timeout: 5000 }).catch(() => {});
-    const u = Date.now();
-    const s = await tr.settled(400, 20000, u);
-    nav[id] = { url_ms: u - c0, settle_ms: s - c0, ...apiStats(tr.log) };
+const NAV = {
+  owner: ["promotions", "new", "queue", "rules", "billing", "settings"],
+  individual: ["promotions", "new", "studio", "rules", "billing", "settings"],
+};
+const SWITCH_TO = { owner: "individual", individual: "owner" };
+
+async function clickNav(page, key) {
+  const loc = page.locator(`[data-testid=app-sidebar] [data-testid=nav-${key}]`).first();
+  if (!(await loc.isVisible().catch(() => false))) return false;
+  await loc.click();
+  return true;
+}
+
+async function journey(browser, persona, { throttled = false, short = false } = {}) {
+  const { ctx, page } = await newPage(browser, throttled);
+  const tr = tracker(page);
+  const login = await demoLogin(page, tr, persona);
+  const steps = {};
+  const keys = short ? NAV[persona].slice(0, 3) : NAV[persona];
+  for (const key of keys) {
+    if (!(await page.locator(`[data-testid=app-sidebar] [data-testid=nav-${key}]`).first().isVisible().catch(() => false))) {
+      steps[`nav-${key}`] = { missing: true };
+      continue;
+    }
+    steps[`nav-${key}`] = await step(page, tr, key, () => clickNav(page, key));
   }
-  // Back to the dashboard (cached navigation).
-  const dash = items.find((i) => /dashboard/.test(i));
-  if (dash) {
-    tr.reset();
-    const c0 = Date.now();
-    await page.getByTestId(dash).first().click();
-    const s = await tr.settled(400, 20000, c0);
-    nav[`${dash}#revisit`] = { settle_ms: s - c0, ...apiStats(tr.log) };
+  if (!short) {
+    // Rulebook → a specific rule.
+    await clickNav(page, "rules");
+    await tr.settled();
+    const rule = page.locator('main a[href^="/rules/"]').first();
+    if (await rule.isVisible({ timeout: 5000 }).catch(() => false))
+      steps["rule-open"] = await step(page, tr, "rule-open", () => rule.click());
+    else steps["rule-open"] = { missing: true };
+    // Ads list → a report.
+    await clickNav(page, "promotions");
+    await tr.settled();
+    const rep = page.locator('main a[href^="/checks/"]').first();
+    if (await rep.isVisible({ timeout: 5000 }).catch(() => false))
+      steps["report-open"] = await step(page, tr, "report-open", () => rep.click(), { timeout: 30000 });
+    else steps["report-open"] = { missing: true };
+  }
+  steps["dashboard#revisit"] = await step(page, tr, "dashboard", () => clickNav(page, "dashboard"));
+  if (!short) {
+    // Workspace (organisation / personal) switch, when the user has more than one workspace.
+    const sw = page.getByTestId("workspace-switcher").first();
+    if (await sw.isVisible().catch(() => false)) {
+      await sw.click();
+      const menu = page.getByTestId("workspace-menu");
+      await menu.waitFor({ state: "visible", timeout: 5000 }).catch(() => {});
+      const other = menu.locator('[role=menuitem]:not([data-testid^="switch-demo"]):not(:has(svg.lucide-check))').first();
+      if (await other.isVisible().catch(() => false)) {
+        steps["workspace-switch"] = await step(page, tr, "workspace-switch", () => other.click(), { waitUrl: false });
+        await sw.click();
+        await menu.waitFor({ state: "visible", timeout: 5000 }).catch(() => {});
+      } else steps["workspace-switch"] = { missing: true };
+      // Account (demo persona) switch.
+      const target = menu.getByTestId(`switch-demo-${SWITCH_TO[persona]}`);
+      if (await target.isVisible().catch(() => false)) {
+        const label = await sw.getAttribute("aria-label").catch(() => null);
+        tr.reset();
+        const c0 = Date.now();
+        await target.click();
+        // Done once the shell shows the other persona's workspace and its home has content.
+        await page
+          .waitForFunction((l) => {
+            const s = document.querySelector("[data-testid=workspace-switcher], [data-testid=workspace-pill]");
+            const m = document.querySelector("main#main");
+            return s && s.getAttribute("aria-label") !== l && m && m.textContent.trim().length > 40 && !m.querySelector("[aria-busy=true], [class*=skeleton-pulse], .animate-pulse");
+          }, label, { timeout: 30000 })
+          .catch(() => {});
+        const homeAt = Date.now();
+        const s = await tr.settled(400, 20000, c0);
+        steps["account-switch"] = { name: `to ${SWITCH_TO[persona]}`, home_ms: homeAt - c0, settle_ms: s - c0, ...apiStats(tr.log), _api: apiPaths(tr.log), _url: page.url().replace(base, "") };
+      } else steps["account-switch"] = { missing: true };
+    }
   }
   await ctx.close();
-  return { login, nav };
+  return { login, steps };
+}
+
+function summariseJourneys(rs) {
+  const ok = rs.filter((r) => !r.error);
+  const login = medianObj(ok.map((r) => r.login));
+  login._api = ok[0]?.login._api;
+  const steps = {};
+  for (const k of Object.keys(ok[0]?.steps ?? {})) {
+    const xs = ok.map((r) => r.steps[k]).filter((x) => x && !x.missing);
+    steps[k] = xs.length ? { ...medianObj(xs), _api: xs[0]._api, _url: xs[0]._url } : { missing: true };
+  }
+  return { login, steps, failures: rs.length - ok.length, errors: rs.filter((r) => r.error).map((r) => r.error) };
 }
 
 const browser = await chromium.launch();
-const result = { base, runs: RUNS, at: new Date().toISOString(), pages: {}, journeys: {} };
-const PAGES = ["/", "/rules", "/login", "/pricing"];
-const PERSONAS = ["owner", "reviewer", "individual"];
-for (const p of PAGES) {
-  const rs = [];
-  for (let i = 0; i < RUNS; i++) rs.push(await coldLoad(browser, p).catch((e) => ({ error: String(e) })));
-  const keys = Object.keys(rs.find((r) => !r.error) ?? {});
-  result.pages[p] = Object.fromEntries(keys.map((k) => [k, median(rs.map((r) => r[k]))]));
+const result = { base, runs: RUNS, at: new Date().toISOString(), method: "perf-measure v2 (PERF, after D249)", pages: {}, journeys: {}, throttled: {} };
+
+// A real rule code for /rules/<code>, discovered from the public rulebook.
+let ruleCode = null;
+{
+  const { ctx, page } = await newPage(browser, false);
+  await page.goto(`${base}/rules`, { waitUntil: "domcontentloaded" });
+  const href = await page.locator('a[href^="/rules/"]').first().getAttribute("href", { timeout: 20000 }).catch(() => null);
+  ruleCode = href ? decodeURIComponent(href.split("/rules/")[1].split(/[?#]/)[0]) : null;
+  await ctx.close();
 }
-for (const persona of PERSONAS) {
+result.rule_code = ruleCode;
+const PAGES = ["/", "/individuals", "/pricing", "/login", "/rules", ...(ruleCode ? [`/rules/${encodeURIComponent(ruleCode)}`] : [])];
+
+if (only.includes("pages"))
+  for (const p of PAGES) {
+    const rs = [];
+    for (let i = 0; i < RUNS; i++) rs.push(await coldLoad(browser, p, { extra: p === "/login" ? loginExtra : undefined }).catch((e) => ({ error: String(e).slice(0, 200) })));
+    result.pages[p] = { ...medianObj(rs), _diag: rs.find((r) => !r.error)?._diag };
+    console.error(`page ${p}: lcp ${result.pages[p].lcp_ms} cls ${result.pages[p].cls} js ${result.pages[p].js_gzip_kb}Kgz`);
+  }
+
+if (only.includes("journeys"))
+  for (const persona of ["owner", "individual"]) {
+    const rs = [];
+    for (let i = 0; i < RUNS; i++) rs.push(await journey(browser, persona).catch((e) => ({ error: String(e).slice(0, 300) })));
+    result.journeys[persona] = summariseJourneys(rs);
+    console.error(`journey ${persona}: login ${result.journeys[persona].login.login_to_home_ms} ms, ${result.journeys[persona].login.api_requests} api`);
+  }
+
+if (THROTTLE && only.includes("throttled")) {
+  for (const p of ["/", "/login", "/rules", "/pricing"]) {
+    const rs = [];
+    for (let i = 0; i < Math.min(RUNS, 2); i++) rs.push(await coldLoad(browser, p, { throttled: true, extra: p === "/login" ? loginExtra : undefined }).catch((e) => ({ error: String(e).slice(0, 200) })));
+    result.throttled[p] = { ...medianObj(rs), _diag: rs.find((r) => !r.error)?._diag };
+    console.error(`throttled ${p}: lcp ${result.throttled[p].lcp_ms} mounted ${result.throttled[p].app_mounted_ms}`);
+  }
   const rs = [];
-  for (let i = 0; i < RUNS; i++) rs.push(await demoJourney(browser, persona).catch((e) => ({ error: String(e).slice(0, 200) })));
-  const ok = rs.filter((r) => !r.error);
-  const login = ok.length
-    ? Object.fromEntries(Object.keys(ok[0].login).map((k) => [k, median(ok.map((r) => r.login[k]))]))
-    : { error: rs[0]?.error };
-  const navKeys = ok.length ? Object.keys(ok[0].nav) : [];
-  const nav = Object.fromEntries(
-    navKeys.map((k) => [k, { url_ms: median(ok.map((r) => r.nav[k]?.url_ms)), settle_ms: median(ok.map((r) => r.nav[k]?.settle_ms)), api_requests: median(ok.map((r) => r.nav[k]?.api_requests)) }]),
-  );
-  result.journeys[persona] = { login, nav, failures: rs.length - ok.length };
+  for (let i = 0; i < Math.min(RUNS, 2); i++) rs.push(await journey(browser, "owner", { throttled: true, short: true }).catch((e) => ({ error: String(e).slice(0, 300) })));
+  result.throttled["journey:owner"] = summariseJourneys(rs);
 }
+
 await browser.close();
 writeFileSync(out, JSON.stringify(result, null, 2));
-console.log(JSON.stringify(result, null, 2));
+console.log(`wrote ${out}`);

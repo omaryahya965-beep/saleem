@@ -29,9 +29,10 @@ function spaFallback(): Plugin {
   return {
     name: "saleem-spa-fallback",
     configurePreviewServer(server) {
+      // Honour `--outDir` (perf builds live outside frontend/dist, see scripts/perf-build-iso.mjs).
+      const dist = path.resolve(server.config.root, server.config.build.outDir);
       server.middlewares.use((req, _res, next) => {
         const url = (req.url ?? "/").split("?")[0]!;
-        const dist = path.resolve(__dirname, "dist");
         const isFile = /\.[a-z0-9]+$/i.test(url);
         const prerendered = url === "/" || fs.existsSync(path.join(dist, url, "index.html"));
         if (!isFile && !prerendered && fs.existsSync(path.join(dist, "spa.html")))
