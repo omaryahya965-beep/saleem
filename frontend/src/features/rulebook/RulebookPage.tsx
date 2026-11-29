@@ -4,7 +4,7 @@
 // header, the light introduction and the actions differ. A rule opens at its stable URL (lib/rules/links.ts): beside
 // the list on wide screens, as its own screen on phones. The old `?rule=CODE` form redirects to /rules/CODE.
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button, Page, Skeleton } from "@/components/ui";
 import { useI18n } from "@/i18n";
 import { useAuth } from "@/lib/api/auth";
@@ -28,7 +28,7 @@ export interface RulebookViewProps {
   /** a rule is open: on phones the introduction steps aside for it */
   detailOpen: boolean;
   /** the explorer and the rule view */
-  children: React.ReactNode;
+  children: ReactNode;
 }
 
 function useContextKind(): RulebookContext | null {
