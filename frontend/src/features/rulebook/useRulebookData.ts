@@ -39,6 +39,8 @@ export function useRulebookData() {
     /** The raw rows (for the platform-admin review-state action). */
     rows: book.data?.rules ?? [],
     packs: packs.data ?? [],
+    /** Regulatory sources (for rule rows looked up outside the active version). */
+    sources: (sources.data ?? []) as unknown as SourceRow[],
     version: book.data?.version ?? null,
     coverage,
     totals,

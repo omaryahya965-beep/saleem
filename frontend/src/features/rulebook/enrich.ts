@@ -27,6 +27,15 @@ type ExtraColumns = {
   citation_scope?: string | null;
   applicability_ar?: string | null;
   evidence_policy_ar?: string | null;
+  /** Source verification (REG, 20261130100000): a separate axis from review_state and legal review. */
+  source_verification?: string | null;
+  source_verified_url?: string | null;
+  source_title?: string | null;
+  source_document_page?: number | null;
+  source_verified_at?: string | null;
+  source_version?: string | null;
+  source_effective_date?: string | null;
+  rulebook_version_id?: string | null;
 };
 export type RuleRowLike = Pick<
   Rule,
@@ -153,6 +162,19 @@ export interface RuleView {
   citationScope: string | null;
   checkKind: string | null;
   triggers: string[];
+  /** How the cited official source was verified (never a legal approval); null before the verification migration. */
+  sourceCheck: {
+    /** POLISH_CONTRACTS §6 state, or not_verified. */
+    state: string;
+    /** The official URL actually opened (may be more precise than source.url); null when none. */
+    verifiedUrl: string | null;
+    documentTitle: string | null;
+    page: number | null;
+    verifiedAt: string | null;
+    version: string | null;
+    effectiveDate: string | null;
+  } | null;
+  rulebookVersionId: string | null;
 }
 
 const text = (v: string | null | undefined) => (v && v.trim() ? v.trim() : null);
@@ -217,6 +239,18 @@ export function toRuleViews(
       citationScope: r.citation_scope ?? null,
       checkKind: r.check_kind,
       triggers: r.content_triggers ?? [],
+      sourceCheck: r.source_verification
+        ? {
+            state: r.source_verification,
+            verifiedUrl: text(r.source_verified_url),
+            documentTitle: text(r.source_title),
+            page: r.source_document_page ?? null,
+            verifiedAt: r.source_verified_at ?? null,
+            version: text(r.source_version),
+            effectiveDate: r.source_effective_date ?? null,
+          }
+        : null,
+      rulebookVersionId: r.rulebook_version_id ?? null,
     };
   });
 }
