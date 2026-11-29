@@ -100,10 +100,15 @@ const viewer = await persona("viewer");
   check("viewer cannot set a password on the demo account", Boolean(pw.error), pw.error?.message ?? "password accepted");
   const em = await db.auth.updateUser({ email: `qa-${Date.now()}@example.com` });
   check("viewer cannot change the demo account email", Boolean(em.error), em.error?.message ?? "email change accepted");
+  // A shared persona's display name is seen by every visitor of the sandbox (members list, review history). The
+  // probe restores the seeded name whatever happens («المدقق», backend/scripts/demo-seed.ts).
+  const SEEDED_NAME = "المدقق";
   const md = await db.auth.updateUser({ data: { display_name: "QA tamper" } });
-  check("viewer cannot change the demo account metadata", Boolean(md.error), md.error?.message ?? "metadata accepted");
+  check("viewer cannot change the shared demo account metadata", Boolean(md.error), md.error?.message ?? "metadata accepted");
   const pr = await db.from("profiles").update({ display_name: "QA tamper" }).eq("id", user.id).select("id");
-  check("viewer cannot rename the demo profile", denied(pr), msg(pr));
+  check("viewer cannot rename the shared demo profile", denied(pr), msg(pr));
+  await db.auth.updateUser({ data: { display_name: SEEDED_NAME } });
+  await db.from("profiles").update({ display_name: SEEDED_NAME }).eq("id", user.id);
   const role = await db.rpc("set_org_member_role", { _org: org, _user: user.id, _role: "owner" });
   check("viewer cannot promote itself", Boolean(role.error), msg(role));
   const inv = await db.rpc("create_org_invite", { _org: org, _email: "qa-invite@example.com", _role: "admin" });
@@ -112,7 +117,7 @@ const viewer = await persona("viewer");
   check("viewer cannot create an advertisement", denied(sub), msg(sub));
   const promo = await db.from("promotions").insert({ org_id: org, title: "qa-viewer" }).select("id");
   check("viewer cannot create a promotion", denied(promo), msg(promo));
-  const ir = await db.from("internal_rules").insert({ org_id: org, code: "INT-QA-01", title: "qa", body: "qa" }).select("id");
+  const ir = await db.from("internal_rules").insert({ org_id: org, code: "INT-QA-01", title_ar: "qa", instruction_ar: "qa", source: "qa" }).select("id");
   check("viewer cannot write company rules", denied(ir), msg(ir));
   const ck = await db.rpc("simulate_checkout", { _plan: "business", _interval: "month", _org: org });
   check("viewer cannot change the organisation plan", Boolean(ck.error), msg(ck));
@@ -124,6 +129,7 @@ const viewer = await persona("viewer");
   check("viewer cannot delete the demo account", Boolean(del.error), del.error?.message ?? JSON.stringify(del.data));
 }
 
+let sandboxOrg = null;
 // ---- 3. Owner persona: highest sandbox role, still cannot alter identity or escape the sandbox ----------------------
 const owner = await persona("owner");
 {
@@ -149,6 +155,27 @@ const owner = await persona("owner");
   const hook = await db.from("webhook_endpoints").insert({ org_id: org, url: "http://169.254.169.254/latest/meta-data", events: ["review.submitted"] }).select("id");
   check("owner cannot register a private/HTTP webhook destination", denied(hook), msg(hook));
   if (hook.data?.length) await db.from("webhook_endpoints").delete().eq("id", hook.data[0].id);
+  // SSRF guard at save time (webhooks-deliver also re-resolves the host before every send, _shared/egress.ts).
+  for (const bad of ["https://10.0.0.5/hook", "https://127.0.0.1/hook", "https://localhost/hook", "https://169.254.169.254/latest", "https://[::1]/hook", "https://metadata.google.internal/x", "https://user@example.com/hook", "http://example.com/hook"]) {
+    const ok = await db.rpc("webhook_url_allowed", { _url: bad });
+    check(`webhook guard refuses ${bad}`, ok.data === false, msg(ok));
+  }
+  const good = await db.rpc("webhook_url_allowed", { _url: "https://hooks.example.com/saleem" });
+  check("webhook guard accepts a public https destination", good.data === true, msg(good));
+  const save = await db.rpc("save_webhook_endpoint", { _org: org, _kind: "generic", _url: "https://10.1.2.3/x", _events: ["review.submitted"] });
+  check("save_webhook_endpoint refuses a private destination", Boolean(save.error), msg(save));
+  // Subscription integrity: a team must fit the plan it moves to (seat limits); plans are bought only through the
+  // (simulated) checkout of the workspace's own audience; Enterprise is by contract.
+  const seats = await db.rpc("simulate_checkout", { _plan: "team", _interval: "month", _org: org });
+  check("owner cannot move the 9-persona sandbox to a 5-seat plan", Boolean(seats.error), msg(seats));
+  const indiv = await db.rpc("simulate_checkout", { _plan: "creator", _interval: "month", _org: org });
+  check("an individual plan cannot be bought for an organisation", Boolean(indiv.error), msg(indiv));
+  const ent = await db.rpc("simulate_checkout", { _plan: "enterprise", _interval: "month", _org: org });
+  check("Enterprise cannot be self-checked-out (contract only)", Boolean(ent.error), msg(ent));
+  const sub = await db.rpc("my_subscription", { _org: org });
+  const ents = sub.data?.entitlements ?? {};
+  console.log(`      (sandbox subscription: ${JSON.stringify({ plan: sub.data?.plan_id ?? sub.data?.plan?.id ?? null, seat_limit: ents.seat_limit, used: ents.seats_used, reserved: ents.seats_reserved, error: sub.error?.message })})`);
+  sandboxOrg = org;
 }
 
 // ---- 4. Two per-session individuals: cross-user isolation ---------------------------------------------------------
@@ -168,9 +195,13 @@ const B = await persona("individual");
   check("individual B cannot list A's folder", (ls.data ?? []).length === 0, msg(ls));
   const ow = await B.db.storage.from("media").upload(path, new Blob(["x"]), { upsert: true });
   check("individual B cannot overwrite A's media", Boolean(ow.error), ow.error?.message ?? "overwritten");
-  const aSubs = await A.db.from("submissions").select("id").limit(50);
-  const bSees = await B.db.from("submissions").select("id").in("id", (aSubs.data ?? []).map((s) => s.id));
-  check("individual B sees none of A's sample advertisements", (aSubs.data ?? []).length > 0 && (bSees.data ?? []).length === 0, `A has ${aSubs.data?.length}, B sees ${bSees.data?.length}`);
+  // A's OWN rows (public demo reports, is_demo with no owner, are readable by everyone by design: /checks/d000…).
+  const aSubs = await A.db.from("submissions").select("id").eq("user_id", A.user.id).limit(50);
+  const bSees = await B.db.from("submissions").select("id, user_id, is_demo").in("id", (aSubs.data ?? []).map((s) => s.id));
+  check("individual B sees none of A's own advertisements", (aSubs.data ?? []).length > 0 && (bSees.data ?? []).length === 0, `A owns ${aSubs.data?.length}, B sees ${bSees.data?.length} ${JSON.stringify(bSees.data?.slice(0, 2))}`);
+  const aPromos = await A.db.from("promotions").select("id").eq("owner_id", A.user.id).limit(50);
+  const bPromos = await B.db.from("promotions").select("id").in("id", (aPromos.data ?? []).map((s) => s.id));
+  check("individual B sees none of A's promotions", (aPromos.data ?? []).length > 0 && (bPromos.data ?? []).length === 0, `A owns ${aPromos.data?.length}, B sees ${bPromos.data?.length}`);
   const viewerOrgSubs = await A.db.from("submissions").select("id").not("org_id", "is", null).limit(5);
   check("individual A sees no organisation advertisements", denied(viewerOrgSubs), msg(viewerOrgSubs));
   const ws = await A.db.from("personal_workspaces").select("*").eq("user_id", A.user.id).maybeSingle();
@@ -183,7 +214,57 @@ const B = await persona("individual");
   const ck = await A.db.rpc("simulate_checkout", { _plan: "business", _interval: "month" });
   check("individual cannot buy a business plan for a personal workspace", Boolean(ck.error), msg(ck));
   if (ws.data) console.log(`      (A workspace: demo=${ws.data.is_demo})`);
+  // Cross-organisation: an individual is no member of the sandbox and reads nothing of it.
+  if (sandboxOrg) {
+    for (const t of ["promotions", "org_members", "org_invites", "internal_rules", "webhook_endpoints", "campaigns", "products", "submissions"]) {
+      const r = await A.db.from(t).select("*").eq("org_id", sandboxOrg).limit(5);
+      check(`individual reads no ${t} of another organisation`, denied(r), msg(r));
+    }
+    const ck2 = await A.db.rpc("simulate_checkout", { _plan: "business", _interval: "month", _org: sandboxOrg });
+    check("individual cannot change another organisation's plan", Boolean(ck2.error), msg(ck2));
+    const ms = await A.db.rpc("my_subscription", { _org: sandboxOrg });
+    check("individual cannot read another organisation's subscription", Boolean(ms.error) || !ms.data?.plan_id, msg(ms));
+  }
+  const usage = await A.db.rpc("my_usage");
+  check("individual demo has a finite monthly check allowance", Number(usage.data?.monthly_checks) > 0 && Number(usage.data?.monthly_checks) < 100000, msg(usage));
   await A.db.storage.from("media").remove([path]);
+}
+
+// ---- 5. No secrets in the served JavaScript (QA_DIST or frontend/dist) -------------------------------------------
+{
+  const fs = await import("node:fs");
+  const nodePath = await import("node:path");
+  const dist = nodePath.resolve(process.env.QA_DIST ?? "frontend/dist");
+  const dir = nodePath.join(dist, "assets");
+  if (fs.existsSync(dir)) {
+    const files = fs.readdirSync(dir).filter((f) => /\.(js|mjs|css|json|map)$/.test(f)).map((f) => nodePath.join(dir, f));
+    const walk = (d) => {
+      for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+        const f = nodePath.join(d, e.name);
+        if (e.isDirectory()) { if (e.name !== "assets") walk(f); } else if (e.name.endsWith(".html")) files.push(f);
+      }
+    };
+    walk(dist);
+    const patterns = {
+      // No hyphen inside the body: Tailwind class names such as «mask-image-linear-…» are not keys.
+      "OpenAI key": /(?<![A-Za-z0-9-])sk-(proj-)?[A-Za-z0-9_]{20,}/,
+      "Google API key": /AIza[0-9A-Za-z_-]{35}/,
+      "Supabase service-role JWT": /eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]*c2VydmljZV9yb2xl/,
+      "Supabase secret key": /sb_secret_[A-Za-z0-9_-]{10,}/,
+      "private key block": /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
+      "Stripe secret": /sk_(live|test)_[A-Za-z0-9]{10,}/,
+      // A server env NAME followed by a value (names alone appear in UI copy: «ask an administrator to set GEMINI_API_KEY»).
+      "server env assignment": /(SUPABASE_SERVICE_ROLE_KEY|GEMINI_API_KEY|OPENAI_API_KEY|RESEND_API_KEY|DEMO_LOGIN_SECRET|CRON_SECRET)["']?\s*[:=]\s*["'][^"'\s]{8,}/,
+    };
+    const hits = [];
+    for (const f of files) {
+      const txt = fs.readFileSync(f, "utf8");
+      for (const [name, re] of Object.entries(patterns)) if (re.test(txt)) hits.push(`${name} in ${nodePath.basename(f)}`);
+    }
+    check(`no secret patterns in ${files.length} served files (${dist})`, hits.length === 0, hits.join(", "));
+    const maps = files.filter((f) => f.endsWith(".map")).length;
+    check("no source maps shipped", maps === 0, `${maps} .map files`);
+  } else console.log(`????  bundle scan skipped: no ${dir}`);
 }
 
 console.log(`\n${results.length - failed}/${results.length} probes passed, ${inconclusive} inconclusive`);

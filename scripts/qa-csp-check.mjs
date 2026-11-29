@@ -1,6 +1,7 @@
 // QA: validates a Content-Security-Policy against a PRODUCTION build served locally (no Vite), on the isolated stack.
 //   node scripts/isolated-stack.mjs run -- node scripts/qa-csp-check.mjs [port=4180]
-// Needs frontend/dist (any build pointed at the isolated stack, e.g. the one scripts/e2e-iso.mjs leaves behind).
+// Needs a build pointed at the isolated stack: QA_DIST (e.g. D:\saleem-shots\qa2\dist-iso, built with
+// scripts/perf-build-iso.mjs so C: stays free) or frontend/dist. Heavy (browser): hold .iso/heavy.lock.
 // The policy is read from frontend/vercel.json (the header Vercel would send) or, when that has none, from
 // PROPOSED_CSP below. https://*.supabase.co / wss://*.supabase.co are mapped to the isolated API origin, which is the
 // only difference from the hosted header. Serves dist like vercel.json does (assets as files, everything else
@@ -37,7 +38,7 @@ if (process.env.SALEEM_ISO !== "1" || !/^http:\/\/(127\.0\.0\.1|localhost):544\d
   process.exit(2);
 }
 const port = Number(process.argv[2] ?? 4180);
-const dist = path.resolve("frontend/dist");
+const dist = path.resolve(process.env.QA_DIST ?? "frontend/dist");
 const vercel = JSON.parse(fs.readFileSync("frontend/vercel.json", "utf8"));
 const shipped = vercel.headers?.flatMap((h) => h.headers).find((h) => h.key.toLowerCase() === "content-security-policy")?.value;
 const policy = shipped ?? PROPOSED_CSP;
@@ -110,7 +111,7 @@ async function newPage(label, lang = "ar") {
   return { ctx, page };
 }
 
-const PUBLIC = ["/", "/individuals", "/business", "/pricing", "/sample", "/rules", "/login", "/signup", "/legal/terms",
+const PUBLIC = ["/", "/individuals", "/business", "/pricing", "/sample", "/rules", "/rules/COM-01", "/login", "/login?demo=individual", "/signup", "/signup?plan=creator&interval=month", "/legal/terms",
   "/checks/d0000000-0000-0000-0000-000000000001", "/checks/d0000000-0000-0000-0000-000000000002/log",
   "/verify/d0000000-0000-0000-0000-000000000002", "/share/not-a-token"];
 for (const lang of ["ar", "en"]) {
@@ -135,10 +136,12 @@ async function demo(persona, routes) {
     errors.push(`demo-login ${persona}: HTTP ${res.status}`);
     return ctx.close();
   }
-  // Sign in through the real UI so the session is created by the app itself.
+  await res.body?.cancel();
+  // Sign in through the real UI so the session is created by the app itself (D249 entry page: company roles are
+  // listed by default; the individual demo has its own tab).
   await page.goto(`${base}/login`);
   await page.locator("html[data-app-ready]").waitFor({ state: "attached" });
-  await page.getByTestId("demo-open").click().catch(() => {});
+  await page.getByTestId(persona === "individual" ? "demo-audience-individual" : "demo-open").click().catch(() => {});
   const btn = page.getByTestId(`demo-enter-${persona}`);
   if (!(await btn.isVisible().catch(() => false))) await page.getByTestId("demo-advanced-toggle").click().catch(() => {});
   await btn.click({ timeout: 10000 }).catch(() => errors.push(`demo-${persona}: no demo button`));
@@ -146,8 +149,8 @@ async function demo(persona, routes) {
   for (const r of routes) await visit(page, r, `demo-${persona}`);
   await ctx.close();
 }
-await demo("owner", ["/dashboard", "/promotions", "/new", "/rules", "/team", "/billing", "/pricing", "/settings", "/studio", "/ask", "/company-rules", "/checks/d0000000-0000-0000-0000-000000000001"]);
-await demo("individual", ["/dashboard", "/new", "/archive", "/billing", "/studio", "/ask", "/settings"]);
+await demo("owner", ["/dashboard", "/promotions", "/new", "/queue", "/rules", "/rules/COM-01", "/roles", "/features", "/billing", "/billing?plan=business&interval=month", "/pricing", "/settings", "/ask", "/company-rules", "/analytics", "/audit", "/checks/d0000000-0000-0000-0000-000000000001"]);
+await demo("individual", ["/dashboard", "/new", "/promotions", "/archive", "/billing", "/billing?plan=creator&interval=month", "/studio", "/ask", "/settings", "/rules", "/rules/MAW-01"]);
 
 await browser.close();
 server.close();
