@@ -12,6 +12,7 @@
 // Every issued session is logged (demo_sessions + audit_events). Roles and permissions are the app's own (org_can).
 import { serviceClient } from "../_shared/clients.ts";
 import { clientIp, corsHeaders, json, log } from "../_shared/http.ts";
+import { eraseAccount } from "../_shared/erasure.ts";
 
 const env = (k: string) => Deno.env.get(k);
 export const DEMO_PERSONAS: Record<string, string> = {
@@ -45,7 +46,13 @@ Deno.serve(async (req) => {
 
   const db = serviceClient();
   const ip = clientIp(req.headers);
-  const ipHash = await sha256(`${env("DEMO_IP_SALT") ?? "saleem-demo"}:${ip}`);
+  // C5: the IP hash needs a secret salt on a hosted project (a public constant makes IPv4 hashes reversible).
+  const salt = env("DEMO_IP_SALT")?.trim() || (/.supabase.co/.test(env("SUPABASE_URL") ?? "") ? null : "saleem-demo-local");
+  if (!salt) {
+    log("demo_login_refused", { reason: "DEMO_IP_SALT not set" });
+    return json({ error: "demo_misconfigured" }, 503);
+  }
+  const ipHash = await sha256(`${salt}:${ip}`);
   // D187: default matches the documented 20 sessions per IP and hour; production sets DEMO_RATE_PER_HOUR explicitly.
   const limit = Number(env("DEMO_RATE_PER_HOUR") ?? 20);
   const since = new Date(Date.now() - 3600_000).toISOString();
@@ -56,20 +63,16 @@ Deno.serve(async (req) => {
   if (persona === "individual") return await individualSession(db, ipHash);
 
   // The user must exist and be confined to sandbox organisations.
-  const { data: list, error: listErr } = await db.auth.admin.listUsers({ perPage: 1000 });
-  if (listErr) return json({ error: "lookup_failed" }, 500);
-  const user = list.users.find((u) => u.email?.toLowerCase() === email);
+  const user = await userByEmail(db, email);
+  if (user === "error") return json({ error: "lookup_failed" }, 500);
   if (!user) return json({ error: "demo_not_seeded" }, 503);
-  const [{ data: members }, { data: sandboxes }, { data: platformAdmin }, { data: personal }] = await Promise.all([
+  const [{ data: members }, { data: sandboxes }, { data: platformAdmin }] = await Promise.all([
     db.from("org_members").select("org_id").eq("user_id", user.id),
     db.from("demo_sandbox_orgs").select("org_id"),
     db.from("user_roles").select("role").eq("user_id", user.id).eq("role", "admin"),
-    db.from("personal_workspaces").select("is_demo").eq("user_id", user.id).maybeSingle(),
   ]);
   const sandbox = new Set((sandboxes ?? []).map((s) => s.org_id));
-  const confined = persona === "individual"
-    ? !members?.length && personal?.is_demo === true
-    : Boolean(members?.length) && !members!.some((m) => !sandbox.has(m.org_id));
+  const confined = Boolean(members?.length) && !members!.some((m) => !sandbox.has(m.org_id));
   if (!confined || (platformAdmin ?? []).length) {
     log("demo_login_refused", { persona, reason: "not_confined_to_sandbox" });
     return json({ error: "not_a_sandbox_user" }, 403);
@@ -91,16 +94,21 @@ Deno.serve(async (req) => {
 // is_demo personal workspaces count in the daily demo cap, and a session's data is purged only PURGE_AFTER_HOURS
 // (26) after it expired, so its usage still counts during the 24-hour window. DEMO_MAX_PERSONAL_SESSIONS caps
 // concurrent sessions (default 200).
-// deno-lint-ignore no-explicit-any
 type Db = ReturnType<typeof serviceClient>;
+
+/** C5: persona lookup by email through the service-role RPC (listUsers pages stop at 1,000 users). */
+async function userByEmail(db: Db, email: string): Promise<{ id: string } | null | "error"> {
+  const { data, error } = await db.rpc("demo_user_id", { _email: email });
+  if (error) return "error";
+  return typeof data === "string" ? { id: data } : null;
+}
 const SESSION_HOURS = 2;
 const PURGE_AFTER_HOURS = 26;
 
 /**
- * Expired sessions (PURGE_AFTER_HOURS after expiry): their uploaded files are deleted and the account is banned for
- * good. Rows are NOT deleted: review_events / review_decisions are an immutable audit log (forbid_mutation) that
- * also covers personal versions, and weakening it is not this broker's call. A banned account can never sign in
- * again and RLS keeps its rows unreadable by anyone else.
+ * Expired sessions (PURGE_AFTER_HOURS after expiry) are erased like a self-service account deletion (C5): one
+ * transaction (delete_account_data: personal content erased, immutable review rows keep the id as a tombstone, auth
+ * user deleted), then the media folders. auth.users therefore no longer grows with every demo visit.
  */
 async function purgeExpired(db: Db) {
   const before = new Date(Date.now() - PURGE_AFTER_HOURS * 3600_000).toISOString();
@@ -108,18 +116,8 @@ async function purgeExpired(db: Db) {
     .eq("is_demo", true).is("purged_at", null).not("expires_at", "is", null).lt("expires_at", before).limit(10);
   for (const { user_id: uid } of (expired ?? []) as { user_id: string }[]) {
     try {
-      const { data: subs } = await db.from("submissions").select("id, file_path, audio_path, thumbnail_path").eq("user_id", uid);
-      const sids = ((subs ?? []) as { id: string }[]).map((s) => s.id);
-      const { data: frames } = sids.length ? await db.from("frames").select("image_path").in("submission_id", sids) : { data: [] };
-      const paths = [
-        ...((subs ?? []) as Record<string, string | null>[]).flatMap((s) => [s.file_path, s.audio_path, s.thumbnail_path]),
-        ...((frames ?? []) as { image_path: string | null }[]).map((f) => f.image_path),
-      ].filter((p): p is string => Boolean(p) && !p!.startsWith("demo:"));
-      if (paths.length) await db.storage.from("media").remove(paths);
-      const { error: banErr } = await db.auth.admin.updateUserById(uid, { ban_duration: "876000h" });
-      if (banErr) throw banErr;
-      await db.from("personal_workspaces").update({ purged_at: new Date().toISOString() }).eq("user_id", uid);
-      log("demo_personal_purged", { files: paths.length });
+      const { removed } = await eraseAccount(db, uid);
+      log("demo_personal_purged", { files: removed });
     } catch (e) {
       log("demo_personal_purge_failed", { error: String(e).slice(0, 200) });
     }
@@ -134,9 +132,8 @@ async function individualSession(db: Db, ipHash: string): Promise<Response> {
   if ((active ?? 0) >= Number(env("DEMO_MAX_PERSONAL_SESSIONS") ?? 200)) return json({ error: "rate_limited" }, 429);
 
   // The template account must exist and be a personal demo only (no organisation, not a platform admin).
-  const { data: list, error: listErr } = await db.auth.admin.listUsers({ perPage: 1000 });
-  if (listErr) return json({ error: "lookup_failed" }, 500);
-  const template = list.users.find((u) => u.email?.toLowerCase() === DEMO_PERSONAS.individual);
+  const template = await userByEmail(db, DEMO_PERSONAS.individual);
+  if (template === "error") return json({ error: "lookup_failed" }, 500);
   if (!template) return json({ error: "demo_not_seeded" }, 503);
   const [{ data: tMembers }, { data: tWorkspace }] = await Promise.all([
     db.from("org_members").select("org_id").eq("user_id", template.id),
@@ -163,6 +160,15 @@ async function individualSession(db: Db, ipHash: string): Promise<Response> {
     await db.auth.admin.deleteUser(uid);
     return json({ error: "session_failed" }, 500);
   }
+  // QA3-3 (D252): the session starts on the demo Creator plan with a live subscription row, exactly as the daily
+  // demo_reset_subscriptions() sets it; without the row /billing showed Free as "your plan" beside a Creator hero.
+  await Promise.all([
+    db.from("subscriptions").insert({
+      user_id: uid, plan_id: "creator", status: "active", interval: "month",
+      current_period_start: new Date().toISOString(), current_period_end: new Date(Date.now() + 30 * 86400_000).toISOString(),
+    }),
+    db.from("profiles").update({ plan_id: "creator" }).eq("id", uid),
+  ]);
 
   // Copies of the template's text sample ads (own rows of the new session; media is never copied).
   const { data: ads } = await db.from("promotions")

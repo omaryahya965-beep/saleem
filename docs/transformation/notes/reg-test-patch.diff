@@ -1,0 +1,57 @@
+--- a/backend/supabase/tests/p19_rule_lifecycle.test.sql
++++ b/backend/supabase/tests/p19_rule_lifecycle.test.sql
+@@ -29,10 +29,10 @@
+     raise exception 'effective status table';
+   end if;
+ 
+-  -- Re-verified counts of the published rulebook (238 rules; 15 applied, 45 advisory, 174 draft, 4 archived).
++  -- Re-verified counts of the published rulebook (238 rules; 15 applied, 36 advisory (D246), 183 draft, 4 archived).
+   if (select count(*) from public.rules where rulebook_version_id = v) <> 238 then raise exception 'rule count %', (select count(*) from public.rules where rulebook_version_id = v); end if;
+   if (select count(*) from public.rules where rulebook_version_id = v and review_state = 'active') <> 15 then raise exception 'active count changed'; end if;
+-  if (select count(*) from public.rules where rulebook_version_id = v and review_state = 'advisory') <> 45 then raise exception 'advisory count'; end if;
++  if (select count(*) from public.rules where rulebook_version_id = v and review_state = 'advisory') <> 36 then raise exception 'advisory count'; end if;
+   if (select count(*) from public.rules where rulebook_version_id = v and review_state = 'archived') <> 4 then raise exception 'archived count'; end if;
+   -- The 15 applied rules are the illustrative creator rules and the system checks, nothing else.
+   if exists (select 1 from public.rules where rulebook_version_id = v and review_state = 'active'
+@@ -49,9 +49,9 @@
+     and r.legal_reviewed_by is null and r.legal_reviewed_at is null and r.legal_status = 'illustrative_pending_review'
+     and nullif(trim(r.article_ref), '') is not null);
+   if _n > 0 then raise exception '% advisory rules break the criteria', _n; end if;
+-  -- Only financial authorities qualified (SAMA 25, CMA 20); tourism, e-commerce and media have no official text yet.
++  -- Only financial authorities qualified (SAMA 19, CMA 17 after D246); tourism, e-commerce and media have no official text yet.
+   if (select string_agg(a || ':' || n, ',' order by a) from (select p.authority a, count(*) n from public.rules r join public.rule_packs p on p.code = r.pack
+-      where r.rulebook_version_id = v and r.review_state = 'advisory' group by 1) x) <> 'CMA:20,SAMA:25' then raise exception 'advisory per authority'; end if;
++      where r.rulebook_version_id = v and r.review_state = 'advisory' group by 1) x) <> 'CMA:17,SAMA:19' then raise exception 'advisory per authority'; end if;
+   -- No verified duplicate pair is evaluated twice.
+   if exists (select 1 from public.rule_mappings m join public.rules a on a.code = m.old_code and a.rulebook_version_id = v
+              join public.rules b on b.code = m.new_code and b.rulebook_version_id = v
+@@ -70,14 +70,14 @@
+      or (select citation_scope from public.rules where rulebook_version_id = v and code = 'COM-01') <> 'article' then raise exception 'citation scope'; end if;
+ 
+   -- Coverage readers use the canonical status.
+-  if (select advisory_rules from public.authority_coverage() where authority = 'SAMA') <> 25
++  if (select advisory_rules from public.authority_coverage() where authority = 'SAMA') <> 19
+      or (select active_rules from public.authority_coverage() where authority = 'SAMA') <> 0
+      or (select active_rules from public.authority_coverage() where authority = 'GMEDIA') <> 10
+      or (select draft_rules from public.authority_coverage() where authority = 'MOHU') <> 0 then raise exception 'authority_coverage'; end if;
+   if (select sum(rules) from public.rulebook_coverage() where authority = 'MOHU' and effective_status = 'archived') <> 4 then raise exception 'archived Hajj'; end if;
+   if exists (select 1 from public.rulebook_coverage() where authority = 'SFDA' and effective_status in ('advisory', 'applied', 'applied_illustrative', 'system')) then
+     raise exception 'SFDA is draft only'; end if;
+-  if (select rules from public.rulebook_coverage() where authority = 'SAMA' and sector = 'banking' and effective_status = 'advisory') < 25 then raise exception 'SAMA banking advisory'; end if;
++  if (select rules from public.rulebook_coverage() where authority = 'SAMA' and sector = 'banking' and effective_status = 'advisory') < 19 then raise exception 'SAMA banking advisory'; end if;
+   if (select rules from public.rulebook_coverage() where authority = 'INTERNAL' and sector = 'general' and effective_status = 'system') <> 3 then raise exception 'system checks'; end if;
+   if not has_function_privilege('anon', 'public.rulebook_coverage()', 'execute') or not has_function_privilege('anon', 'public.authority_coverage()', 'execute')
+      or not has_function_privilege('anon', 'public.rule_effective_status(text, boolean, text, text)', 'execute') then raise exception 'public coverage'; end if;
+--- a/backend/supabase/tests/p2_rules.test.sql
++++ b/backend/supabase/tests/p2_rules.test.sql
+@@ -29,8 +29,8 @@
+     raise exception 'existing rule changed'; end if;
+   if (select pack from public.rules where rulebook_version_id = _v2 and code = 'AI-01') <> 'sa-sdaia-ai' then raise exception 'AI-01 pack'; end if;
+   if public.v2_publish_rulebook() <> 51 + 187 then raise exception 'publish not idempotent'; end if;
+-  -- Additional citation for finance companies.
+-  if (select additional_citations->0->>'source_id' from public.rules where rulebook_version_id = _v2 and code = 'SAMA-ADV-03-8') <> 'sama-fc-impl-art86' then
++  -- Additional citation for finance companies (REG 20261130130000: the 2013 Art. 86 is superseded by Art. 90 of 179/م ش ت).
++  if (select additional_citations->0->>'source_id' from public.rules where rulebook_version_id = _v2 and code = 'SAMA-ADV-03-8') <> 'sama-fc-impl-art90' then
+     raise exception 'additional citation missing'; end if;
+ end $$;
+ 

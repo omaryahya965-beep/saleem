@@ -89,7 +89,7 @@ docs/       القرارات، خطة V2 وتقدمها، السجلات الق�
 npm ci
 cp backend/.env.example backend/.env                                        # VITE_SUPABASE_URL + VITE_SUPABASE_PUBLISHABLE_KEY
 cp backend/supabase/functions/.env.example backend/supabase/functions/.env  # GEMINI_API_KEY + GEMINI_MODEL (server-side)
-npx supabase start --workdir backend           # قاعدة التطوير المحلية (المنافذ 5432x)
+npm run db:start                               # قاعدة التطوير المحلية (المنافذ 5432x)، بلا realtime/analytics غير المستخدمة
 npm run demo:seed                              # الحسابات التجريبية (الأفراد والأدوار التسعة)
 npm run dev                                    # http://localhost:3000
 ```

@@ -2,16 +2,51 @@ import { QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
 import { classifyError } from "@/lib/api/errors";
 import { RoutePending } from "@/components/feedback/RoutePending";
+import { dictionaryReadyFor } from "@/i18n";
 import { routeTree } from "./routeTree.gen";
 
+// PERF: a signed-in page never renders before the app part of the Arabic dictionary is there (public pages need only
+// the eager part, see i18n/split.ts). A root loader runs on every navigation in parallel with the route's own code and
+// data, and the new page commits only when all of them are done; it waits only on the first visit to an app page,
+// and only if the idle prefetch has not finished yet. An existing root loader keeps running and returns its data.
+type RootLoader = (ctx: { location: { pathname: string } }) => unknown;
+const rootOptions = routeTree.options as { loader?: RootLoader };
+const rootLoader = rootOptions.loader;
+rootOptions.loader = async (ctx) => {
+  const [, data] = await Promise.all([
+    dictionaryReadyFor(ctx.location.pathname),
+    rootLoader?.(ctx),
+  ]);
+  return data;
+};
+
+/**
+ * `clear()` is what the app calls when the signed-in user changes (sign-out, demo account switch). The stock version
+ * removes every query and silently cancels the ones in flight, so a screen that is already asking for the NEW user's
+ * data stays on its skeleton forever (measured: the dashboard never loaded after a demo account switch). This one
+ * keeps the same guarantee (no cached result of the previous user survives) without that trap: queries nobody shows
+ * are removed, queries on screen are emptied and fetched again with the current session.
+ */
+class AppQueryClient extends QueryClient {
+  override clear(): void {
+    this.removeQueries({ type: "inactive" });
+    void this.resetQueries({ type: "active" });
+    this.getMutationCache().clear();
+  }
+}
+
 export const getRouter = () => {
-  const queryClient = new QueryClient({
+  const queryClient = new AppQueryClient({
     defaultOptions: {
       queries: {
         // Don't retry definitive answers (missing rows, RLS denials); retry transient failures twice.
         // (classified: only network and server errors are worth retrying; 4xx, RLS and schema errors are not).
         retry: (count, err) => ["network", "server"].includes(classifyError(err)) && count < 2,
         refetchOnWindowFocus: false,
+        // D242 (performance): data stays fresh for 30 s, so going back to a page is instant instead of refetching
+        // every query (the baseline refetched ~21 requests on each dashboard revisit). Mutations still invalidate
+        // what they change, live screens poll (refetchInterval), and the cache is cleared when the user changes.
+        staleTime: 30_000,
       },
     },
   });

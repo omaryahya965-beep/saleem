@@ -69,17 +69,20 @@ export function Audiences({ signedIn }: { signedIn: boolean }) {
                 <li key={k}>• {t(`home.audiences.individual.${k}` as TKey)}</li>
               ))}
             </ul>
-            <div className="mt-auto flex flex-wrap gap-3">
-              <Link to={signedIn ? "/dashboard" : "/signup"} className={cta("forest")}>
-                {signedIn
-                  ? t("home.audiences.individual.open")
-                  : t("home.audiences.individual.cta")}
+            <div className="mt-auto flex flex-wrap items-center gap-3">
+              <Link
+                to={signedIn ? "/dashboard" : "/login"}
+                search={signedIn ? undefined : { demo: "individual" }}
+                className={cta("forest")}
+              >
+                {signedIn ? t("home.audiences.individual.open") : t("home.audiences.demo")}
               </Link>
-              {!signedIn && (
-                <Link to="/login" className={cta("outline")}>
-                  {t("home.audiences.demo")}
-                </Link>
-              )}
+              <Link
+                to="/individuals"
+                className="text-sm font-medium text-forest underline-offset-4 hover:underline"
+              >
+                {t("web.footer.individuals")}
+              </Link>
             </div>
           </article>
           <article
@@ -101,15 +104,20 @@ export function Audiences({ signedIn }: { signedIn: boolean }) {
                 <li key={k}>• {t(`home.audiences.company.${k}` as TKey)}</li>
               ))}
             </ul>
-            <div className="mt-auto flex flex-wrap gap-3">
-              <Link to={signedIn ? "/dashboard" : "/signup"} className={cta("gold")}>
-                {signedIn ? t("home.audiences.company.open") : t("home.audiences.company.cta")}
+            <div className="mt-auto flex flex-wrap items-center gap-3">
+              <Link
+                to={signedIn ? "/dashboard" : "/login"}
+                search={signedIn ? undefined : { demo: "organization" }}
+                className={cta("gold")}
+              >
+                {signedIn ? t("home.audiences.company.open") : t("home.audiences.demo")}
               </Link>
-              {!signedIn && (
-                <Link to="/login" className={cta("ghostLight")}>
-                  {t("home.audiences.demo")}
-                </Link>
-              )}
+              <Link
+                to="/business"
+                className="text-sm font-medium text-cream/85 underline-offset-4 hover:underline"
+              >
+                {t("web.footer.business")}
+              </Link>
             </div>
           </article>
         </div>

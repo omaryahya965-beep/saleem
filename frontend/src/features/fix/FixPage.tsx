@@ -1,30 +1,31 @@
-// SALEEM Fix — الإصلاح الذكي (V2 upgrade §29, D178). Three methods: manual revision (existing upload), AI-assisted
-// text correction (implemented: plan + corrected caption/script, reviewed and edited before acceptance), and
-// replacement / media generation (provider not configured — shown honestly, never simulated).
+// SALEEM Fix — الإصلاح الذكي (V2 upgrade §29, D178; CREATOR redesign D249). One guided path from a finding to a
+// corrected version that is checked again: see what needs fixing → pick how to fix it (AI correction recommended,
+// video edit, upload an edited version, or a replacement in the Studio) → choose the findings → generate → review the
+// before/after, edit, and save it as a new version (its automated check starts at once). Media providers that are
+// not configured are shown honestly, never simulated. Technical details (model, tokens, cost) stay folded.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
   AlertTriangle,
   ArrowLeft,
+  CircleCheck,
   Clapperboard,
-  FileText,
+  Film,
+  Info,
+  RefreshCw,
   Sparkles,
   Upload,
   Wand2,
-  Film,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
   Badge,
   Button,
-  Card,
-  CardTitle,
   Checkbox,
-  EmptyState,
   Field,
   Page,
   Skeleton,
-  StatusChip,
+  Spinner,
   Textarea,
   toast,
 } from "@/components/ui";
@@ -45,8 +46,10 @@ import {
   type CorrectionJob,
   type FixProposal,
 } from "@/lib/api/fix";
-import { groupFindings } from "@/features/reports/grouping";
+import { groupFindings, type FindingGroup } from "@/features/reports/grouping";
 import { usePreflightText } from "@/features/review/model";
+import { CreatorLoop, useIsMobile } from "@/features/personal/creator";
+import { MobileActionBar } from "@/components/layout/SiteShell";
 import { cn } from "@/lib/utils";
 import { MediaEditor, type RenderedMedia } from "./MediaEditor";
 
@@ -59,8 +62,33 @@ const PREFS = [
   "keep_language",
 ] as const;
 
+type Bundle = NonNullable<ReturnType<typeof useReport>["data"]>;
+type Finding = Bundle["findings"][number];
+
+/** Soft, readable surface used by every block of the Fix flow. */
+function Panel({
+  className,
+  children,
+  ...rest
+}: { className?: string; children: ReactNode } & React.HTMLAttributes<HTMLElement>) {
+  return (
+    <section
+      className={cn(
+        "flex flex-col gap-4 rounded-[20px] border border-border bg-surface p-5 sm:p-6",
+        className,
+      )}
+      {...rest}
+    >
+      {children}
+    </section>
+  );
+}
+
+const explain = (f: Finding, lang: string) =>
+  ((lang === "en" ? f.explanation_en : f.explanation_ar) || f.explanation_ar || "").trim();
+
 export function FixPage({ id }: { id: string }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const promo = usePromotion(id);
   const can = useQuery({ queryKey: fixKeys.can(id), queryFn: () => canFix(id) });
   const jobs = useJobs(id);
@@ -86,8 +114,9 @@ export function FixPage({ id }: { id: string }) {
 
   if (promo.isPending || can.isPending || jobs.isPending)
     return (
-      <Page>
-        <Skeleton className="h-40 w-full rounded-lg" />
+      <Page className="flex flex-col gap-4">
+        <Skeleton className="h-24 w-full rounded-[20px]" />
+        <Skeleton className="h-64 w-full rounded-[20px]" />
       </Page>
     );
   if (!p) return null;
@@ -96,60 +125,154 @@ export function FixPage({ id }: { id: string }) {
       ["draft", "generating", "ready", "accepting", "failed"].includes(j.status) &&
       j.source_submission_id === current,
   );
-  const back = (
-    <Link
-      to="/promotions/$id"
-      params={{ id }}
-      className="inline-flex items-center gap-1 text-sm text-fg-muted underline-offset-4 hover:underline"
-    >
-      <ArrowLeft aria-hidden="true" className="size-4 ltr:rotate-180" />
-      {p.title}
-    </Link>
-  );
+  const groups = groupFindings(report.data?.findings ?? []);
+  const stage: "choose" | "setup" | "generate" | "review" = active
+    ? active.status === "ready" || active.status === "accepting"
+      ? "review"
+      : "generate"
+    : method === "text" && report.data
+      ? "setup"
+      : "choose";
+  const display = lang === "ar" ? "font-display" : "tracking-tight";
 
   return (
-    <Page wide className="flex flex-col gap-5">
-      {back}
-      <header>
-        <h1 className="flex items-center gap-2 text-2xl font-bold sm:text-3xl">
-          <Sparkles aria-hidden="true" className="size-7 text-green" />
-          {t("fix.title")}
-        </h1>
-        <p className="mt-1 max-w-3xl text-fg-muted">{t("fix.subtitle")}</p>
+    <Page wide={stage === "review"} className="flex flex-col gap-6">
+      <header className="flex flex-col gap-4">
+        <Link
+          to="/promotions/$id"
+          params={{ id }}
+          className="inline-flex max-w-full items-center gap-1.5 self-start rounded-full bg-sunken px-3 py-1 text-sm text-fg-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-green"
+        >
+          {t("me.fix.forAd")}
+          <bdi className="truncate font-medium text-ink">{p.title}</bdi>
+        </Link>
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+          <div className="flex flex-col gap-1.5">
+            <h1 className={cn("flex items-center gap-2.5 text-3xl font-bold text-ink", display)}>
+              <span className="grid size-10 place-items-center rounded-full bg-green-bg text-green">
+                <Wand2 aria-hidden="true" className="size-5" />
+              </span>
+              {t("me.fix.title")}
+            </h1>
+            <p className="max-w-2xl text-fg-muted">{t(`me.fix.stage.${stage}` as TKey)}</p>
+          </div>
+          <CreatorLoop at="fix" className="max-sm:hidden" />
+        </div>
       </header>
+
       {!can.data?.ok && !active && (
         <div
           role="status"
-          className="rounded-md border border-amber/30 bg-amber-bg px-4 py-3 text-sm"
+          className="flex items-start gap-3 rounded-[16px] border border-amber/30 bg-amber-bg px-4 py-3 text-sm"
         >
-          <p className="font-bold text-amber-text">{t("fix.unavailable")}</p>
-          <ul className="mt-1 list-inside list-disc">
-            {(can.data?.reasons ?? []).map((r) => (
-              <li key={r}>{t(`fix.reason.${r}` as TKey)}</li>
-            ))}
-          </ul>
+          <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-amber-text" />
+          <div>
+            <p className="font-bold text-amber-text">{t("fix.unavailable")}</p>
+            <ul className="mt-1 list-inside list-disc">
+              {(can.data?.reasons ?? []).map((r) => (
+                <li key={r}>{t(`fix.reason.${r}` as TKey)}</li>
+              ))}
+            </ul>
+          </div>
         </div>
       )}
+
       {active ? (
         <JobView job={active} promotionId={id} report={report.data ?? null} />
       ) : method === "text" && report.data ? (
         <Setup promotionId={id} report={report.data} onBack={() => setMethod(null)} />
       ) : (
-        <Methods
-          promotionId={id}
-          enabled={Boolean(can.data?.ok)}
-          onText={() => setMethod("text")}
-          mediaEnabled={
-            Boolean(can.data?.ok) &&
-            report.data?.submission.kind === "video" &&
-            Boolean(report.data?.mediaUrl)
-          }
-          onMedia={() => mediaJob.mutate()}
-          mediaBusy={mediaJob.isPending}
-        />
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
+          <Methods
+            promotionId={id}
+            enabled={Boolean(can.data?.ok)}
+            onText={() => setMethod("text")}
+            isVideo={report.data?.submission.kind === "video"}
+            mediaEnabled={
+              Boolean(can.data?.ok) &&
+              report.data?.submission.kind === "video" &&
+              Boolean(report.data?.mediaUrl)
+            }
+            onMedia={() => mediaJob.mutate()}
+            mediaBusy={mediaJob.isPending}
+          />
+          <IssueSummary groups={groups} loading={report.isPending} lang={lang} />
+        </div>
       )}
-      <p className="text-xs text-fg-muted">{t("fix.disclaimer")}</p>
+      <p className="flex items-start gap-2 text-xs leading-relaxed text-fg-muted">
+        <Info aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+        {t("me.fix.disclaimer")}
+      </p>
     </Page>
+  );
+}
+
+/** «ما وجده الفحص»: the grouped findings of the current version, violations first, each in one plain sentence. */
+function IssueSummary({
+  groups,
+  loading,
+  lang,
+}: {
+  groups: FindingGroup<Finding>[];
+  loading: boolean;
+  lang: string;
+}) {
+  const { t } = useI18n();
+  const v = groups.filter((g) => g.severity === "violation").length;
+  const w = groups.length - v;
+  return (
+    <Panel
+      aria-labelledby="fix-issues-title"
+      className="max-lg:order-first lg:sticky lg:top-24"
+      data-testid="fix-issues"
+    >
+      <div className="flex flex-col gap-1">
+        <h2 id="fix-issues-title" className="font-bold text-ink">
+          {t("me.fix.issuesTitle")}
+        </h2>
+        {!loading && (
+          <p className="text-sm text-fg-muted">
+            {groups.length ? t("me.findings", { v, w }) : t("me.fix.noIssues")}
+          </p>
+        )}
+      </div>
+      {loading ? (
+        <Skeleton className="h-32" />
+      ) : (
+        <ol className="flex flex-col gap-2.5">
+          {[...groups]
+            .sort((a, b) => Number(b.severity === "violation") - Number(a.severity === "violation"))
+            .map((g) => {
+              const f = g.members[0]!;
+              return (
+                <li
+                  key={g.key}
+                  className="flex items-start gap-2.5 rounded-[14px] bg-sunken/60 p-3"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "mt-1.5 size-2 shrink-0 rounded-full",
+                      g.severity === "violation" ? "bg-red" : "bg-amber",
+                    )}
+                  />
+                  <div className="flex min-w-0 flex-col gap-1">
+                    <p className="text-sm leading-relaxed text-ink" dir="auto">
+                      {explain(f, lang) || g.ruleCode}
+                    </p>
+                    <p className="flex flex-wrap items-center gap-1.5 text-xs text-fg-muted">
+                      <Badge mono>{g.ruleCode}</Badge>
+                      <span>
+                        {g.severity === "violation" ? t("me.fix.violation") : t("me.fix.warning")}
+                      </span>
+                    </p>
+                  </div>
+                </li>
+              );
+            })}
+        </ol>
+      )}
+    </Panel>
   );
 }
 
@@ -157,6 +280,7 @@ function Methods({
   promotionId,
   enabled,
   onText,
+  isVideo,
   mediaEnabled,
   onMedia,
   mediaBusy,
@@ -164,102 +288,125 @@ function Methods({
   promotionId: string;
   enabled: boolean;
   onText: () => void;
+  isVideo: boolean;
   mediaEnabled: boolean;
   onMedia: () => void;
   mediaBusy: boolean;
 }) {
   const { t } = useI18n();
-  const cards = [
-    {
-      key: "manual",
-      icon: <Upload aria-hidden="true" />,
-      action: (
-        <Button asChild variant="secondary">
-          <Link to="/new" search={{ promotion: promotionId }}>
-            {t("fix.method.manual.cta")}
-          </Link>
-        </Button>
-      ),
-      status: (
-        <StatusChip tone="ready" size="sm">
-          {t("fix.available")}
-        </StatusChip>
-      ),
-    },
-    {
-      key: "text",
-      icon: <Wand2 aria-hidden="true" />,
-      action: (
-        <Button disabled={!enabled} onClick={onText}>
-          {t("fix.method.text.cta")}
-        </Button>
-      ),
-      status: (
-        <StatusChip tone="ready" size="sm">
-          {t("fix.available")}
-        </StatusChip>
-      ),
-    },
-    {
-      key: "media",
-      icon: <Film aria-hidden="true" />,
-      action: (
-        <Button
-          disabled={!mediaEnabled}
-          loading={mediaBusy}
-          onClick={onMedia}
-          data-testid="fix-media-start"
-        >
-          {t("fix.method.media.cta")}
-        </Button>
-      ),
-      status: (
-        <StatusChip tone="ready" size="sm">
-          {t("fix.available")}
-        </StatusChip>
-      ),
-    },
-    {
-      key: "replacement",
-      icon: <Clapperboard aria-hidden="true" />,
-      // D207: a replacement ad is built in SALEEM AI Studio (template rendering of the product's own assets) and
-      // saved as a new version of this advertisement. Generated footage still needs a video provider.
-      action: enabled ? (
-        <Button asChild variant="secondary">
-          <Link to="/studio" search={{ from: promotionId }} data-testid="fix-replacement-start">
-            {t("fix.method.replacement.cta")}
-          </Link>
-        </Button>
-      ) : (
-        <Button disabled variant="secondary">
-          {t("fix.method.replacement.cta")}
-        </Button>
-      ),
-      status: (
-        <StatusChip tone="ready" size="sm">
-          {t("fix.available")}
-        </StatusChip>
-      ),
-    },
-  ];
+  const others: { key: string; icon: ReactNode; title: string; body: string; action: ReactNode }[] =
+    [
+      ...(isVideo
+        ? [
+            {
+              key: "media",
+              icon: <Film />,
+              title: t("me.fix.m.media.title"),
+              body: t("me.fix.m.media.body"),
+              action: (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={!mediaEnabled}
+                  loading={mediaBusy}
+                  onClick={onMedia}
+                  data-testid="fix-media-start"
+                >
+                  {t("me.fix.m.media.cta")}
+                </Button>
+              ),
+            },
+          ]
+        : []),
+      {
+        key: "manual",
+        icon: <Upload />,
+        title: t("me.fix.m.manual.title"),
+        body: t("me.fix.m.manual.body"),
+        action: (
+          <Button asChild size="sm" variant="secondary">
+            <Link to="/new" search={{ promotion: promotionId }}>
+              {t("me.fix.m.manual.cta")}
+            </Link>
+          </Button>
+        ),
+      },
+      {
+        key: "replacement",
+        icon: <Clapperboard />,
+        title: t("me.fix.m.replacement.title"),
+        body: t("me.fix.m.replacement.body"),
+        // D207: a replacement ad is built in SALEEM AI Studio and saved as a new version of this advertisement.
+        action: enabled ? (
+          <Button asChild size="sm" variant="secondary">
+            <Link to="/studio" search={{ from: promotionId }} data-testid="fix-replacement-start">
+              {t("me.fix.m.replacement.cta")}
+            </Link>
+          </Button>
+        ) : (
+          <Button size="sm" disabled variant="secondary">
+            {t("me.fix.m.replacement.cta")}
+          </Button>
+        ),
+      },
+    ];
   return (
-    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4" data-testid="fix-methods">
-      {cards.map((c) => (
-        <Card key={c.key} className="flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-2 [&>svg]:size-6">
-            {c.icon}
-            {c.status}
+    <div className="flex flex-col gap-4" data-testid="fix-methods">
+      {/* The recommended way, first and largest. */}
+      <section className="relative overflow-hidden rounded-[24px] border border-green/30 bg-[linear-gradient(160deg,var(--green-bg),var(--surface))] p-6 sm:p-7">
+        <div className="flex flex-col gap-4">
+          <Badge variant="green" className="self-start gap-1">
+            <Sparkles aria-hidden="true" className="size-3" />
+            {t("me.fix.recommended")}
+          </Badge>
+          <div className="flex flex-col gap-1.5">
+            <h2 className="text-xl font-bold text-ink">{t("me.fix.m.text.title")}</h2>
+            <p className="max-w-xl leading-relaxed text-fg-muted">{t("me.fix.m.text.body")}</p>
           </div>
-          <CardTitle>{t(`fix.method.${c.key}.title` as TKey)}</CardTitle>
-          <p className="flex-1 text-sm text-fg-muted">{t(`fix.method.${c.key}.body` as TKey)}</p>
-          {c.action}
-        </Card>
-      ))}
+          <ul className="flex flex-col gap-1.5 text-sm text-ink">
+            {(["p1", "p2", "p3"] as const).map((k) => (
+              <li key={k} className="flex items-start gap-2">
+                <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-green" />
+                {t(`me.fix.m.text.${k}` as TKey)}
+              </li>
+            ))}
+          </ul>
+          <Button
+            size="lg"
+            icon={<Wand2 />}
+            disabled={!enabled}
+            onClick={onText}
+            className="self-start"
+            data-testid="fix-text-start"
+          >
+            {t("me.fix.m.text.cta")}
+          </Button>
+        </div>
+      </section>
+
+      <div className="flex flex-col gap-2">
+        <h2 className="px-1 text-sm font-bold text-fg-muted">{t("me.fix.otherWays")}</h2>
+        <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-[20px] border border-border bg-surface">
+          {others.map((o) => (
+            <li
+              key={o.key}
+              className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:gap-4 sm:px-5"
+            >
+              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-sunken text-ink [&_svg]:size-5">
+                {o.icon}
+              </span>
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="font-bold text-ink">{o.title}</span>
+                <span className="text-sm leading-relaxed text-fg-muted">{o.body}</span>
+              </span>
+              {o.action}
+            </li>
+          ))}
+        </ul>
+      </div>
     </div>
   );
 }
-
-type Bundle = NonNullable<ReturnType<typeof useReport>["data"]>;
 
 function Setup({
   promotionId,
@@ -296,17 +443,26 @@ function Setup({
     onError: (e) => toast.error(errText(e)),
   });
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
-      <Card className="flex flex-col gap-3">
-        <CardTitle>{t("fix.setup.findings")}</CardTitle>
-        <p className="text-sm text-fg-muted">{t("fix.setup.findingsHint")}</p>
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5" data-testid="fix-setup">
+      <Panel>
+        <div className="flex flex-col gap-1">
+          <h2 className="font-bold text-ink">{t("me.fix.setup.title")}</h2>
+          <p className="text-sm text-fg-muted">{t("me.fix.setup.body")}</p>
+        </div>
         <ul className="flex flex-col gap-2">
           {groups.map((g) => {
             const f = g.members[0]!;
+            const on = picked.has(g.key);
             return (
-              <li key={g.key} className="rounded-md border border-border p-3">
+              <li
+                key={g.key}
+                className={cn(
+                  "rounded-[14px] border p-3 transition-colors",
+                  on ? "border-green/40 bg-green-bg/40" : "border-border",
+                )}
+              >
                 <Checkbox
-                  checked={picked.has(g.key)}
+                  checked={on}
                   onChange={(e) =>
                     setPicked((s) => {
                       const n = new Set(s);
@@ -315,59 +471,69 @@ function Setup({
                       return n;
                     })
                   }
-                  label={`${g.ruleCode} · ${(lang === "en" ? f.explanation_en : f.explanation_ar) || f.explanation_ar || ""}`}
+                  label={explain(f, lang) || g.ruleCode}
                 />
-                <p className="ms-7 mt-1 text-xs text-fg-muted" dir="auto">
-                  {t("fix.setup.evidenceCount", { n: g.members.length })} · «
-                  {f.evidence_text?.slice(0, 120)}»
+                <p
+                  className="ms-7 mt-1 flex flex-wrap items-center gap-1.5 text-xs text-fg-muted"
+                  dir="auto"
+                >
+                  <Badge mono>{g.ruleCode}</Badge>
+                  {f.evidence_text && (
+                    <span className="line-clamp-1">«{f.evidence_text.slice(0, 120)}»</span>
+                  )}
                 </p>
               </li>
             );
           })}
         </ul>
-      </Card>
-      <div className="flex flex-col gap-4">
-        <Card className="flex flex-col gap-2">
-          <CardTitle>{t("fix.setup.preferences")}</CardTitle>
-          {PREFS.map((k) => (
-            <Checkbox
-              key={k}
-              label={t(`fix.pref.${k}` as TKey)}
-              checked={prefs[k]}
-              onChange={(e) => setPrefs((x) => ({ ...x, [k]: e.target.checked }))}
-            />
-          ))}
-          <p className="text-xs text-fg-muted">{t("fix.setup.voiceNote")}</p>
-        </Card>
-        <Card className="flex flex-col gap-3">
-          <Field
-            label={t("fix.setup.instructions")}
-            optional
-            optionalLabel={t("common.optional")}
-            hint={t("fix.setup.instructionsHint")}
-          >
-            <Textarea
-              rows={4}
-              value={instructions}
-              maxLength={3000}
-              onChange={(e) => setInstructions(e.target.value)}
-              dir="auto"
-            />
-          </Field>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              icon={<Wand2 />}
-              disabled={picked.size === 0}
-              loading={create.isPending}
-              onClick={() => create.mutate()}
-            >
-              {t("fix.setup.next")}
-            </Button>
-            <Button variant="ghost" onClick={onBack}>
-              {t("common.back")}
-            </Button>
+      </Panel>
+
+      <Panel>
+        <Field
+          label={t("fix.setup.instructions")}
+          optional
+          optionalLabel={t("common.optional")}
+          hint={t("fix.setup.instructionsHint")}
+        >
+          <Textarea
+            rows={3}
+            value={instructions}
+            maxLength={3000}
+            onChange={(e) => setInstructions(e.target.value)}
+            dir="auto"
+          />
+        </Field>
+        <details className="group">
+          <summary className="cursor-pointer list-none text-sm font-medium text-green [&::-webkit-details-marker]:hidden">
+            {t("me.fix.setup.keep")}
+          </summary>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            {PREFS.map((k) => (
+              <Checkbox
+                key={k}
+                label={t(`fix.pref.${k}` as TKey)}
+                checked={prefs[k]}
+                onChange={(e) => setPrefs((x) => ({ ...x, [k]: e.target.checked }))}
+              />
+            ))}
           </div>
-        </Card>
+        </details>
+      </Panel>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Button variant="ghost" onClick={onBack}>
+          {t("common.back")}
+        </Button>
+        <Button
+          size="lg"
+          icon={<Wand2 />}
+          disabled={picked.size === 0}
+          loading={create.isPending}
+          onClick={() => create.mutate()}
+          data-testid="fix-setup-next"
+        >
+          {t("me.fix.setup.next", { n: picked.size })}
+        </Button>
       </div>
     </div>
   );
@@ -406,10 +572,13 @@ function JobView({
 
   if (job.status === "generating")
     return (
-      <Card className="flex flex-col gap-2" role="status">
-        <p className="font-bold">{t("fix.generating")}</p>
-        <Skeleton className="h-24 w-full" />
-      </Card>
+      <Panel className="mx-auto w-full max-w-2xl items-center py-12 text-center" role="status">
+        <span className="grid size-14 place-items-center rounded-full bg-green-bg text-green">
+          <Spinner className="size-6" />
+        </span>
+        <p className="text-lg font-bold">{t("me.fix.generating")}</p>
+        <p className="text-sm text-fg-muted">{t("me.fix.generatingBody")}</p>
+      </Panel>
     );
   if (job.status === "ready" || job.status === "accepting")
     return (
@@ -422,80 +591,84 @@ function JobView({
     );
 
   const e = est.data;
+  const media = job.method === "media_edit";
   return (
-    <Card className="flex flex-col gap-4" data-testid="fix-confirm">
-      <CardTitle>{t("fix.confirm.title")}</CardTitle>
+    <Panel className="mx-auto w-full max-w-2xl gap-5" data-testid="fix-confirm">
+      <div className="flex flex-col gap-1">
+        <h2 className="text-xl font-bold text-ink">{t("me.fix.confirm.title")}</h2>
+        <p className="text-fg-muted">{t("me.fix.confirm.body")}</p>
+      </div>
       {job.status === "failed" && job.error_code && (
         <p
           role="alert"
-          className="flex items-center gap-2 rounded-md bg-red-bg px-3 py-2 text-sm text-red"
+          className="flex items-center gap-2 rounded-[14px] bg-red-bg px-3 py-2.5 text-sm text-red"
         >
-          <AlertTriangle aria-hidden="true" className="size-4" />
+          <AlertTriangle aria-hidden="true" className="size-4 shrink-0" />
           {t(`fix.error.${job.error_code}` as TKey)}
         </p>
       )}
       {est.isPending ? (
-        <Skeleton className="h-16 w-full" />
-      ) : e ? (
-        <dl className="grid gap-2 text-sm sm:grid-cols-4">
-          <div className="rounded-md bg-sunken p-3">
-            <dt className="text-xs text-fg-muted">{t("fix.confirm.model")}</dt>
-            <dd className="font-bold" dir="ltr">
-              {e.estimate.model}
-            </dd>
-          </div>
-          <div className="rounded-md bg-sunken p-3">
-            <dt className="text-xs text-fg-muted">{t("fix.confirm.tokens")}</dt>
-            <dd className="tabular font-bold">
-              ≈ {e.estimate.inputTokens + e.estimate.outputTokens}
-            </dd>
-          </div>
-          <div className="rounded-md bg-sunken p-3">
-            <dt className="text-xs text-fg-muted">{t("fix.confirm.cost")}</dt>
-            <dd className="tabular font-bold">
-              {e.estimate.usd == null
-                ? t("fix.confirm.costUnknown")
-                : `≈ $${e.estimate.usd.toFixed(4)}`}
-            </dd>
-          </div>
-          <div className="rounded-md bg-sunken p-3">
-            <dt className="text-xs text-fg-muted">{t("fix.confirm.quota")}</dt>
-            <dd className="tabular font-bold">
-              {e.quota
-                ? t("fix.confirm.quotaValue", {
-                    remaining: e.quota.remaining,
-                    limit: e.quota.limit,
-                  })
-                : "—"}
-            </dd>
-          </div>
-        </dl>
+        <Skeleton className="h-12 w-full" />
+      ) : e?.quota ? (
+        <p className="flex items-center gap-2 rounded-[14px] bg-sunken px-4 py-3 text-sm">
+          <Sparkles aria-hidden="true" className="size-4 shrink-0 text-green" />
+          {t("me.fix.confirm.quota", { remaining: e.quota.remaining, limit: e.quota.limit })}
+        </p>
       ) : null}
-      {e && !e.text_provider_configured && (
+      {e && !e.text_provider_configured && !media && (
         <p
           role="status"
-          className="rounded-md border border-amber/30 bg-amber-bg px-3 py-2 text-sm"
+          className="rounded-[14px] border border-amber/30 bg-amber-bg px-3 py-2.5 text-sm"
         >
           {t("fix.confirm.notConfigured")}
         </p>
       )}
-      <p className="text-sm text-fg-muted">{t("fix.confirm.body")}</p>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Button
+          size="lg"
           icon={<Sparkles />}
           loading={gen.isPending}
           disabled={!e?.text_provider_configured || job.attempts >= 3 || gen.isPending}
           onClick={() => gen.mutate()}
+          data-testid="fix-generate"
         >
           {job.status === "failed"
             ? t("fix.confirm.retry", { n: 3 - job.attempts })
-            : t("fix.confirm.generate")}
+            : t("me.fix.confirm.generate")}
         </Button>
         <Button variant="ghost" loading={cancel.isPending} onClick={() => cancel.mutate()}>
           {t("fix.cancel")}
         </Button>
       </div>
-    </Card>
+      {e && (
+        <details className="border-t border-border pt-3 text-sm">
+          <summary className="cursor-pointer text-fg-muted">{t("me.fix.technical")}</summary>
+          <dl className="mt-3 grid gap-2 sm:grid-cols-3">
+            <div className="rounded-[12px] bg-sunken p-3">
+              <dt className="text-xs text-fg-muted">{t("fix.confirm.model")}</dt>
+              <dd className="font-medium" dir="ltr">
+                {e.estimate.model}
+              </dd>
+            </div>
+            <div className="rounded-[12px] bg-sunken p-3">
+              <dt className="text-xs text-fg-muted">{t("fix.confirm.tokens")}</dt>
+              <dd className="tabular font-medium">
+                ≈ {e.estimate.inputTokens + e.estimate.outputTokens}
+              </dd>
+            </div>
+            <div className="rounded-[12px] bg-sunken p-3">
+              <dt className="text-xs text-fg-muted">{t("fix.confirm.cost")}</dt>
+              <dd className="tabular font-medium">
+                {e.estimate.usd == null
+                  ? t("fix.confirm.costUnknown")
+                  : `≈ $${e.estimate.usd.toFixed(4)}`}
+              </dd>
+            </div>
+          </dl>
+          <p className="mt-2 text-xs text-fg-muted">{t("fix.confirm.body")}</p>
+        </details>
+      )}
+    </Panel>
   );
 }
 
@@ -514,6 +687,7 @@ function Review({
   const { user } = useAuth();
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const mobile = useIsMobile();
   const errText = usePreflightText();
   const proposal = job.edited_proposal ?? job.proposal!;
   const [caption, setCaption] = useState(proposal.caption);
@@ -556,6 +730,7 @@ function Review({
       toast.success(t("fix.review.acceptedToast"));
       void qc.invalidateQueries({ queryKey: pk.promotion(promotionId) });
       void qc.invalidateQueries({ queryKey: fixKeys.jobs(promotionId) });
+      void qc.invalidateQueries({ queryKey: ["personal"] });
       void navigate({ to: "/promotions/$id", params: { id: promotionId } });
     },
     onError: (e) => toast.error(errText(e)),
@@ -563,150 +738,148 @@ function Review({
   const plan = job.plan ?? [];
   const human = plan.filter((x) => x.human_evidence_required || !x.ai_can_fix);
   return (
-    <div className="flex flex-col gap-5" data-testid="fix-review">
-      <Card className="flex flex-col gap-3">
-        <CardTitle>{t("fix.review.plan")}</CardTitle>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[720px] text-sm">
-            <thead className="text-start text-xs text-fg-muted">
-              <tr>
-                <th className="p-2 text-start">{t("fix.review.problem")}</th>
-                <th className="p-2 text-start">{t("fix.review.correction")}</th>
-                <th className="p-2 text-start">{t("fix.review.affected")}</th>
-                <th className="p-2 text-start">{t("fix.review.needs")}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {plan.map((x, i) => (
-                <tr key={i} className="align-top">
-                  <td className="p-2" dir="auto">
-                    <p className="font-medium">{x.problem_ar}</p>
-                    {x.evidence_ar && <p className="text-xs text-fg-muted">{x.evidence_ar}</p>}
-                  </td>
-                  <td className="p-2" dir="auto">
-                    {x.correction_ar}
-                  </td>
-                  <td className="p-2 tabular" dir="auto">
-                    {x.affected}
-                  </td>
-                  <td className="p-2">
+    <div className="flex flex-col gap-5 pb-24" data-testid="fix-review">
+      {
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Panel className="bg-sunken/40">
+            <h2 className="flex items-center gap-2 text-sm font-bold text-fg-muted">
+              {t("me.fix.review.before")}
+            </h2>
+            <Block label={t("fix.review.caption")}>
+              <p className="text-sm whitespace-pre-wrap text-fg-muted" dir="auto">
+                {original?.caption || "—"}
+              </p>
+            </Block>
+            <Block label={t("fix.review.script")}>
+              <p className="text-sm whitespace-pre-wrap text-fg-muted" dir="auto">
+                {originalScript || "—"}
+              </p>
+            </Block>
+          </Panel>
+          <Panel className="border-green/40 shadow-[0_12px_32px_-24px_rgb(11_110_79/0.6)]">
+            <h2 className="flex items-center gap-2 text-sm font-bold text-green">
+              <Sparkles aria-hidden="true" className="size-4" />
+              {t("me.fix.review.after")}
+              <span className="font-normal text-fg-muted">· {t("fix.review.editable")}</span>
+            </h2>
+            <Field label={t("fix.review.caption")}>
+              <Textarea
+                rows={3}
+                value={caption}
+                onChange={(e) => setCaption(e.target.value)}
+                dir="auto"
+                disabled={job.status !== "ready"}
+              />
+            </Field>
+            <Field label={t("fix.review.script")}>
+              <Textarea
+                rows={6}
+                value={script}
+                onChange={(e) => setScript(e.target.value)}
+                dir="auto"
+                disabled={job.status !== "ready"}
+              />
+            </Field>
+            {proposal.disclosures.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {proposal.disclosures.map((d) => (
+                  <Badge key={d} variant="green">
+                    {d}
+                  </Badge>
+                ))}
+              </div>
+            )}
+          </Panel>
+        </div>
+      }
+
+      {(proposal.changes.length > 0 || plan.length > 0) && (
+        <div className="grid items-start gap-4 lg:grid-cols-2">
+          {proposal.changes.length > 0 && (
+            <Panel>
+              <h2 className="font-bold text-ink">{t("me.fix.review.changes")}</h2>
+              <ul className="flex flex-col gap-3 text-sm">
+                {proposal.changes.map((c, i) => (
+                  <li
+                    key={i}
+                    className="flex flex-col gap-1.5 rounded-[14px] border border-border p-3"
+                  >
+                    <del className="text-red decoration-red/60" dir="auto">
+                      <span className="sr-only">{t("fix.review.removed")}: </span>
+                      {c.before}
+                    </del>
+                    <ins className="font-medium text-green no-underline" dir="auto">
+                      <span className="sr-only">{t("fix.review.added")}: </span>
+                      {c.after}
+                    </ins>
+                    <span className="text-xs text-fg-muted" dir="auto">
+                      {c.reason_ar}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          )}
+          {plan.length > 0 && (
+            <Panel>
+              <h2 className="font-bold text-ink">{t("me.fix.review.plan")}</h2>
+              <ol className="flex flex-col gap-3">
+                {plan.map((x, i) => (
+                  <li
+                    key={i}
+                    className="flex flex-col gap-1.5 border-b border-border pb-3 last:border-0 last:pb-0"
+                  >
+                    <p className="text-sm font-medium text-ink" dir="auto">
+                      {x.problem_ar}
+                    </p>
+                    <p className="flex items-start gap-1.5 text-sm text-fg-muted" dir="auto">
+                      <ArrowLeft
+                        aria-hidden="true"
+                        className="mt-1 size-3.5 shrink-0 text-green ltr:rotate-180"
+                      />
+                      {x.correction_ar}
+                    </p>
                     <div className="flex flex-wrap gap-1">
                       {x.ai_can_fix ? (
-                        <Badge>{t("fix.review.aiCan")}</Badge>
+                        <Badge variant="green">{t("fix.review.aiCan")}</Badge>
                       ) : (
-                        <Badge variant="outline">{t("fix.review.humanNeeded")}</Badge>
+                        <Badge variant="amber">{t("me.fix.review.youNeeded")}</Badge>
                       )}
-                      {x.media_edit_needed && (
-                        <Badge variant="neutral">{t("fix.review.mediaEdit")}</Badge>
-                      )}
-                      {x.voiceover_needed && (
-                        <Badge variant="neutral">{t("fix.review.voiceover")}</Badge>
-                      )}
+                      {x.media_edit_needed && <Badge>{t("fix.review.mediaEdit")}</Badge>}
+                      {x.voiceover_needed && <Badge>{t("fix.review.voiceover")}</Badge>}
                       {x.human_evidence_required && (
                         <Badge variant="outline">{t("fix.review.evidence")}</Badge>
                       )}
                     </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {human.length > 0 && (
-          <p
-            role="note"
-            className="rounded-md border border-amber/30 bg-amber-bg px-3 py-2 text-sm"
-          >
-            {t("fix.review.humanNote", { n: human.length })}
-          </p>
-        )}
-      </Card>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card className="flex flex-col gap-3">
-          <CardTitle className="flex items-center gap-2">
-            <FileText aria-hidden="true" className="size-4" />
-            {t("fix.review.original")}
-          </CardTitle>
-          <Field label={t("fix.review.caption")}>
-            <p className="min-h-16 rounded-md bg-sunken p-3 text-sm whitespace-pre-wrap" dir="auto">
-              {original?.caption || "—"}
-            </p>
-          </Field>
-          <Field label={t("fix.review.script")}>
-            <p className="min-h-24 rounded-md bg-sunken p-3 text-sm whitespace-pre-wrap" dir="auto">
-              {originalScript || "—"}
-            </p>
-          </Field>
-        </Card>
-        <Card className="flex flex-col gap-3 border-green/40">
-          <CardTitle className="flex items-center gap-2">
-            <Sparkles aria-hidden="true" className="size-4 text-green" />
-            {t("fix.review.proposed")}
-          </CardTitle>
-          <Field label={t("fix.review.caption")} hint={t("fix.review.editable")}>
-            <Textarea
-              rows={3}
-              value={caption}
-              onChange={(e) => setCaption(e.target.value)}
-              dir="auto"
-              disabled={job.status !== "ready"}
-            />
-          </Field>
-          <Field label={t("fix.review.script")}>
-            <Textarea
-              rows={6}
-              value={script}
-              onChange={(e) => setScript(e.target.value)}
-              dir="auto"
-              disabled={job.status !== "ready"}
-            />
-          </Field>
-          {proposal.disclosures.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {proposal.disclosures.map((d) => (
-                <Badge key={d} variant="outline">
-                  {d}
-                </Badge>
-              ))}
-            </div>
+                  </li>
+                ))}
+              </ol>
+              {human.length > 0 && (
+                <p
+                  role="note"
+                  className="rounded-[14px] bg-amber-bg px-3 py-2.5 text-sm text-amber-text"
+                >
+                  {t("me.fix.review.humanNote", { n: human.length })}
+                </p>
+              )}
+            </Panel>
           )}
-        </Card>
-      </div>
-
-      {proposal.changes.length > 0 && (
-        <Card className="flex flex-col gap-2">
-          <CardTitle>{t("fix.review.changes")}</CardTitle>
-          <ul className="flex flex-col gap-2 text-sm">
-            {proposal.changes.map((c, i) => (
-              <li key={i} className="grid gap-2 rounded-md border border-border p-2 sm:grid-cols-3">
-                <del className="text-red decoration-2" dir="auto">
-                  <span className="sr-only">{t("fix.review.removed")}: </span>
-                  {c.before}
-                </del>
-                <ins className="text-green no-underline" dir="auto">
-                  <span className="sr-only">{t("fix.review.added")}: </span>
-                  {c.after}
-                </ins>
-                <span className="text-fg-muted" dir="auto">
-                  {c.reason_ar}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </Card>
+        </div>
       )}
+
       {proposal.limitations.length > 0 && (
-        <Card className="flex flex-col gap-1 text-sm">
-          <CardTitle>{t("fix.review.limitations")}</CardTitle>
-          <ul className="list-inside list-disc">
+        <details className="rounded-[20px] border border-border bg-surface p-5 text-sm">
+          <summary className="cursor-pointer font-bold text-ink">
+            {t("fix.review.limitations")}
+          </summary>
+          <ul className="mt-2 list-inside list-disc text-fg-muted">
             {proposal.limitations.map((l, i) => (
               <li key={i} dir="auto">
                 {l}
               </li>
             ))}
           </ul>
-        </Card>
+        </details>
       )}
 
       {canEditMedia && (
@@ -720,13 +893,53 @@ function Review({
             (f) => !job.selected_finding_ids.length || job.selected_finding_ids.includes(f.id),
           )}
           script={script}
-          lang={/[\u0600-\u06FF]/.test(script) ? "ar" : "en"}
+          lang={/[؀-ۿ]/.test(script) ? "ar" : "en"}
           onRendered={setMedia}
         />
       )}
 
-      <Card className={cn("flex flex-col gap-3")}>
-        <p className="text-sm">{media ? t("fix2.acceptVideo") : t("fix.review.acceptBody")}</p>
+      {/* Save bar: the corrected version is saved and checked again in one step (the shell's action bar on a phone). */}
+      {mobile ? (
+        <MobileActionBar>
+          <div className="flex items-center gap-2">
+            <Button variant="ghost" size="sm" onClick={onCancel}>
+              {t("fix.review.discard")}
+            </Button>
+            <Button
+              block
+              icon={<CircleCheck />}
+              loading={accept.isPending}
+              disabled={job.status !== "ready" || !(caption.trim() || script.trim())}
+              onClick={() => accept.mutate()}
+              data-testid="fix-accept"
+            >
+              {media ? t("me.fix.review.saveVideo") : t("me.fix.review.save")}
+            </Button>
+          </div>
+        </MobileActionBar>
+      ) : (
+        <div className="sticky bottom-3 z-10 flex flex-col gap-3 rounded-[20px] border border-border bg-surface/95 p-4 shadow-[0_18px_40px_-20px_rgb(7_33_26/0.45)] backdrop-blur sm:flex-row sm:items-center sm:justify-between sm:px-5">
+          <p className="flex items-start gap-2 text-sm text-ink">
+            <RefreshCw aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-green" />
+            {media ? t("me.fix.review.saveVideoBody") : t("me.fix.review.saveBody")}
+          </p>
+          <div className="flex shrink-0 flex-wrap gap-2">
+            <Button variant="ghost" onClick={onCancel}>
+              {t("fix.review.discard")}
+            </Button>
+            <Button
+              icon={<CircleCheck />}
+              loading={accept.isPending}
+              disabled={job.status !== "ready" || !(caption.trim() || script.trim())}
+              onClick={() => accept.mutate()}
+              data-testid="fix-accept"
+            >
+              {media ? t("me.fix.review.saveVideo") : t("me.fix.review.save")}
+            </Button>
+          </div>
+        </div>
+      )}
+      {job.model && (
         <p className="text-xs text-fg-muted">
           {t("fix.review.meta", {
             model: job.model ?? "—",
@@ -736,19 +949,16 @@ function Review({
                 : t("fix.confirm.costUnknown"),
           })}
         </p>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            loading={accept.isPending}
-            disabled={job.status !== "ready" || !(caption.trim() || script.trim())}
-            onClick={() => accept.mutate()}
-          >
-            {media ? t("fix2.acceptVideoCta") : t("fix.review.accept")}
-          </Button>
-          <Button variant="secondary" onClick={onCancel}>
-            {t("fix.review.discard")}
-          </Button>
-        </div>
-      </Card>
+      )}
+    </div>
+  );
+}
+
+function Block({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-xs font-medium text-fg-muted">{label}</span>
+      <div className="min-h-12 rounded-[12px] bg-surface p-3">{children}</div>
     </div>
   );
 }

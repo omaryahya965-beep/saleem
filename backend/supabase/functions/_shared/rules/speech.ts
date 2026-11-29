@@ -20,6 +20,8 @@ export interface ScoredSegment {
   no_speech_prob?: number;
   avg_logprob?: number;
   compression_ratio?: number;
+  /** The transcriber marked these words as unclear (kept, but never confirmed evidence). */
+  uncertain?: boolean;
 }
 
 /**
@@ -98,10 +100,56 @@ export function decideAudioMode(input: { hasAudioStream: boolean; kept: ScoredSe
   return words >= 2 ? "speech" : "music_no_speech";
 }
 
-/** Whether to call the transcription API at all. */
-export function shouldTranscribe(probe: AudioProbe | null | undefined, hasAudioFile: boolean): boolean {
-  if (!hasAudioFile) return false;
-  if (!probe) return true; // older clients: transcribe and rely on the filter
-  if (!probe.has_audio) return false;
-  return probe.verdict !== "silent";
+/**
+ * Whether to call the transcription API at all. Only an audio file decides: the browser probe is produced by the
+ * uploader's browser and can be wrong (a quiet voice under -50 dBFS read as «silent», a codec decoded to zeros) or
+ * forged, so it never skips transcription of a track that exists (VIDEO bug, 2026-11-29). How its verdict is used
+ * afterwards: see assessTranscript.
+ */
+export function shouldTranscribe(_probe: AudioProbe | null | undefined, hasAudioFile: boolean): boolean {
+  return hasAudioFile;
+}
+
+const wordsIn = (segments: { text: string }[]) => segments.reduce((n, s) => n + s.text.trim().split(/\s+/).filter(Boolean).length, 0);
+
+export type TranscriptVerdict =
+  /** At least two reliable words: speech. */
+  | "speech"
+  /** Nothing (or only known hallucination phrases), and an independent signal agrees there is no speech. */
+  | "empty_consistent"
+  /** Nothing came back although nothing says the track is speech-free: ask another provider before believing it. */
+  | "empty_suspicious"
+  /** Words came back but every one was below the confidence thresholds: ask another provider; else keep as uncertain. */
+  | "low_confidence";
+
+export interface TranscriptAssessment {
+  verdict: TranscriptVerdict;
+  kept: ScoredSegment[];
+  dropped: FilterResult["dropped"];
+  /** Segments dropped only for low confidence (not hallucination phrases), kept as uncertain when nothing better exists. */
+  lowConfidence: ScoredSegment[];
+}
+
+/**
+ * Judges one provider answer before it is believed (VIDEO bug). An empty answer is not proof of silence: it is only
+ * consistent when an independent signal says the same (the server measured the track as silent, or the browser probe
+ * heard no speech). Strict filtering applies only when the probe suspected music, and never turns real words into
+ * «no speech»: confidence-dropped words make the answer low_confidence (retry elsewhere, then review), not empty.
+ */
+export function assessTranscript(
+  scored: ScoredSegment[],
+  evidence: { probe?: AudioProbe | null; serverSilent?: boolean },
+): TranscriptAssessment {
+  const probe = evidence.probe ?? null;
+  const filtered = filterSegments(scored, { strict: probe?.verdict === "no_speech_likely" });
+  const confidenceReasons = new Set(["no_speech_prob", "low_logprob", "repetition"]);
+  const lowConfidence = scored.filter((s) => {
+    if (filtered.kept.includes(s)) return false;
+    const text = s.text.trim();
+    return Boolean(text) && !isHallucinationPhrase(text) && filtered.dropped.some((d) => d.text === text && confidenceReasons.has(d.reason));
+  });
+  if (wordsIn(filtered.kept) >= 2) return { verdict: "speech", kept: filtered.kept, dropped: filtered.dropped, lowConfidence };
+  if (wordsIn(lowConfidence) >= 2) return { verdict: "low_confidence", kept: [], dropped: filtered.dropped, lowConfidence };
+  const consistent = evidence.serverSilent === true || probe?.verdict === "silent" || probe?.verdict === "no_speech_likely";
+  return { verdict: consistent ? "empty_consistent" : "empty_suspicious", kept: [], dropped: filtered.dropped, lowConfidence };
 }

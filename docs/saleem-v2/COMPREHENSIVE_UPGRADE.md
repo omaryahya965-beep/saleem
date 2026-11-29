@@ -1,6 +1,6 @@
 # SALEEM V2 comprehensive upgrade — implementation checklist (2026-11-20)
 
-Source: `SALEEM_V2_UPGRADE.md` (40 sections). The 122 original observations are not in the repository; the spec
+Source: [`SALEEM_V2_UPGRADE.md`](SALEEM_V2_UPGRADE.md) (40 sections). The 122 original observations are not in the repository; the spec
 consolidates them into the requirements below, so this checklist maps every consolidated requirement. Decisions:
 D170–D185 in `docs/DECISIONS.md`. Branch `integrate/pr-1-gemini`; nothing deployed, hosted DB untouched.
 

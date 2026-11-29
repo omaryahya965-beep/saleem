@@ -25,24 +25,27 @@ const iso = join(root, ".iso");
 const dst = join(iso, "supabase");
 const cmd = process.argv[2] ?? "start";
 
-function sync() {
+// D250: `test` syncs without the functions (pgTAP does not need them), so it can never rewrite the functions env and
+// silently drop the deterministic test provider or the real-AI mode chosen at start/reset.
+function sync(withFunctions = true) {
   if (!existsSync(join(src, "config.toml")))
     throw new Error("run from the repository root");
   mkdirSync(dst, { recursive: true });
-  for (const d of ["migrations", "tests", "functions"]) {
+  for (const d of withFunctions ? ["migrations", "tests", "functions"] : ["migrations", "tests"]) {
     rmSync(join(dst, d), { recursive: true, force: true });
     cpSync(join(src, d), join(dst, d), { recursive: true });
   }
   cpSync(join(src, "seed.sql"), join(dst, "seed.sql"));
   // D201: automated runs on the isolated stack must never spend AI quota by accident (accepting a corrected video
-  // starts a real analysis). The Gemini key is blanked unless ISO_ALLOW_REAL_AI=1 is set for a deliberate run.
+  // starts a real analysis). Every paid provider key (Gemini, OpenAI) is blanked unless ISO_ALLOW_REAL_AI=1 is set
+  // for a deliberate run (D245).
   const fenv = join(dst, "functions", ".env");
   if (existsSync(fenv) && process.env.ISO_ALLOW_REAL_AI !== "1")
     writeFileSync(
       fenv,
       readFileSync(fenv, "utf8").replace(
-        /^GEMINI_API_KEY=.*$/m,
-        "GEMINI_API_KEY=",
+        /^(GEMINI_API_KEY|OPENAI_API_KEY)=.*$/gm,
+        "$1=",
       ) +
         // D211: ISO_TEST_PROVIDER=1 runs analyses with the deterministic test providers (no network call, runs
         // labelled «deterministic-test»); the demo cap then counts those free runs. Otherwise analyses fail fast.
@@ -94,7 +97,7 @@ function isoEnv() {
 if (cmd === "sync") sync();
 else if (cmd === "start") (sync(), supa("start"));
 else if (cmd === "reset") (sync(), supa("db", "reset", "--local"));
-else if (cmd === "test") (sync(), supa("test", "db"));
+else if (cmd === "test") (sync(false), supa("test", "db"));
 else if (cmd === "stop") supa("stop");
 else if (cmd === "env") console.log(isoEnv().API_URL);
 else if (cmd === "run") {

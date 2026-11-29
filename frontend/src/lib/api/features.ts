@@ -34,6 +34,16 @@ export function errorCode(e: unknown): string {
     "campaign_mismatch",
     "transfer_ownership_first",
     "confirmation_mismatch",
+    // D235/D236 (C4/C5): plan gating, demo protection, metering.
+    "demo_protected",
+    "plan_feature_missing",
+    "feature_off",
+    "usage_unavailable",
+    "demo_quota",
+    "role_disabled",
+    // D247: seat limits (org_invites / org_members triggers and simulate_checkout).
+    "seats_over_limit",
+    "seat_limit",
   ];
   return (
     known.find((k) => msg.includes(k)) ??
@@ -107,13 +117,28 @@ export async function fetchMyOrgs(): Promise<(Organization & { org_members: OrgM
 export async function fetchMyMemberships(): Promise<
   { org_id: string; role: string; access_status: string }[]
 > {
-  const { data: u } = await supabase.auth.getUser();
-  if (!u.user) return [];
+  // PERF: the user id comes from the local session (getUser() costs an /auth/v1/user round trip on every call). The
+  // id only narrows the query; the server still checks the token and RLS limits rows to what the caller may read.
+  const { data: s } = await supabase.auth.getSession();
+  const uid = s.session?.user.id;
+  if (!uid) return [];
+  return check(
+    await supabase.from("org_members").select("org_id, role, access_status").eq("user_id", uid),
+  );
+}
+
+/**
+ * PERF: an organisation's campaigns alone, for screens that need nothing else from `fetchOrg` (five queries, up to 200
+ * submissions). Use the key `["org", id, "campaigns"]` so every `invalidateQueries({ queryKey: ["org", id] })` still
+ * refreshes it.
+ */
+export async function fetchOrgCampaigns(id: string): Promise<Campaign[]> {
   return check(
     await supabase
-      .from("org_members")
-      .select("org_id, role, access_status")
-      .eq("user_id", u.user.id),
+      .from("campaigns")
+      .select("*")
+      .eq("org_id", id)
+      .order("created_at", { ascending: false }),
   );
 }
 
@@ -295,7 +320,7 @@ export async function updateVersion(
 ) {
   check(await supabase.from("rulebook_versions").update(patch).eq("id", id));
 }
-export async function updateRule(id: string, patch: Partial<Rule>) {
+export async function updateRule(id: string, patch: Tables["rules"]["Update"]) {
   check(await supabase.from("rules").update(patch).eq("id", id));
 }
 export const rerunSubmission = async (sid: string) => {

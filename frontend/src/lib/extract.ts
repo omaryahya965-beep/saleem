@@ -8,6 +8,8 @@ import { NO_AUDIO_PROBE, probeSpeech, type SpeechProbe } from "./speech";
 export const FRAME_MAX_SIDE = 768;
 export const MAX_SAMPLED_FRAMES = 60;
 export const AUDIO_SAMPLE_RATE = 16_000;
+/** Upper bound for decoding a clip's audio in the browser (90 s clips decode in a few seconds). */
+export const DECODE_TIMEOUT_MS = 45_000;
 
 export interface ExtractedFrame {
   t: number;
@@ -118,6 +120,7 @@ async function hasAudioTrack(file: File): Promise<boolean | null> {
     await new Promise<void>((resolve, reject) => {
       v.onloadeddata = () => resolve();
       v.onerror = () => reject(new Error("decode"));
+      setTimeout(() => reject(new Error("timeout")), DECODE_TIMEOUT_MS);
       v.src = url;
     });
     const el = v as HTMLVideoElement & {
@@ -138,7 +141,9 @@ async function hasAudioTrack(file: File): Promise<boolean | null> {
 
 /**
  * Decodes the audio track, resamples to mono 16 kHz WAV and runs the speech-presence probe.
- * No audio stream → { wav: null, probe: NO_AUDIO_PROBE } (the server skips transcription).
+ * No audio stream → { wav: null, probe: NO_AUDIO_PROBE } . Neither result is trusted on its own: without a WAV
+ * the server reads the original container (audio stream present? then it is transcribed), and a WAV is checked for
+ * integrity and loudness before it is used.
  */
 export async function extractAudioWithProbe(file: File): Promise<AudioExtraction> {
   const AC =
@@ -147,7 +152,14 @@ export async function extractAudioWithProbe(file: File): Promise<AudioExtraction
   if (!AC || typeof OfflineAudioContext === "undefined") return { wav: null, probe: null };
   const ctx = new AC();
   try {
-    const decoded = await ctx.decodeAudioData(await file.arrayBuffer());
+    // Some browsers never settle decodeAudioData for some codecs (VIDEO bug, 2026-11-29): give up after a bound and
+    // upload without a WAV, so the server transcribes the original container instead of waiting forever.
+    const decoded = await Promise.race([
+      ctx.decodeAudioData(await file.arrayBuffer()),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error("decode timeout")), DECODE_TIMEOUT_MS),
+      ),
+    ]);
     const length = Math.ceil(decoded.duration * AUDIO_SAMPLE_RATE);
     if (length <= 0) return { wav: null, probe: NO_AUDIO_PROBE };
     const offline = new OfflineAudioContext(1, length, AUDIO_SAMPLE_RATE);

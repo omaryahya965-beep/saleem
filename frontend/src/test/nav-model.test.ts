@@ -1,6 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { buildNav, canSeePage, pageForPath, primaryMobile } from "@/components/layout/navModel";
+import {
+  buildNav,
+  canSeePage,
+  pageForPath,
+  primaryMobile,
+  sectionFor,
+} from "@/components/layout/navModel";
 import { ORG_ROLES, can, type OrgRole } from "@/lib/permissions";
+import arBase from "@/i18n/ar.json";
+import enBase from "@/i18n/en.json";
+import { arModules, loadEnModules } from "@/i18n/modules";
+
+const arDict = { ...arBase, ...arModules };
+const enDict = { ...enBase, ...(await loadEnModules()) };
 
 const ALL = { internal_rules: true, analytics: true, ask_saleem: true };
 const keys = (role: OrgRole | null, flags: Record<string, boolean> = ALL, platformAdmin = false) =>
@@ -22,12 +34,13 @@ const EXPECTED: Record<OrgRole, string[]> = {
     "claims",
     "disclaimers",
     "products",
+    "ask",
+    "analytics",
+    "audit",
     "team",
     "roles",
     "features",
-    "analytics",
-    "audit",
-    "ask",
+    "billing",
   ],
   admin: [
     "dashboard",
@@ -39,12 +52,13 @@ const EXPECTED: Record<OrgRole, string[]> = {
     "claims",
     "disclaimers",
     "products",
+    "ask",
+    "analytics",
+    "audit",
     "team",
     "roles",
     "features",
-    "analytics",
-    "audit",
-    "ask",
+    "billing",
   ],
   compliance_lead: [
     "dashboard",
@@ -55,9 +69,9 @@ const EXPECTED: Record<OrgRole, string[]> = {
     "claims",
     "disclaimers",
     "products",
+    "ask",
     "analytics",
     "audit",
-    "ask",
   ],
   reviewer: [
     "dashboard",
@@ -81,11 +95,11 @@ const EXPECTED: Record<OrgRole, string[]> = {
     "claims",
     "disclaimers",
     "products",
-    "team",
-    "roles",
+    "ask",
     "analytics",
     "audit",
-    "ask",
+    "team",
+    "roles",
   ],
 };
 
@@ -125,12 +139,23 @@ describe("navigation model (one table for sidebar and route guard)", () => {
     expect(keys("owner", ALL, true)).toContain("adminMetrics");
   });
 
-  it("the personal workspace has its own navigation and no enterprise page (D211, D219)", () => {
-    // D219: five entries; Studio is reached through «إعلان جديد» (which stays active inside it), settings through
-    // the account menu — both pages stay reachable (not route-guarded).
-    expect(keys(null)).toEqual(["dashboard", "promotions", "new", "rules", "ask"]);
+  it("the personal workspace has its own navigation and no enterprise page (D211, FE redesign)", () => {
+    // D249 creator shell: the check first, then one flat list (home, my ads, Studio, Ask, the rulebook); the plan card
+    // and settings sit at the foot. Studio and settings stay unguarded pages.
+    expect(keys(null)).toEqual([
+      "dashboard",
+      "new",
+      "promotions",
+      "studio",
+      "ask",
+      "rules",
+      "billing",
+      "settings",
+    ]);
     const nav = buildNav({ role: null, orgId: null, flags: {}, platformAdmin: false });
-    expect(nav.flatMap((g) => g.items).find((i) => i.key === "new")?.match).toContain("/studio");
+    expect(nav.map((g) => g.key)).toEqual(["personal", "personalAccount"]);
+    expect(nav.find((g) => g.key === "personalAccount")?.footer).toBe(true);
+    expect(nav.flatMap((g) => g.items).find((i) => i.key === "studio")?.match).toEqual(["/studio"]);
     expect(canSeePage("studio", { role: null, flags: {}, platformAdmin: false })).toBe(true);
     expect(canSeePage("settings", { role: null, flags: {}, platformAdmin: false })).toBe(true);
     expect(pageForPath("/studio")).toBeNull();
@@ -174,10 +199,76 @@ describe("navigation model (one table for sidebar and route guard)", () => {
         ).toBe(`${r}${path}:${EXPECTED[r].includes(key)}`);
   });
 
-  it("mobile bottom bar has at most four destinations", () => {
+  it("every entry and group has a label in both languages (module keys)", () => {
+    const leaf = (o: unknown, k: string) =>
+      k.split(".").reduce<unknown>((x, p) => (x as Record<string, unknown> | undefined)?.[p], o);
+    for (const r of [...ORG_ROLES, null])
+      for (const g of buildNav({
+        role: r,
+        orgId: r ? "o" : null,
+        flags: ALL,
+        platformAdmin: false,
+      }))
+        for (const k of [g.labelKey, ...g.items.map((i) => i.labelKey)]) {
+          expect(k, `${r}:${g.key}`).toBeTruthy();
+          expect(typeof leaf(arDict, k!), k).toBe("string");
+          expect(typeof leaf(enDict, k!), k).toBe("string");
+        }
+  });
+
+  it("only the secondary groups fold; the daily work and the personal workspace never do", () => {
+    for (const r of ORG_ROLES) {
+      const nav = buildNav({ role: r, orgId: "o", flags: ALL, platformAdmin: false });
+      expect(nav.find((g) => g.key === "work")?.collapsible, r).toBeFalsy();
+      for (const g of nav.filter((x) => x.key !== "work"))
+        expect(g.collapsible, `${r}:${g.key}`).toBe(true);
+    }
+    const personal = buildNav({ role: null, orgId: null, flags: {}, platformAdmin: false });
+    expect(personal.some((g) => g.collapsible)).toBe(false);
+  });
+
+  it("the mobile bar: home and the ads around the role's main action (raised), then the queue or a tool", () => {
+    const mobile = (r: OrgRole | null) => {
+      const m = primaryMobile(
+        buildNav({ role: r, orgId: r ? "o" : null, flags: ALL, platformAdmin: false }),
+      );
+      return [m.action?.key ?? null, ...m.items.map((i) => i.key)];
+    };
+    expect(mobile(null)).toEqual(["new", "dashboard", "promotions", "studio"]);
+    expect(mobile("creator")).toEqual(["new", "dashboard", "promotions", "ask"]);
+    expect(mobile("reviewer")).toEqual([null, "dashboard", "promotions", "queue"]);
+    expect(mobile("owner")).toEqual(["new", "dashboard", "promotions", "queue"]);
+    expect(mobile("external_uploader")).toEqual([null, "dashboard", "promotions"]);
+  });
+
+  it("mobile bottom bar has at most four destinations besides the main action", () => {
     for (const r of [...ORG_ROLES, null])
       expect(
-        primaryMobile(buildNav({ role: r, orgId: "o", flags: ALL, platformAdmin: true })).length,
-      ).toBeLessThanOrEqual(4);
+        primaryMobile(buildNav({ role: r, orgId: "o", flags: ALL, platformAdmin: true })).items
+          .length,
+      ).toBeLessThanOrEqual(3);
+  });
+
+  it("the top bar's back link: a detail page points back to its nav entry", () => {
+    const nav = buildNav({ role: "owner", orgId: "o1", flags: ALL, platformAdmin: false });
+    expect(sectionFor(nav, "/promotions")).toMatchObject({
+      entry: { key: "promotions" },
+      nested: false,
+    });
+    expect(sectionFor(nav, "/promotions/abc")).toMatchObject({
+      entry: { key: "promotions" },
+      nested: true,
+    });
+    expect(sectionFor(nav, "/org/o1")).toMatchObject({ entry: { key: "team" }, nested: false });
+    expect(sectionFor(nav, "/dashboard")).toMatchObject({
+      entry: { key: "dashboard" },
+      nested: false,
+    });
+    expect(sectionFor(nav, "/somewhere")).toBeNull();
+    const personal = buildNav({ role: null, orgId: null, flags: {}, platformAdmin: false });
+    expect(sectionFor(personal, "/checks/1")).toMatchObject({
+      entry: { key: "promotions" },
+      nested: true,
+    });
   });
 });

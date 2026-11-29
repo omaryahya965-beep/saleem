@@ -1,5 +1,7 @@
-// Public website chrome (D206): sticky navigation with a real mobile menu, one <main id="main"> landmark (the
-// prerenderer and the skip link rely on it) and a footer with existing links only. Used by «/» and «/sample».
+// Public website chrome (D206, D238): sticky navigation with a real mobile menu, one <main id="main"> landmark (the
+// prerenderer and the skip link rely on it) and a footer with existing links only. Navigation follows the visitor's
+// questions: who is it for (individuals, business), what does it cost (pricing), what does it check (regulations),
+// and «try the demo» (one click, no sign-up) as the primary action.
 import { Link, useRouterState } from "@tanstack/react-router";
 import { Menu, X } from "lucide-react";
 import { useEffect, useId, useState, type ReactNode } from "react";
@@ -10,11 +12,11 @@ import { cn } from "@/lib/utils";
 import { Container } from "./ui";
 import { cta } from "./cta";
 
-type NavLink = { key: string; to: string; hash?: string };
+type NavLink = { key: "individuals" | "business" | "pricing" | "rules"; to: string; hash?: string };
 const LINKS: NavLink[] = [
-  { key: "capabilities", to: "/", hash: "capabilities" },
-  { key: "how", to: "/", hash: "how" },
-  { key: "sample", to: "/sample" },
+  { key: "individuals", to: "/individuals" },
+  { key: "business", to: "/business" },
+  { key: "pricing", to: "/pricing" },
   { key: "rules", to: "/rules" },
 ];
 
@@ -65,7 +67,7 @@ function PublicNav() {
         <Link to="/" aria-label={t("brand.name")} className="rounded-sm">
           <Brand />
         </Link>
-        <nav aria-label={t("site.nav.label")} className="ms-4 hidden lg:block">
+        <nav aria-label={t("web.nav.label")} className="ms-4 hidden lg:block">
           <ul className="flex items-center">
             {LINKS.map((l) => (
               <li key={l.key}>
@@ -75,7 +77,7 @@ function PublicNav() {
                   className={linkClass(l)}
                   aria-current={active(l) ? "page" : undefined}
                 >
-                  {t(`site.nav.${l.key}` as never)}
+                  {t(`web.nav.${l.key}`)}
                 </Link>
               </li>
             ))}
@@ -88,15 +90,17 @@ function PublicNav() {
               to="/login"
               className="hidden h-11 items-center rounded-full px-4 text-[15px] font-medium text-forest hover:bg-forest/5 sm:inline-flex"
             >
-              {t("site.nav.login")}
+              {t("web.nav.login")}
             </Link>
           )}
           {ready && (
             <Link
-              to={signedIn ? "/dashboard" : "/signup"}
+              to={signedIn ? "/dashboard" : "/login"}
+              search={signedIn ? undefined : { demo: "open" }}
               className={cta("forest", "hidden px-5 sm:inline-flex")}
+              data-testid="nav-demo"
             >
-              {signedIn ? t("site.nav.dashboard") : t("site.nav.start")}
+              {signedIn ? t("web.nav.dashboard") : t("web.nav.demo")}
             </Link>
           )}
           <button
@@ -104,7 +108,7 @@ function PublicNav() {
             className="grid size-11 place-items-center rounded-full text-forest hover:bg-forest/5 lg:hidden"
             aria-expanded={open}
             aria-controls={panelId}
-            aria-label={open ? t("site.nav.close") : t("site.nav.menu")}
+            aria-label={open ? t("web.nav.close") : t("web.nav.menu")}
             onClick={() => setOpen((x) => !x)}
           >
             {open ? (
@@ -117,7 +121,7 @@ function PublicNav() {
       </Container>
       <div id={panelId} hidden={!open} className="border-t border-forest/10 bg-cream lg:hidden">
         <Container className="flex flex-col gap-1 py-4">
-          <nav aria-label={t("site.nav.label")}>
+          <nav aria-label={t("web.nav.label")}>
             <ul className="flex flex-col">
               {LINKS.map((l) => (
                 <li key={l.key}>
@@ -127,7 +131,7 @@ function PublicNav() {
                     onClick={() => setOpen(false)}
                     className="flex min-h-12 items-center rounded-md px-3 text-lg font-medium text-forest hover:bg-forest/5"
                   >
-                    {t(`site.nav.${l.key}` as never)}
+                    {t(`web.nav.${l.key}`)}
                   </Link>
                 </li>
               ))}
@@ -136,14 +140,15 @@ function PublicNav() {
           <div className="mt-3 grid grid-cols-2 gap-2">
             {!signedIn && (
               <Link to="/login" className={cta("outline")}>
-                {t("site.nav.login")}
+                {t("web.nav.login")}
               </Link>
             )}
             <Link
-              to={signedIn ? "/dashboard" : "/signup"}
+              to={signedIn ? "/dashboard" : "/login"}
+              search={signedIn ? undefined : { demo: "open" }}
               className={cta("forest", signedIn ? "col-span-2" : "")}
             >
-              {signedIn ? t("site.nav.dashboard") : t("site.nav.start")}
+              {signedIn ? t("web.nav.dashboard") : t("web.nav.demo")}
             </Link>
           </div>
         </Container>
@@ -172,46 +177,39 @@ function PublicFooter() {
           <Brand inverse />
           <p className="text-sm text-cream/70">{t("site.footer.tagline")}</p>
         </div>
-        {col(t("site.footer.product"), [
-          {
-            label: "cap",
+        {col(
+          t("web.footer.product"),
+          (
+            [
+              ["individuals", "/individuals"],
+              ["business", "/business"],
+              ["pricing", "/pricing"],
+              ["sample", "/sample"],
+              ["rules", "/rules"],
+            ] as const
+          ).map(([k, to]) => ({
+            label: k,
             node: (
-              <Link to="/" hash="capabilities" className={a}>
-                {t("site.nav.capabilities")}
+              <Link to={to} className={a}>
+                {t(`web.footer.${k}`)}
+              </Link>
+            ),
+          })),
+        )}
+        {col(t("web.footer.account"), [
+          {
+            label: "demo",
+            node: (
+              <Link to="/login" search={{ demo: "open" }} className={a}>
+                {t("web.footer.demo")}
               </Link>
             ),
           },
-          {
-            label: "how",
-            node: (
-              <Link to="/" hash="how" className={a}>
-                {t("site.nav.how")}
-              </Link>
-            ),
-          },
-          {
-            label: "sample",
-            node: (
-              <Link to="/sample" className={a}>
-                {t("site.nav.sample")}
-              </Link>
-            ),
-          },
-          {
-            label: "rules",
-            node: (
-              <Link to="/rules" className={a}>
-                {t("site.nav.rules")}
-              </Link>
-            ),
-          },
-        ])}
-        {col(t("site.footer.account"), [
           {
             label: "login",
             node: (
               <Link to="/login" className={a}>
-                {t("site.nav.login")}
+                {t("web.footer.login")}
               </Link>
             ),
           },
@@ -219,7 +217,7 @@ function PublicFooter() {
             label: "signup",
             node: (
               <Link to="/signup" className={a}>
-                {t("site.footer.signup")}
+                {t("web.footer.signup")}
               </Link>
             ),
           },

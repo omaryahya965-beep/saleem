@@ -1,16 +1,18 @@
 // SALEEM ask (Phase 7.4) — read-only assistant. POST { org_id?, question, lang } with the caller's JWT.
 // Every read uses the caller's own client (RLS applies); nothing is written except usage metering. Answers cite links
-// to rules, promotions and findings the caller can open. The configured model only phrases the answer from those
-// sources; without a model key (or without allowance) the sources are listed as they are.
+// to rules, promotions and findings the caller can open. The AI provider chain (Gemini, then OpenAI) only phrases the
+// answer from those sources; without a provider (or without allowance) the sources are listed as they are. Every
+// model answer is metered (C1, capability «ask», org or personal); `limited` carries the refusal reason.
 //
 // Organisation mode (org_id): unchanged — the organisation's ask_saleem feature and membership are required.
 // Personal mode (no org_id, D211): the caller's personal workspace is required; sources are VERIFIED ACTIVE rules only
-// (never drafts, never any organisation's internal policies) and the caller's own personal advertisements. A model
-// answer counts against the personal «ask» allowance and, for demo users, the shared demo AI cap.
+// (never drafts, never any organisation's internal policies) and the caller's own personal advertisements.
 import { serviceClient, userClient } from "../_shared/clients.ts";
 import { corsHeaders, json, log } from "../_shared/http.ts";
-import { config, hasGeminiKey } from "../_shared/providers/index.ts";
-import { ASK_INSTRUCTIONS, orFilter, plainAnswer, terms, type AskSource } from "../_shared/ask.ts";
+import { aiChain } from "../_shared/providers/index.ts";
+import { Ledger } from "../_shared/providers/ledger.ts";
+import { reserve, settle, type RefusalReason } from "../_shared/usage.ts";
+import { ASK_INSTRUCTIONS, groundedAnswer, orFilter, plainAnswer, terms, type AskSource } from "../_shared/ask.ts";
 
 const env = (k: string) => Deno.env.get(k);
 
@@ -65,42 +67,32 @@ Deno.serve(async (req: Request) => {
 
   let answer = plainAnswer(sources, lang);
   let model = false;
-  let limited: string | null = null;
-  const c = config(env);
-  const geminiKey = env("GEMINI_API_KEY")?.trim();
-  if (sources.length && geminiKey && hasGeminiKey(env)) {
-    // Personal answers are metered (monthly «ask» allowance; demo users also share the daily demo cap).
-    const admin = orgId ? null : serviceClient();
-    if (admin) {
-      const { data: allowance } = await db.rpc("ai_allowance", { _org: null, _capability: "ask" });
-      if ((allowance as { ok?: boolean } | null)?.ok === false) limited = "quota_exceeded";
-      const { data: isDemo } = await admin.rpc("is_demo_sandbox_user", { _user: me.user.id });
-      if (!limited && isDemo === true) {
-        const { data: used } = await admin.rpc("demo_ai_runs_today");
-        if (Number(used ?? 0) >= Number(env("DEMO_AI_DAILY_LIMIT") ?? 40)) limited = "demo_quota";
-      }
-    }
-    if (!limited) {
+  let limited: RefusalReason | null = null;
+  const chain = aiChain(env);
+  if (sources.length && chain) {
+    // C1: every model answer (organisation or personal) is metered; a refusal keeps the listed sources.
+    const admin = serviceClient();
+    const reserved = await reserve(admin, env, { capability: "ask", user: me.user.id, org: orgId, ref: null });
+    if (!reserved.ok) limited = reserved.reason;
+    else {
+      const ledger = new Ledger();
       try {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(c.llmModel)}:generateContent`;
-        const promptText = `${ASK_INSTRUCTIONS}\n\nQuestion: ${question}\n\nSources:\n${sources.map((s, i) => `[${i + 1}] (${s.kind}) ${s.title} — ${s.detail}`).join("\n")}`;
-        if (admin) await admin.from("ai_usage").insert({ org_id: null, user_id: me.user.id, capability: "ask", provider: "gemini", model: c.llmModel });
-        const res = await fetch(url, {
-          method: "POST",
-          headers: { "x-goog-api-key": geminiKey, "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [{ role: "user", parts: [{ text: promptText }] }],
-            generationConfig: { maxOutputTokens: 800, thinkingConfig: { thinkingLevel: env("GEMINI_THINKING_LEVEL")?.trim().toUpperCase() || "LOW" } },
-          }),
-          signal: AbortSignal.timeout(45_000),
-        });
-        if (res.ok) {
-          const d = (await res.json()) as { candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[] };
-          const text = d.candidates?.[0]?.content?.parts?.filter((p) => !p.thought)?.map((p) => p.text ?? "")?.join("");
-          if (text) { answer = text; model = true; }
-        }
+        const res = await chain.generate({
+          operation: "ask",
+          system: ASK_INSTRUCTIONS,
+          parts: [{ text: `Question: ${question}\n\nSources:\n${sources.map((s, i) => `[${i + 1}] (${s.kind}) ${s.title} — ${s.detail}`).join("\n")}` }],
+          parse: (raw) => groundedAnswer(String(raw), sources.length, sources.map((s) => `${s.title} ${s.detail}`).join(" ")),
+          maxOutputTokens: 800,
+          deadline: Date.now() + 45_000,
+          rounds: 1,
+          schemaRetries: 0,
+        }, ledger);
+        answer = res.data;
+        model = true;
+        await settle(admin, env, reserved.reservation, { status: "succeeded", ledger });
       } catch (e) {
-        log("ask_model_failed", { error: String(e).slice(0, 200) });
+        await settle(admin, env, reserved.reservation, { status: "failed", ledger });
+        log("ask_model_failed", { error: String((e as Error)?.message ?? e).slice(0, 200) });
       }
     }
   }

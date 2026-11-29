@@ -32,8 +32,17 @@ import { cn } from "@/lib/utils";
 import { UsageMeter, useUsage } from "./UsageMeter";
 import { PersonalSettingsCard } from "@/features/personal/PersonalSettingsCard";
 import { useOrgPicker } from "@/features/libraries/orgPicker";
+import { PersonalSettingsPage } from "@/features/personal/PersonalSettingsPage";
 
+/** D249: individuals get the creator settings page; organisation members keep the account page below. */
 export function SettingsPage() {
+  const picker = useOrgPicker();
+  if (picker.mode === "personal" && picker.personal.data)
+    return <PersonalSettingsPage workspace={picker.personal.data} />;
+  return <AccountSettingsPage />;
+}
+
+function AccountSettingsPage() {
   const picker = useOrgPicker();
   const { t, lang, setLang } = useI18n();
   const { user } = useAuth();

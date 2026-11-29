@@ -21,6 +21,7 @@ export type NavKey =
   | "ask"
   | "studio"
   | "settings"
+  | "billing"
   | "adminMetrics"
   | "adminRules"
   | "adminEval"
@@ -31,13 +32,32 @@ export interface NavEntry {
   to: string;
   /** Path prefixes that mark the entry active. */
   match: string[];
-  /** i18n key overriding appNav.item.<key> (personal workspace wording, D211). */
+  /** i18n key overriding appNav.item.<key> (plain wording per workspace, FE redesign). */
   labelKey?: string;
 }
 export interface NavGroup {
   key:
-    "work" | "compliance" | "organization" | "support" | "platform" | "personal" | "personalHelp";
+    | "work"
+    | "compliance"
+    | "tracking"
+    | "organization"
+    | "platform"
+    | "personal"
+    | "personalAccount";
   items: NavEntry[];
+  /** i18n key of the group heading (defaults to appNav.group.<key>). */
+  labelKey?: string;
+  /**
+   * Progressive disclosure: a secondary group can be folded in the sidebar. `open` is its default for this role (the
+   * group that is the role's own job starts open); the sidebar remembers the user's choice and always opens the group
+   * holding the current page.
+   */
+  collapsible?: boolean;
+  open?: boolean;
+  /** The group's entries need no heading (the daily work at the top of the list). */
+  bare?: boolean;
+  /** Rendered at the foot of the sidebar instead of in the list (the personal plan card and settings). */
+  footer?: boolean;
 }
 
 export interface NavInput {
@@ -88,6 +108,8 @@ export const PAGE_ROLES: Partial<Record<NavKey, (role: OrgRole) => boolean>> = {
   team: (r) => can(r, "manage_members") || r === "viewer",
   roles: (r) => can(r, "manage_members") || r === "viewer",
   features: (r) => can(r, "manage_settings"),
+  // D239: the subscription is managed by owner/admin (the server enforces it); other roles have no billing work.
+  billing: (r) => can(r, "manage_settings"),
   analytics: (r) => can(r, "view_analytics"),
   audit: (r) => ["owner", "admin", "compliance_lead", "viewer"].includes(r),
   ask: (r) => INTERNAL.includes(r),
@@ -118,6 +140,7 @@ export function canSeePage(
       "studio",
       "ask",
       "settings",
+      "billing",
     ].includes(key);
   if (key === "archive") return false; // the pre-v2 archive belongs to personal accounts
   return PAGE_ROLES[key]?.(role) ?? false;
@@ -136,6 +159,7 @@ export function pageForPath(pathname: string): NavKey | null {
     ["team", "/org"],
     ["roles", "/roles"],
     ["features", "/features"],
+    ["billing", "/billing"],
     ["analytics", "/analytics"],
     ["audit", "/audit"],
     ["ask", "/ask"],
@@ -147,91 +171,151 @@ export function pageForPath(pathname: string): NavKey | null {
 }
 
 /**
- * D211/D219: the personal workspace's own navigation — five entries: home, my ads, new ad, rulebook, Ask SALEEM.
- * The AI Studio stays available through «إعلان جديد» (its start chooser) and the dashboard, and that entry stays
- * highlighted inside the Studio; personal settings are in the account menu. Smart correction is reached from each
- * advertisement. No review queue, team, roles, campaigns, products,
- * company rules, partners, legal, risk acceptance, organisation administration or analytics.
+ * The personal workspace's navigation: the creator shell (D249 pass; supersedes D219 and the first FE redesign). The
+ * check is the primary action (the sidebar lifts «new» into its top button), then one flat list — home, my ads with
+ * their results, Studio, Ask, the rulebook — and a footer with the plan-and-usage card and settings. Smart correction
+ * opens from each result. No review queue, team, roles, campaigns, products, company rules, partners, legal, risk
+ * acceptance, organisation administration or analytics.
  */
 export function buildPersonalNav(platformAdmin = false): NavGroup[] {
   const p = (key: NavKey, to: string, ...match: string[]) => ({
     ...e(key, to, ...match),
-    labelKey: `appNav.personal.${key}`,
+    labelKey: `work.shell.nav.${key}`,
   });
   const groups: NavGroup[] = [
     {
       key: "personal",
+      labelKey: "work.shell.group.personal",
+      bare: true,
       items: [
         p("dashboard", "/dashboard"),
+        p("new", "/new"),
         p("promotions", "/promotions", "/promotions", "/checks", "/archive"),
-        p("new", "/new", "/new", "/studio"),
+        p("studio", "/studio"),
+        p("ask", "/ask"),
+        p("rules", "/rules"),
       ],
     },
     {
-      key: "personalHelp",
-      items: [p("rules", "/rules"), p("ask", "/ask")],
+      key: "personalAccount",
+      labelKey: "work.shell.group.personalAccount",
+      footer: true,
+      items: [p("billing", "/billing"), p("settings", "/settings")],
     },
   ];
-  if (platformAdmin)
-    groups.push({
-      key: "platform",
-      items: [
-        e("adminMetrics", "/admin/metrics"),
-        e("adminRules", "/admin/rules"),
-        e("adminEval", "/admin/eval"),
-        e("adminCalibration", "/admin/calibration"),
-      ],
-    });
+  if (platformAdmin) groups.push(platformGroup());
   return groups;
 }
 
+const platformGroup = (): NavGroup => ({
+  key: "platform",
+  collapsible: true,
+  open: false,
+  items: [
+    e("adminMetrics", "/admin/metrics"),
+    e("adminRules", "/admin/rules"),
+    e("adminEval", "/admin/eval"),
+    e("adminCalibration", "/admin/calibration"),
+  ],
+});
+
+/**
+ * An organisation's navigation: the daily work first (home, ads, new ad, reviews), then two foldable groups —
+ * compliance references and organisation administration. Entries come only from `canSeePage` (the permission matrix);
+ * nothing here grants or hides a permission.
+ */
 export function buildNav(input: NavInput): NavGroup[] {
   const { orgId } = input;
   if (input.role === null && !orgId) return buildPersonalNav(input.platformAdmin);
   const see = (k: NavKey) => canSeePage(k, input);
+  const w = (key: NavKey, to: string, ...match: string[]): NavEntry => ({
+    ...e(key, to, ...match),
+    labelKey: `work.nav.${key}`,
+  });
   const groups: NavGroup[] = [];
-  const push = (key: NavGroup["key"], items: (NavEntry | false)[]) => {
+  const push = (
+    key: NavGroup["key"],
+    items: (NavEntry | false)[],
+    extra: Partial<NavGroup> = {},
+  ) => {
     const list = items.filter((i): i is NavEntry => Boolean(i));
-    if (list.length) groups.push({ key, items: list });
+    if (list.length) groups.push({ key, labelKey: `work.nav.group.${key}`, items: list, ...extra });
   };
-  push("work", [
-    see("dashboard") && e("dashboard", "/dashboard"),
-    see("promotions") && e("promotions", "/promotions", "/promotions", "/checks"),
-    see("new") && e("new", "/new"),
-    see("queue") && e("queue", "/queue"),
-    see("archive") && e("archive", "/archive"),
-  ]);
-  push("compliance", [
-    see("rules") && e("rules", "/rules"),
-    see("companyRules") && e("companyRules", "/company-rules"),
-    see("claims") && e("claims", "/claims"),
-    see("disclaimers") && e("disclaimers", "/disclaimers"),
-    see("products") && e("products", "/products"),
-  ]);
+  push(
+    "work",
+    [
+      see("dashboard") && w("dashboard", "/dashboard"),
+      see("promotions") && w("promotions", "/promotions", "/promotions", "/checks"),
+      see("new") && w("new", "/new"),
+      see("queue") && w("queue", "/queue"),
+      see("archive") && w("archive", "/archive"),
+    ],
+    { bare: true },
+  );
+  push(
+    "compliance",
+    [
+      see("rules") && w("rules", "/rules"),
+      see("companyRules") && w("companyRules", "/company-rules"),
+      see("claims") && w("claims", "/claims"),
+      see("disclaimers") && w("disclaimers", "/disclaimers"),
+      see("products") && w("products", "/products"),
+      // Ask SALEEM sits with the references it answers from (no single-entry «help» group).
+      Boolean(orgId) && see("ask") && w("ask", "/ask"),
+    ],
+    { collapsible: true, open: true },
+  );
+  // Compliance tracking: what was decided and how the work is going (managers and the auditor).
+  push(
+    "tracking",
+    [see("analytics") && w("analytics", "/analytics"), see("audit") && w("audit", "/audit")],
+    { collapsible: true, open: true },
+  );
   if (orgId)
-    push("organization", [
-      see("team") && e("team", `/org/${orgId}`, "/org"),
-      see("roles") && e("roles", "/roles"),
-      see("features") && e("features", "/features"),
-      see("analytics") && e("analytics", "/analytics"),
-      see("audit") && e("audit", "/audit"),
-    ]);
-  if (orgId) push("support", [see("ask") && e("ask", "/ask")]);
-  push("platform", [
-    see("adminMetrics") && e("adminMetrics", "/admin/metrics"),
-    see("adminRules") && e("adminRules", "/admin/rules"),
-    see("adminEval") && e("adminEval", "/admin/eval"),
-    see("adminCalibration") && e("adminCalibration", "/admin/calibration"),
-  ]);
+    push(
+      "organization",
+      [
+        see("team") && w("team", `/org/${orgId}`, "/org"),
+        see("roles") && w("roles", "/roles"),
+        see("features") && w("features", "/features"),
+        see("billing") && w("billing", "/billing"),
+      ],
+      { collapsible: true, open: true },
+    );
+  if (input.platformAdmin) groups.push(platformGroup());
   return groups;
 }
 
-/** The four destinations in the mobile bottom bar; everything else is in the «القائمة» drawer. */
-export function primaryMobile(groups: NavGroup[]): NavEntry[] {
+/**
+ * The mobile bottom bar: up to four destinations around the role's main action. `action` is «new» (check / new ad),
+ * shown as the raised centre button; the destinations are home, the ads, then the review queue or a tool. Everything
+ * else is in the «القائمة» drawer.
+ */
+export function primaryMobile(groups: NavGroup[]): { action: NavEntry | null; items: NavEntry[] } {
   const all = groups.flatMap((g) => g.items);
-  const order: NavKey[] = ["dashboard", "promotions", "new", "studio", "queue", "rules"];
-  return order
+  const action = all.find((i) => i.key === "new") ?? null;
+  const order: NavKey[] = ["dashboard", "promotions", "queue", "studio", "ask", "rules"];
+  const items = order
     .map((k) => all.find((i) => i.key === k))
     .filter((x): x is NavEntry => Boolean(x))
-    .slice(0, 4);
+    .slice(0, 3);
+  return { action, items };
+}
+
+export const isActive = (i: NavEntry, pathname: string) =>
+  i.match.some((m) => pathname === m || pathname.startsWith(`${m}/`));
+
+/** The nav entry a path belongs to, and whether the path is deeper than it (detail page → a back link). */
+export function sectionFor(
+  groups: NavGroup[],
+  pathname: string,
+): { entry: NavEntry; nested: boolean } | null {
+  let best: { entry: NavEntry; len: number; nested: boolean } | null = null;
+  for (const entry of groups.flatMap((g) => g.items))
+    for (const m of entry.match) {
+      const exact = pathname === m || pathname === entry.to;
+      if ((exact || pathname.startsWith(`${m}/`)) && (!best || m.length > best.len))
+        best = { entry, len: m.length, nested: !exact && pathname !== entry.to };
+    }
+  return best && { entry: best.entry, nested: best.nested };
 }

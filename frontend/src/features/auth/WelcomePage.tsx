@@ -1,18 +1,23 @@
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Building2, Check, MailOpen, UserRound } from "lucide-react";
+import { Building2, Check, MailOpen, ShoppingBag, UserRound } from "lucide-react";
 import { useState } from "react";
 import { Brand, Button, Card, Field, Input, Page } from "@/components/ui";
 import { useI18n, type TKey } from "@/i18n";
 import { useAuth } from "@/lib/api/auth";
+import { createOrg } from "@/lib/api/features";
+import { usePlanCatalog } from "@/lib/api/billing";
 import { ensurePersonalWorkspace } from "@/lib/api/personal";
+import { checkoutTarget, planKind } from "@/features/pricing/planModel";
 import { cn } from "@/lib/utils";
 import { PERSONAL, setActiveOrg, useOrgPicker } from "@/features/libraries/orgPicker";
 
 /**
  * D211 onboarding: «how will you use SALEEM?». Personal use creates the caller's own personal workspace (server RPC;
- * never an organisation, membership or role). Organisation use keeps the existing secure path: create an organisation
- * (you become its owner) or join one through an invitation link. The choice made at sign-up is pre-selected.
+ * never an organisation, membership or role). Organisation use creates an organisation (you become its owner; a
+ * 14-day Team trial starts) or joins one through an invitation link. The choice made at sign-up is pre-selected.
+ * ENTRY (§8): arriving from a paid plan (?plan= or the sign-up metadata), the matching use is pre-selected and, once
+ * the workspace exists, the user continues straight to that plan's order summary on /billing.
  */
 export function WelcomePage() {
   const { t, lang } = useI18n();
@@ -20,21 +25,52 @@ export function WelcomePage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const picker = useOrgPicker();
+  const search = useSearch({ from: "/_app/welcome" });
   const metaIntent = user?.user_metadata?.["account_intent"] as string | undefined;
-  const [choice, setChoice] = useState<"personal" | "organization">(
-    metaIntent === "organization" ? "organization" : "personal",
-  );
+  const planId = search.plan ?? (user?.user_metadata?.["requested_plan"] as string | undefined);
+  const catalog = usePlanCatalog(Boolean(planId));
+  const found = planId ? catalog.data?.find((p) => p.id === planId) : undefined;
+  const plan = found && planKind(found) === "paid" ? found : undefined;
+  const planName = plan ? (lang === "ar" ? plan.name_ar : plan.name_en) : null;
+  const target = plan ? checkoutTarget(plan.id, search.interval) : null;
+
+  const [picked, setChoice] = useState<"personal" | "organization" | null>(null);
+  const choice =
+    picked ??
+    (plan
+      ? plan.audience === "business"
+        ? "organization"
+        : "personal"
+      : metaIntent === "organization"
+        ? "organization"
+        : "personal");
+  const planFits = plan && (plan.audience === "business") === (choice === "organization");
   const [name, setName] = useState(
     (user?.user_metadata?.["display_name"] as string | undefined) ?? "",
   );
+  const [orgName, setOrgName] = useState("");
   const hasOrg = (picker.orgs.data ?? []).length > 0 || (picker.mine.data ?? []).length > 0;
+
+  const next = () => {
+    if (planFits && target) void navigate(target);
+    else void navigate({ to: "/dashboard" });
+  };
 
   const personal = useMutation({
     mutationFn: () => ensurePersonalWorkspace(name.trim() || undefined),
     onSuccess: async () => {
       setActiveOrg(PERSONAL);
       await qc.invalidateQueries({ queryKey: ["personal-workspace"] });
-      void navigate({ to: "/dashboard" });
+      next();
+    },
+  });
+  const organization = useMutation({
+    mutationFn: () => createOrg(orgName.trim()),
+    onSuccess: async (id) => {
+      setActiveOrg(id);
+      await qc.invalidateQueries({ queryKey: ["orgs"] });
+      await qc.invalidateQueries({ queryKey: ["my-memberships"] });
+      next();
     },
   });
 
@@ -53,6 +89,18 @@ export function WelcomePage() {
           </h1>
           <p className="text-fg-muted">{t("welcome.body")}</p>
         </div>
+
+        {plan && (
+          <p
+            className="flex items-start gap-3 rounded-[16px] border border-gold/40 bg-cream px-4 py-3 text-sm text-ink"
+            data-testid="welcome-plan"
+          >
+            <ShoppingBag aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-gold-deep" />
+            {planFits
+              ? t("billing.entry.welcome.planContinue", { plan: planName ?? "" })
+              : t("billing.entry.welcome.mismatch", { plan: planName ?? "" })}
+          </p>
+        )}
 
         <div
           className="grid gap-3 sm:grid-cols-2"
@@ -114,10 +162,10 @@ export function WelcomePage() {
                 <Button
                   onClick={() => {
                     setActiveOrg(PERSONAL);
-                    void navigate({ to: "/dashboard" });
+                    next();
                   }}
                 >
-                  {t("welcome.personal.open")}
+                  {planFits ? t("billing.entry.welcome.continue") : t("welcome.personal.open")}
                 </Button>
               </>
             ) : (
@@ -159,18 +207,52 @@ export function WelcomePage() {
           </Card>
         ) : (
           <Card className="flex flex-col gap-4">
-            <p className="text-sm text-fg">{t("welcome.organization.how")}</p>
-            <div className="flex flex-wrap gap-2">
-              {hasOrg ? (
-                <Button onClick={() => void navigate({ to: "/dashboard" })}>
-                  {t("welcome.organization.open")}
+            {hasOrg ? (
+              <>
+                <p className="text-sm text-fg">{t("welcome.organization.how")}</p>
+                <Button onClick={next} className="w-fit">
+                  {planFits ? t("billing.entry.welcome.continue") : t("welcome.organization.open")}
                 </Button>
-              ) : (
-                <Button asChild>
-                  <Link to="/org">{t("welcome.organization.create")}</Link>
-                </Button>
-              )}
-            </div>
+              </>
+            ) : (
+              <form
+                className="flex flex-col gap-4"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (orgName.trim()) organization.mutate();
+                }}
+              >
+                <Field
+                  label={t("billing.entry.welcome.orgName")}
+                  hint={t("billing.entry.welcome.orgNameHint")}
+                >
+                  <Input
+                    value={orgName}
+                    dir="auto"
+                    maxLength={120}
+                    onChange={(e) => setOrgName(e.target.value)}
+                    data-testid="welcome-org-name"
+                  />
+                </Field>
+                {organization.isError && (
+                  <p role="alert" className="rounded-md bg-red-bg px-3 py-2 text-sm text-red">
+                    {t("errors.generic")}
+                  </p>
+                )}
+                <div className="flex flex-wrap items-center gap-3">
+                  <Button
+                    type="submit"
+                    loading={organization.isPending}
+                    disabled={!orgName.trim()}
+                    data-testid="welcome-org-create"
+                  >
+                    {planFits
+                      ? t("billing.entry.welcome.createOrg")
+                      : t("welcome.organization.create")}
+                  </Button>
+                </div>
+              </form>
+            )}
             <p className="flex items-start gap-2 text-sm text-fg-muted">
               <MailOpen aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
               {t("welcome.organization.invite")}

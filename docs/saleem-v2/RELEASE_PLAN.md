@@ -1,5 +1,9 @@
 # SALEEM V2 + AI Studio — production release plan (D210)
 
+> **Superseded for the prototype transformation (2026-11-29):** the branch `feat/prototype-transformation` adds 6 migrations
+> (`20261129100000` … `20261129150000`) and changes 9 Edge Functions. The current deployment sequence, secrets and
+> rollback are in `SALEEM_FINAL_TRANSFORMATION_REPORT.md` §31–§32. The production state below is unverified.
+
 Prepared 2026-11-22 for the person who runs the production release. Nothing here has been run against the hosted
 project. Every step marked **[hosted]** changes or reads production and needs the owner's explicit approval at the
 time it is run. Everything else was verified locally on the isolated stack (`scripts/isolated-stack.mjs`, project

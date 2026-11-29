@@ -2,7 +2,7 @@
 // Checks never read model output, so an ad cannot talk its way out of a missing disclosure.
 import type { AnalysisContext, DraftFinding, ExtractedText, FindingType, RuleRow } from "../../types.ts";
 import { extractNumbers, normalizeDigits } from "../numbers.ts";
-import { normalizeArabic } from "../arabic.ts";
+import { affirmed, normalizeArabic } from "../arabic.ts";
 import * as L from "../lexicon/sa_finance.ts";
 
 export interface CheckInput {
@@ -22,6 +22,8 @@ const PASSED: CheckResult = { outcome: "passed" };
 
 /** First text whose normalised form matches. */
 const find = (texts: ExtractedText[], re: RegExp) => texts.find((t) => L.hit(re, t.norm));
+/** A disclosure that is not negated («ليس إعلاناً مدفوعاً» is no disclosure). */
+const findAffirmed = (texts: ExtractedText[], re: RegExp) => texts.find((t) => affirmed(re, t.norm));
 
 function finding(
   rule: RuleRow,
@@ -285,7 +287,7 @@ const thirdPartyLicensePresent: DeterministicCheck = (rule, { ctx }) =>
       });
 
 const cmaBenefitDisclosed: DeterministicCheck = (rule, { texts }) =>
-  find(texts, L.PAID_PARTNERSHIP)
+  findAffirmed(texts, L.PAID_PARTNERSHIP)
     ? PASSED
     : missing(rule, {
         ar: "لم يُفصح عن حصول ناشر الإعلان على منفعة.",

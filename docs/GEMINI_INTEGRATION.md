@@ -125,7 +125,7 @@ npm run build
 # Mocked browser contract tests; separate from live provider checks:
 npm --workspace frontend run e2e -- gemini-report.spec.ts
 # Opt-in live provider smoke tests:
-npm --workspace backend run smoke:gemini
+npm --workspace backend run smoke   # provider chain (Gemini → OpenAI), eval/provider-smoke.ts (D234)
 ```
 
 The opt-in smoke command makes **live Google requests**, using representative synthetic Arabic ads

@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Download, ScrollText } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   Button,
   Card,
@@ -14,8 +14,11 @@ import {
   Skeleton,
 } from "@/components/ui";
 import { useI18n, type TKey } from "@/i18n";
-import { useAuth } from "@/lib/api/auth";
-import { downloadFile, fetchMyOrgs } from "@/lib/api/features";
+import { useOrgPicker } from "@/features/libraries/orgPicker";
+import { downloadFile } from "@/lib/api/features";
+import type { OrgRole } from "@/lib/permissions";
+
+const AUDIT_ROLES: OrgRole[] = ["owner", "admin", "compliance_lead", "viewer"];
 import { fetchAudit, toCsv } from "@/lib/api/review";
 import { bothCalendars } from "./model";
 
@@ -33,25 +36,22 @@ const EVENT_TYPES = [
   "archived",
 ];
 
-/** /audit — review events of a workspace, for owners and admins (05_UX_SPEC §3). */
+/** /audit — review events of the ACTIVE workspace (D241), for the roles the navigation gives it: owner, admin,
+ * compliance lead and viewer (auditor). RLS (can_read_promotion) is the real gate. */
 export function AuditPage() {
   const { t, lang } = useI18n();
-  const { user } = useAuth();
-  const orgs = useQuery({ queryKey: ["orgs"], queryFn: fetchMyOrgs, enabled: Boolean(user) });
-  const managed = (orgs.data ?? []).filter((o) =>
-    o.org_members.some((m) => m.user_id === user?.id && (m.role === "owner" || m.role === "admin")),
-  );
-  const [orgId, setOrgId] = useState("");
+  const picker = useOrgPicker();
+  const orgs = picker.orgs;
+  const orgId = picker.mode === "organization" ? picker.orgId : "";
+  const allowed = Boolean(picker.role && AUDIT_ROLES.includes(picker.role));
+  const managed = (orgs.data ?? []).filter((o) => o.id === orgId);
   const [eventType, setEventType] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
-  useEffect(() => {
-    if (!orgId && managed[0]) setOrgId(managed[0].id);
-  }, [managed, orgId]);
   const audit = useQuery({
     queryKey: ["audit", orgId, eventType, from, to],
     queryFn: () => fetchAudit({ orgId, eventType, from, to }),
-    enabled: Boolean(orgId),
+    enabled: Boolean(orgId) && allowed,
   });
   const members = new Map(
     (managed.find((o) => o.id === orgId)?.org_members ?? []).map((m) => [
@@ -88,7 +88,7 @@ export function AuditPage() {
         <Skeleton className="h-40 w-full rounded-lg" />
       </Page>
     );
-  if (!managed.length)
+  if (!orgId || !allowed)
     return (
       <Page narrow>
         <EmptyState
@@ -115,17 +115,6 @@ export function AuditPage() {
         }
       />
       <Card className="grid gap-4 sm:grid-cols-4">
-        {managed.length > 1 && (
-          <Field label={t("products.pickOrg")}>
-            <Select value={orgId} onChange={(e) => setOrgId(e.target.value)}>
-              {managed.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        )}
         <Field label={t("review.audit.eventType")}>
           <Select value={eventType} onChange={(e) => setEventType(e.target.value)}>
             <option value="">{t("promo.allOption")}</option>

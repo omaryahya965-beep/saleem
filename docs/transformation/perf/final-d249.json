@@ -1,0 +1,1402 @@
+{
+  "base": "http://localhost:3300",
+  "runs": 3,
+  "at": "2026-11-29T17:36:06.327Z",
+  "method": "perf-measure v2 (PERF, after D249)",
+  "pages": {
+    "/": {
+      "ttfb_ms": 7,
+      "fcp_ms": 384,
+      "dcl_ms": 118,
+      "lcp_ms": 400,
+      "app_mounted_ms": 217,
+      "cls": 0.0018,
+      "js_files_before_mount": 28,
+      "js_gzip_kb_before_mount": 314,
+      "js_raw_kb_before_mount": 1037,
+      "i18n_early_keys": 0,
+      "settled_ms": 428,
+      "js_files": 32,
+      "js_raw_kb": 1196,
+      "js_gzip_kb": 361,
+      "requests": 46,
+      "api_requests": 2,
+      "duplicate_api_requests": 0,
+      "failures": 0,
+      "_diag": {
+        "shifts": [
+          {
+            "t": 440,
+            "v": 0.0018,
+            "src": [
+              "?",
+              "a.inline-flex.min-h-11.items-center",
+              "div.rounded-full.bg-forest-2/90.px-3.5",
+              "a.hidden.h-11.items-center",
+              "a.relative.inline-flex.h-11"
+            ]
+          }
+        ],
+        "i18n_early": [],
+        "scripts": [
+          "index-DESKbh6A.js 95K/29Kgz",
+          "rolldown-runtime-XKyaHtl9.js 1K/0Kgz",
+          "auth-oNLlUegx.js 4K/2Kgz",
+          "vendor-icons-B5pdFkzv.js 35K/11Kgz",
+          "dist-ruz7Iqj7.js 3K/1Kgz",
+          "vendor-router-CaIUxZIb.js 108K/35Kgz",
+          "dist-D-6sUISZ.js 9K/3Kgz",
+          "preload-helper-7y9sWmk5.js 2K/1Kgz",
+          "utils-CteB7CZq.js 174K/50Kgz",
+          "dist-C22EIZXo.js 48K/17Kgz",
+          "vendor-react-b2NgTULZ.js 214K/66Kgz",
+          "vendor-tslib-Tae09705.js 1K/1Kgz",
+          "roles-4-8g8bUD.js 1K/0Kgz",
+          "dist-CQFmqTXO.js 12K/4Kgz",
+          "_app-Cwzg2k-3.js 0K/0Kgz",
+          "supabase-Bcc-aVP5.js 0K/0Kgz",
+          "promotions-DVS9q_N7.js 8K/3Kgz",
+          "SiteShell-By9xT8X2.js 43K/13Kgz",
+          "cta-DYmd7K8P.js 3K/1Kgz",
+          "permissions-DcUsfnda.js 3K/1Kgz",
+          "orgPicker-jQYrsdwL.js 3K/1Kgz",
+          "features-leA9KCfm.js 5K/2Kgz",
+          "navModel-CDTCniVo.js 4K/1Kgz",
+          "grouping-CiyBwnxx.js 3K/2Kgz",
+          "_app-BxaJvF5A.js 20K/6Kgz",
+          "nadaSample-C8JxI_RP.js 7K/2Kgz",
+          "sections-DfjsoOPn.js 25K/6Kgz",
+          "vendor-supabase-C5tSYGPp.js 208K/53Kgz",
+          "flow.ar-DNbPZ13N.js 8K/3Kgz",
+          "engine.ar-w0QVGGqe.js 3K/1Kgz",
+          "me.ar-Bwr2khIG.js 9K/3Kgz",
+          "ar-app-BFLu5WyS.js 139K/39Kgz"
+        ],
+        "api": [
+          "+366 POST rest/rpc/authority_coverage",
+          "+367 POST rest/rpc/plan_catalog"
+        ]
+      }
+    },
+    "/individuals": {
+      "ttfb_ms": 8,
+      "fcp_ms": 364,
+      "dcl_ms": 109,
+      "lcp_ms": 364,
+      "app_mounted_ms": 208,
+      "cls": 0.003,
+      "js_files_before_mount": 30,
+      "js_gzip_kb_before_mount": 315,
+      "js_raw_kb_before_mount": 1039,
+      "i18n_early_keys": 0,
+      "settled_ms": 498,
+      "js_files": 34,
+      "js_raw_kb": 1197,
+      "js_gzip_kb": 362,
+      "requests": 48,
+      "api_requests": 1,
+      "duplicate_api_requests": 0,
+      "failures": 0,
+      "_diag": {
+        "shifts": [
+          {
+            "t": 431,
+            "v": 0.0029,
+            "src": [
+              "div.rounded-[24px].bg-cream/5.p-7",
+              "?",
+              "?"
+            ]
+          },
+          {
+            "t": 391,
+            "v": 0,
+            "src": [
+              "a.relative.inline-flex.h-11",
+              "a.relative.inline-flex.h-11"
+            ]
+          }
+        ],
+        "i18n_early": [],
+        "scripts": [
+          "index-DESKbh6A.js 95K/29Kgz",
+          "rolldown-runtime-XKyaHtl9.js 1K/0Kgz",
+          "auth-oNLlUegx.js 4K/2Kgz",
+          "dist-ruz7Iqj7.js 3K/1Kgz",
+          "vendor-icons-B5pdFkzv.js 35K/11Kgz",
+          "vendor-router-CaIUxZIb.js 108K/35Kgz",
+          "preload-helper-7y9sWmk5.js 2K/1Kgz",
+          "dist-D-6sUISZ.js 9K/3Kgz",
+          "utils-CteB7CZq.js 174K/50Kgz",
+          "dist-C22EIZXo.js 48K/17Kgz",
+          "vendor-react-b2NgTULZ.js 214K/66Kgz",
+          "vendor-tslib-Tae09705.js 1K/1Kgz",
+          "supabase-Bcc-aVP5.js 0K/0Kgz",
+          "roles-4-8g8bUD.js 1K/0Kgz",
+          "_app-Cwzg2k-3.js 0K/0Kgz",
+          "promotions-DVS9q_N7.js 8K/3Kgz",
+          "dist-CQFmqTXO.js 12K/4Kgz",
+          "SiteShell-By9xT8X2.js 43K/13Kgz",
+          "orgPicker-jQYrsdwL.js 3K/1Kgz",
+          "features-leA9KCfm.js 5K/2Kgz",
+          "navModel-CDTCniVo.js 4K/1Kgz",
+          "permissions-DcUsfnda.js 3K/1Kgz",
+          "cta-DYmd7K8P.js 3K/1Kgz",
+          "AudiencePages-otAi9Fl6.js 3K/1Kgz",
+          "individuals-DwfgxeWl.js 0K/0Kgz",
+          "PricingPage-CqFkTenw.js 18K/5Kgz",
+          "sections-DfjsoOPn.js 25K/6Kgz",
+          "nadaSample-C8JxI_RP.js 7K/2Kgz",
+          "vendor-supabase-C5tSYGPp.js 208K/53Kgz",
+          "grouping-CiyBwnxx.js 3K/2Kgz",
+          "engine.ar-w0QVGGqe.js 3K/1Kgz",
+          "me.ar-Bwr2khIG.js 9K/3Kgz",
+          "flow.ar-DNbPZ13N.js 8K/3Kgz",
+          "ar-app-BFLu5WyS.js 139K/39Kgz"
+        ],
+        "api": [
+          "+369 POST rest/rpc/plan_catalog"
+        ]
+      }
+    },
+    "/pricing": {
+      "ttfb_ms": 8,
+      "fcp_ms": 304,
+      "dcl_ms": 119,
+      "lcp_ms": 304,
+      "app_mounted_ms": 207,
+      "cls": 0.0025,
+      "js_files_before_mount": 26,
+      "js_gzip_kb_before_mount": 303,
+      "js_raw_kb_before_mount": 1000,
+      "i18n_early_keys": 0,
+      "settled_ms": 372,
+      "js_files": 30,
+      "js_raw_kb": 1159,
+      "js_gzip_kb": 351,
+      "requests": 41,
+      "api_requests": 1,
+      "duplicate_api_requests": 0,
+      "failures": 0,
+      "_diag": {
+        "shifts": [
+          {
+            "t": 433,
+            "v": 0.0025,
+            "src": [
+              "header.mx-auto.flex.max-w-2xl",
+              "?",
+              "a.hidden.h-11.items-center",
+              "a.relative.inline-flex.h-11",
+              "a.relative.inline-flex.h-11"
+            ]
+          }
+        ],
+        "i18n_early": [],
+        "scripts": [
+          "index-DESKbh6A.js 95K/29Kgz",
+          "rolldown-runtime-XKyaHtl9.js 1K/0Kgz",
+          "auth-oNLlUegx.js 4K/2Kgz",
+          "vendor-icons-B5pdFkzv.js 35K/11Kgz",
+          "dist-ruz7Iqj7.js 3K/1Kgz",
+          "vendor-router-CaIUxZIb.js 108K/35Kgz",
+          "dist-D-6sUISZ.js 9K/3Kgz",
+          "utils-CteB7CZq.js 174K/50Kgz",
+          "preload-helper-7y9sWmk5.js 2K/1Kgz",
+          "dist-C22EIZXo.js 48K/17Kgz",
+          "vendor-react-b2NgTULZ.js 214K/66Kgz",
+          "vendor-tslib-Tae09705.js 1K/1Kgz",
+          "roles-4-8g8bUD.js 1K/0Kgz",
+          "_app-Cwzg2k-3.js 0K/0Kgz",
+          "supabase-Bcc-aVP5.js 0K/0Kgz",
+          "promotions-DVS9q_N7.js 8K/3Kgz",
+          "dist-CQFmqTXO.js 12K/4Kgz",
+          "SiteShell-By9xT8X2.js 43K/13Kgz",
+          "navModel-CDTCniVo.js 4K/1Kgz",
+          "permissions-DcUsfnda.js 3K/1Kgz",
+          "cta-DYmd7K8P.js 3K/1Kgz",
+          "orgPicker-jQYrsdwL.js 3K/1Kgz",
+          "features-leA9KCfm.js 5K/2Kgz",
+          "pricing-CeSZEUvJ.js 0K/0Kgz",
+          "PricingPage-CqFkTenw.js 18K/5Kgz",
+          "vendor-supabase-C5tSYGPp.js 208K/53Kgz",
+          "engine.ar-w0QVGGqe.js 3K/1Kgz",
+          "flow.ar-DNbPZ13N.js 8K/3Kgz",
+          "me.ar-Bwr2khIG.js 9K/3Kgz",
+          "ar-app-BFLu5WyS.js 139K/39Kgz"
+        ],
+        "api": [
+          "+348 POST rest/rpc/plan_catalog"
+        ]
+      }
+    },
+    "/login": {
+      "ttfb_ms": 9,
+      "fcp_ms": 300,
+      "dcl_ms": 117,
+      "lcp_ms": 372,
+      "app_mounted_ms": 214,
+      "cls": 0.0011,
+      "js_files_before_mount": 27,
+      "js_gzip_kb_before_mount": 304,
+      "js_raw_kb_before_mount": 1002,
+      "i18n_early_keys": 0,
+      "demo_ready_ms": 383,
+      "settled_ms": 401,
+      "js_files": 32,
+      "js_raw_kb": 1166,
+      "js_gzip_kb": 354,
+      "requests": 42,
+      "api_requests": 0,
+      "duplicate_api_requests": 0,
+      "failures": 0,
+      "_diag": {
+        "shifts": [
+          {
+            "t": 380,
+            "v": 0.0006,
+            "src": [
+              "footer.no-print.bg-forest.text-cream",
+              "span.pointer-events-none.absolute.-bottom-32"
+            ]
+          },
+          {
+            "t": 350,
+            "v": 0.0005,
+            "src": [
+              "?",
+              "a.hidden.h-11.items-center",
+              "a.relative.inline-flex.h-11",
+              "a.relative.inline-flex.h-11"
+            ]
+          }
+        ],
+        "i18n_early": [],
+        "scripts": [
+          "index-DESKbh6A.js 95K/29Kgz",
+          "rolldown-runtime-XKyaHtl9.js 1K/0Kgz",
+          "dist-ruz7Iqj7.js 3K/1Kgz",
+          "auth-oNLlUegx.js 4K/2Kgz",
+          "vendor-icons-B5pdFkzv.js 35K/11Kgz",
+          "vendor-router-CaIUxZIb.js 108K/35Kgz",
+          "utils-CteB7CZq.js 174K/50Kgz",
+          "preload-helper-7y9sWmk5.js 2K/1Kgz",
+          "dist-D-6sUISZ.js 9K/3Kgz",
+          "dist-C22EIZXo.js 48K/17Kgz",
+          "vendor-react-b2NgTULZ.js 214K/66Kgz",
+          "vendor-tslib-Tae09705.js 1K/1Kgz",
+          "roles-4-8g8bUD.js 1K/0Kgz",
+          "promotions-DVS9q_N7.js 8K/3Kgz",
+          "dist-CQFmqTXO.js 12K/4Kgz",
+          "supabase-Bcc-aVP5.js 0K/0Kgz",
+          "_app-Cwzg2k-3.js 0K/0Kgz",
+          "SiteShell-By9xT8X2.js 43K/13Kgz",
+          "features-leA9KCfm.js 5K/2Kgz",
+          "orgPicker-jQYrsdwL.js 3K/1Kgz",
+          "navModel-CDTCniVo.js 4K/1Kgz",
+          "cta-DYmd7K8P.js 3K/1Kgz",
+          "permissions-DcUsfnda.js 3K/1Kgz",
+          "login-BsJfJq6H.js 0K/0Kgz",
+          "Field-BMzyDwnx.js 3K/1Kgz",
+          "AuthPages-DkAIHVPn.js 16K/5Kgz",
+          "vendor-supabase-C5tSYGPp.js 208K/53Kgz",
+          "DemoRolePicker-dI2pxN3B.js 6K/2Kgz",
+          "engine.ar-w0QVGGqe.js 3K/1Kgz",
+          "flow.ar-DNbPZ13N.js 8K/3Kgz",
+          "me.ar-Bwr2khIG.js 9K/3Kgz",
+          "ar-app-BFLu5WyS.js 139K/39Kgz"
+        ],
+        "api": []
+      }
+    },
+    "/rules": {
+      "ttfb_ms": 6,
+      "fcp_ms": 280,
+      "dcl_ms": 104,
+      "lcp_ms": 280,
+      "app_mounted_ms": 195,
+      "cls": 0.0156,
+      "js_files_before_mount": 31,
+      "js_gzip_kb_before_mount": 320,
+      "js_raw_kb_before_mount": 1051,
+      "i18n_early_keys": 0,
+      "settled_ms": 373,
+      "js_files": 35,
+      "js_raw_kb": 1210,
+      "js_gzip_kb": 368,
+      "requests": 49,
+      "api_requests": 4,
+      "duplicate_api_requests": 0,
+      "failures": 0,
+      "_diag": {
+        "shifts": [
+          {
+            "t": 342,
+            "v": 0.0156,
+            "src": [
+              "div.mx-auto.w-full.px-4",
+              "?",
+              "a.hidden.h-11.items-center",
+              "a.relative.inline-flex.h-11",
+              "a.relative.inline-flex.h-11"
+            ]
+          }
+        ],
+        "i18n_early": [],
+        "scripts": [
+          "index-DESKbh6A.js 95K/29Kgz",
+          "rolldown-runtime-XKyaHtl9.js 1K/0Kgz",
+          "auth-oNLlUegx.js 4K/2Kgz",
+          "dist-ruz7Iqj7.js 3K/1Kgz",
+          "vendor-icons-B5pdFkzv.js 35K/11Kgz",
+          "vendor-router-CaIUxZIb.js 108K/35Kgz",
+          "preload-helper-7y9sWmk5.js 2K/1Kgz",
+          "dist-D-6sUISZ.js 9K/3Kgz",
+          "vendor-react-b2NgTULZ.js 214K/66Kgz",
+          "utils-CteB7CZq.js 174K/50Kgz",
+          "dist-C22EIZXo.js 48K/17Kgz",
+          "vendor-tslib-Tae09705.js 1K/1Kgz",
+          "roles-4-8g8bUD.js 1K/0Kgz",
+          "supabase-Bcc-aVP5.js 0K/0Kgz",
+          "promotions-DVS9q_N7.js 8K/3Kgz",
+          "_app-Cwzg2k-3.js 0K/0Kgz",
+          "dist-CQFmqTXO.js 12K/4Kgz",
+          "SiteShell-By9xT8X2.js 43K/13Kgz",
+          "orgPicker-jQYrsdwL.js 3K/1Kgz",
+          "navModel-CDTCniVo.js 4K/1Kgz",
+          "features-leA9KCfm.js 5K/2Kgz",
+          "cta-DYmd7K8P.js 3K/1Kgz",
+          "permissions-DcUsfnda.js 3K/1Kgz",
+          "vendor-supabase-C5tSYGPp.js 208K/53Kgz",
+          "Field-BMzyDwnx.js 3K/1Kgz",
+          "Status-Bf9sJvsr.js 1K/1Kgz",
+          "ApiErrorState-BrCvkxDc.js 1K/1Kgz",
+          "Controls-BtPHUrMx.js 13K/4Kgz",
+          "rules-COspvT0Q.js 41K/12Kgz",
+          "hooks-ARzEXCxk.js 2K/1Kgz",
+          "data-P5tf8H4-.js 7K/3Kgz",
+          "engine.ar-w0QVGGqe.js 3K/1Kgz",
+          "me.ar-Bwr2khIG.js 9K/3Kgz",
+          "flow.ar-DNbPZ13N.js 8K/3Kgz",
+          "ar-app-BFLu5WyS.js 139K/39Kgz"
+        ],
+        "api": [
+          "+201 GET rest/rulebook_versions?is_active [*]",
+          "+201 GET rest/rules?rulebook_versions.is_active [*,rulebook_versions!inner(is_active)]",
+          "+201 GET rest/rule_packs [*]",
+          "+202 GET rest/regulatory_sources [*]"
+        ]
+      }
+    },
+    "/rules/CNT-01": {
+      "ttfb_ms": 8,
+      "fcp_ms": 276,
+      "dcl_ms": 106,
+      "lcp_ms": 276,
+      "app_mounted_ms": 196,
+      "cls": 0.0138,
+      "js_files_before_mount": 32,
+      "js_gzip_kb_before_mount": 320,
+      "js_raw_kb_before_mount": 1051,
+      "i18n_early_keys": 0,
+      "settled_ms": 375,
+      "js_files": 36,
+      "js_raw_kb": 1210,
+      "js_gzip_kb": 368,
+      "requests": 50,
+      "api_requests": 4,
+      "duplicate_api_requests": 0,
+      "failures": 0,
+      "_diag": {
+        "shifts": [
+          {
+            "t": 338,
+            "v": 0.0138,
+            "src": [
+              "div.mx-auto.w-full.px-4",
+              "a.relative.inline-flex.h-11",
+              "a.relative.inline-flex.h-11"
+            ]
+          }
+        ],
+        "i18n_early": [],
+        "scripts": [
+          "index-DESKbh6A.js 95K/29Kgz",
+          "auth-oNLlUegx.js 4K/2Kgz",
+          "rolldown-runtime-XKyaHtl9.js 1K/0Kgz",
+          "vendor-icons-B5pdFkzv.js 35K/11Kgz",
+          "vendor-router-CaIUxZIb.js 108K/35Kgz",
+          "dist-ruz7Iqj7.js 3K/1Kgz",
+          "dist-D-6sUISZ.js 9K/3Kgz",
+          "utils-CteB7CZq.js 174K/50Kgz",
+          "dist-C22EIZXo.js 48K/17Kgz",
+          "preload-helper-7y9sWmk5.js 2K/1Kgz",
+          "vendor-react-b2NgTULZ.js 214K/66Kgz",
+          "vendor-tslib-Tae09705.js 1K/1Kgz",
+          "supabase-Bcc-aVP5.js 0K/0Kgz",
+          "promotions-DVS9q_N7.js 8K/3Kgz",
+          "_app-Cwzg2k-3.js 0K/0Kgz",
+          "roles-4-8g8bUD.js 1K/0Kgz",
+          "dist-CQFmqTXO.js 12K/4Kgz",
+          "SiteShell-By9xT8X2.js 43K/13Kgz",
+          "cta-DYmd7K8P.js 3K/1Kgz",
+          "navModel-CDTCniVo.js 4K/1Kgz",
+          "permissions-DcUsfnda.js 3K/1Kgz",
+          "features-leA9KCfm.js 5K/2Kgz",
+          "orgPicker-jQYrsdwL.js 3K/1Kgz",
+          "vendor-supabase-C5tSYGPp.js 208K/53Kgz",
+          "Status-Bf9sJvsr.js 1K/1Kgz",
+          "Field-BMzyDwnx.js 3K/1Kgz",
+          "ApiErrorState-BrCvkxDc.js 1K/1Kgz",
+          "Controls-BtPHUrMx.js 13K/4Kgz",
+          "rules-COspvT0Q.js 41K/12Kgz",
+          "hooks-ARzEXCxk.js 2K/1Kgz",
+          "rules._code-DJ7LAi8J.js 0K/0Kgz",
+          "data-P5tf8H4-.js 7K/3Kgz",
+          "engine.ar-w0QVGGqe.js 3K/1Kgz",
+          "me.ar-Bwr2khIG.js 9K/3Kgz",
+          "flow.ar-DNbPZ13N.js 8K/3Kgz",
+          "ar-app-BFLu5WyS.js 139K/39Kgz"
+        ],
+        "api": [
+          "+198 GET rest/rulebook_versions?is_active [*]",
+          "+198 GET rest/rules?rulebook_versions.is_active [*,rulebook_versions!inner(is_active)]",
+          "+199 GET rest/rule_packs [*]",
+          "+199 GET rest/regulatory_sources [*]"
+        ]
+      }
+    }
+  },
+  "journeys": {
+    "owner": {
+      "login": {
+        "login_to_url_ms": 137,
+        "login_to_home_ms": 246,
+        "login_to_usable_ms": 319,
+        "api_requests": 12,
+        "duplicate_api_requests": 0,
+        "failures": 0,
+        "_api": [
+          "+35 POST functions/demo-login",
+          "+187 POST auth/verify",
+          "+227 GET rest/organizations [*,org_members(*)]",
+          "+227 GET rest/personal_workspaces [*]",
+          "+228 GET rest/org_members?user_id [org_id,role,access_status]",
+          "+249 GET rest/user_roles?user_id,role [role]",
+          "+271 GET rest/notifications [*]",
+          "+275 GET rest/org_settings?org_id [*]",
+          "+275 HEAD rest/promotions?org_id,assigned_reviewer_id,review_status [id]",
+          "+285 POST rest/rpc/workspace_overview",
+          "+285 GET rest/promotions?org_id",
+          "+289 POST rest/rpc/my_subscription"
+        ],
+        "_runs": [
+          "257/319/12/0/",
+          "148/196/12/0/",
+          "246/351/12/0/"
+        ]
+      },
+      "steps": {
+        "nav-promotions": {
+          "url_ms": 25,
+          "ready_ms": 28,
+          "settle_ms": 80,
+          "api_requests": 4,
+          "duplicate_api_requests": 0,
+          "failures": 0,
+          "_runs": [
+            "28/80/4/0/",
+            "24/75/4/0/",
+            "48/122/4/0/"
+          ],
+          "_api": [
+            "+37 GET rest/saved_views?scope [*]",
+            "+37 GET rest/promotions?is_demo [*]",
+            "+65 GET rest/submissions?id",
+            "+65 GET rest/products?id [id,name_ar,name_en,status]"
+          ],
+          "_url": "/promotions"
+        },
+        "nav-new": {
+          "url_ms": 33,
+          "ready_ms": 35,
+          "settle_ms": 80,
+          "api_requests": 8,
+          "duplicate_api_requests": 0,
+          "failures": 0,
+          "_runs": [
+            "35/84/8/0/",
+            "29/79/8/0/",
+            "35/80/8/0/"
+          ],
+          "_api": [
+            "+54 GET rest/profiles?id [*]",
+            "+54 POST rest/rpc/my_usage",
+            "+55 GET rest/organizations?id [*]",
+            "+55 GET rest/org_members?org_id [*]",
+            "+55 GET rest/org_invites?org_id,accepted_at,revoked_at [*]",
+            "+55 GET rest/campaigns?org_id [*]",
+            "+55 GET rest/submissions?org_id",
+            "+55 GET rest/products?org_id [*]"
+          ],
+          "_url": "/new"
+        },
+        "nav-queue": {
+          "url_ms": 36,
+          "ready_ms": 44,
+          "settle_ms": 95,
+          "api_requests": 7,
+          "duplicate_api_requests": 0,
+          "failures": 0,
+          "_runs": [
+            "30/92/7/0/",
+            "50/109/7/0/",
+            "44/95/7/0/"
+          ],
+          "_api": [
+            "+36 GET rest/promotions?review_status,org_id [*]",
+            "+60 GET rest/products?id [id,name_ar,name_en]",
+            "+60 GET rest/org_members?org_id [user_id,display_name,email]",
+            "+60 GET rest/submissions?id [id,version_no,user_id,overall_status]",
+            "+60 GET rest/analysis_runs?submission_id [id,submission_id,started_at]",
+            "+60 GET rest/org_settings?org_id [org_id,review_sla_business_days,weekend_days]",
+            "+77 GET rest/findings?run_id"
+          ],
+          "_url": "/queue"
+        },
+        "nav-rules": {
+          "url_ms": 26,
+          "ready_ms": 27,
+          "settle_ms": 93,
+          "api_requests": 5,
+          "duplicate_api_requests": 0,
+          "failures": 0,
+          "_runs": [
+            "37/106/5/0/",
+            "22/87/5/0/",
+            "27/93/5/0/"
+          ],
+          "_api": [
+            "+46 GET rest/rulebook_versions?is_active [*]",
+            "+46 GET rest/rules?rulebook_versions.is_active [*,rulebook_versions!inner(is_active)]",
+            "+46 GET rest/rule_packs [*]",
+            "+46 GET rest/regulatory_sources [*]",
+            "+46 POST rest/rpc/recommend_authorities"
+          ],
+          "_url": "/rules"
+        },
+        "nav-billing": {
+          "url_ms": 27,
+          "ready_ms": 41,
+          "settle_ms": 65,
+          "api_requests": 2,
+          "duplicate_api_requests": 0,
+          "failures": 0,
+          "_runs": [
+            "101/101/2/0/",
+            "26/65/2/0/",
+            "41/59/2/0/"
+          ],
+          "_api": [
+            "+61 POST rest/rpc/plan_catalog",
+            "+61 POST rest/rpc/billing_history"
+          ],
+          "_url": "/billing"
+        },
+        "nav-settings": {
+          "missing": true
+        },
+        "rule-open": {
+          "url_ms": 49,
+          "ready_ms": 53,
+          "settle_ms": 54,
+          "api_requests": 0,
+          "duplicate_api_requests": 0,
+          "failures": 0,
+          "_runs": [
+            "53/54/0/0/",
+            "86/86/0/0/",
+            "35/41/0/0/"
+          ],
+          "_api": [],
+          "_url": "/rules/CNT-01"
+        },
+        "report-open": {
+          "url_ms": 54,
+          "ready_ms": 60,
+          "settle_ms": 116,
+          "api_requests": 4,
+          "duplicate_api_requests": 0,
+          "failures": 0,
+          "_runs": [
+            "61/125/4/0/",
+            "60/116/4/0/",
+            "52/110/4/0/"
+          ],
+          "_api": [
+            "+76 GET rest/promotions?id [*]",
+            "+76 GET rest/submissions?promotion_id",
+            "+93 GET rest/products?id [*]",
+            "+110 GET rest/org_members?org_id [user_id,display_name,email,role]"
+          ],
+          "_url": "/promotions/7df45911-0642-4712-93ef-3e96796a8660"
+        },
+        "dashboard#revisit": {
+          "url_ms": 35,
+          "ready_ms": 37,
+          "settle_ms": 37,
+          "api_requests": 0,
+          "duplicate_api_requests": 0,
+          "failures": 0,
+          "_runs": [
+            "37/37/0/0/",
+            "29/29/0/0/",
+            "51/51/0/0/"
+          ],
+          "_api": [],
+          "_url": "/dashboard"
+        },
+        "workspace-switch": {
+          "missing": true
+        },
+        "account-switch": {
+          "home_ms": 359,
+          "settle_ms": 375,
+          "api_requests": 31,
+          "duplicate_api_requests": 10,
+          "failures": 0,
+          "_runs": [
+            "359/375/31/10/",
+            "352/366/31/10/",
+            "376/376/31/10/"
+          ],
+          "_api": [
+            "+44 POST functions/demo-login",
+            "+185 POST auth/verify",
+            "+223 GET rest/organizations [*,org_members(*)]",
+            "+224 GET rest/personal_workspaces [*]",
+            "+224 GET rest/notifications [*]",
+            "+224 GET rest/org_settings?org_id [*]",
+            "+224 HEAD rest/promotions?org_id,assigned_reviewer_id,review_status [id]",
+            "+224 GET rest/promotions?org_id",
+            "+224 POST rest/rpc/workspace_overview",
+            "+224 GET rest/personal_workspaces [*]",
+            "+224 GET rest/notifications [*]",
+            "+224 GET rest/organizations [*,org_members(*)]",
+            "+224 GET rest/org_settings?org_id [*]",
+            "+224 HEAD rest/promotions?org_id,assigned_reviewer_id,review_status [id]",
+            "+224 GET rest/personal_workspaces [*]",
+            "+224 GET rest/notifications [*]",
+            "+224 GET rest/org_members?user_id [org_id,role,access_status]",
+            "+224 GET rest/org_members?user_id [org_id,role,access_status]",
+            "+224 GET rest/org_members?user_id [org_id,role,access_status]",
+            "+230 GET rest/user_roles?user_id,role [role]",
+            "+231 POST rest/rpc/my_subscription",
+            "+231 GET rest/user_roles?user_id,role [role]",
+            "+231 GET rest/user_roles?user_id,role [role]",
+            "+310 POST rest/rpc/my_usage",
+            "+311 POST rest/rpc/personal_ai_allowances",
+            "+311 GET rest/promotions?is_demo,org_id [*]",
+            "+311 GET rest/studio_drafts?status [*]",
+            "+334 POST rest/rpc/my_subscription",
+            "+337 GET rest/submissions?id",
+            "+359 GET rest/submissions?id [id,kind,duration_seconds,thumbnail_path,media_deleted_at]",
+            "+359 GET rest/analysis_runs?submission_id [id,submission_id,started_at]"
+          ],
+          "_url": "/dashboard"
+        },
+        "i18n-early": {
+          "keys": []
+        }
+      },
+      "failures": 0,
+      "errors": []
+    },
+    "individual": {
+      "login": {
+        "login_to_url_ms": 236,
+        "login_to_home_ms": 279,
+        "login_to_usable_ms": 383,
+        "api_requests": 15,
+        "duplicate_api_requests": 0,
+        "failures": 0,
+        "_api": [
+          "+31 POST functions/demo-login",
+          "+154 POST auth/verify",
+          "+192 GET rest/organizations [*,org_members(*)]",
+          "+192 GET rest/personal_workspaces [*]",
+          "+192 GET rest/org_members?user_id [org_id,role,access_status]",
+          "+215 GET rest/user_roles?user_id,role [role]",
+          "+248 GET rest/notifications [*]",
+          "+248 POST rest/rpc/my_usage",
+          "+249 POST rest/rpc/personal_ai_allowances",
+          "+249 GET rest/promotions?is_demo,org_id [*]",
+          "+249 GET rest/studio_drafts?status [*]",
+          "+271 POST rest/rpc/my_subscription",
+          "+290 GET rest/submissions?id",
+          "+311 GET rest/submissions?id [id,kind,duration_seconds,thumbnail_path,media_deleted_at]",
+          "+311 GET rest/analysis_runs?submission_id [id,submission_id,started_at]"
+        ],
+        "_runs": [
+          "225/326/15/0/",
+          "279/383/15/0/",
+          "359/506/15/0/"
+        ]
+      },
+      "steps": {
+        "nav-promotions": {
+          "url_ms": 28,
+          "ready_ms": 31,
+          "settle_ms": 34,
+          "api_requests": 0,
+          "duplicate_api_requests": 0,
+          "failures": 0,
+          "_runs": [
+            "31/34/0/0/",
+            "28/31/0/0/",
+            "63/63/0/0/"
+          ],
+          "_api": [],
+          "_url": "/promotions"
+        },
+        "nav-new": {
+          "url_ms": 34,
+          "ready_ms": 36,
+          "settle_ms": 68,
+          "api_requests": 1,
+          "duplicate_api_requests": 0,
+          "failures": 0,
+          "_runs": [
+            "22/51/1/0/",
+            "36/68/1/0/",
+            "38/79/1/0/"
+          ],
+          "_api": [
+            "+34 GET rest/profiles?id [*]"
+          ],
+          "_url": "/new"
+        },
+        "nav-studio": {
+          "url_ms": 31,
+          "ready_ms": 33,
+          "settle_ms": 40,
+          "api_requests": 0,
+          "duplicate_api_requests": 0,
+          "failures": 0,
+          "_runs": [
+            "33/34/0/0/",
+            "33/40/0/0/",
+            "56/56/0/0/"
+          ],
+          "_api": [],
+          "_url": "/studio"
+        },
+        "nav-rules": {
+          "url_ms": 28,
+          "ready_ms": 30,
+          "settle_ms": 104,
+          "api_requests": 4,
+          "duplicate_api_requests": 0,
+          "failures": 0,
+          "_runs": [
+            "22/94/4/0/",
+            "35/104/4/0/",
+            "30/107/4/0/"
+          ],
+          "_api": [
+            "+32 GET rest/rulebook_versions?is_active [*]",
+            "+32 GET rest/rules?rulebook_versions.is_active [*,rulebook_versions!inner(is_active)]",
+            "+32 GET rest/rule_packs [*]",
+            "+32 GET rest/regulatory_sources [*]"
+          ],
+          "_url": "/rules"
+        },
+        "nav-billing": {
+          "url_ms": 27,
+          "ready_ms": 30,
+          "settle_ms": 60,
+          "api_requests": 2,
+          "duplicate_api_requests": 0,
+          "failures": 0,
+          "_runs": [
+            "30/58/2/0/",
+            "76/76/2/0/",
+            "30/60/2/0/"
+          ],
+          "_api": [
+            "+43 POST rest/rpc/plan_catalog",
+            "+43 POST rest/rpc/billing_history"
+          ],
+          "_url": "/billing"
+        },
+        "nav-settings": {
+          "url_ms": 32,
+          "ready_ms": 34,
+          "settle_ms": 38,
+          "api_requests": 0,
+          "duplicate_api_requests": 0,
+          "failures": 0,
+          "_runs": [
+            "30/33/0/0/",
+            "38/41/0/0/",
+            "34/38/0/0/"
+          ],
+          "_api": [],
+          "_url": "/settings"
+        },
+        "rule-open": {
+          "url_ms": 43,
+          "ready_ms": 58,
+          "settle_ms": 58,
+          "api_requests": 0,
+          "duplicate_api_requests": 0,
+          "failures": 0,
+          "_runs": [
+            "98/98/0/0/",
+            "58/58/0/0/",
+            "42/42/0/0/"
+          ],
+          "_api": [],
+          "_url": "/rules/MAW-01"
+        },
+        "report-open": {
+          "url_ms": 52,
+          "ready_ms": 58,
+          "settle_ms": 140,
+          "api_requests": 8,
+          "duplicate_api_requests": 0,
+          "failures": 0,
+          "_runs": [
+            "58/135/8/0/",
+            "55/140/8/0/",
+            "60/142/8/0/"
+          ],
+          "_api": [
+            "+74 GET rest/promotions?id [*]",
+            "+74 GET rest/submissions?promotion_id",
+            "+113 GET rest/submissions?id [*]",
+            "+113 GET rest/analysis_runs?submission_id [*]",
+            "+113 GET rest/transcripts?submission_id [*]",
+            "+113 GET rest/compliance_logs?submission_id [*]",
+            "+113 GET rest/frames?submission_id,blurred [id,image_path]",
+            "+113 GET rest/rule_checks?submission_id [*]"
+          ],
+          "_url": "/promotions/0d9bd8ca-0c27-4d4e-aec9-b48d0ba8a7ca"
+        },
+        "dashboard#revisit": {
+          "url_ms": 60,
+          "ready_ms": 62,
+          "settle_ms": 62,
+          "api_requests": 0,
+          "duplicate_api_requests": 0,
+          "failures": 0,
+          "_runs": [
+            "62/62/0/0/",
+            "65/65/0/0/",
+            "40/40/0/0/"
+          ],
+          "_api": [],
+          "_url": "/dashboard"
+        },
+        "workspace-switch": {
+          "missing": true
+        },
+        "account-switch": {
+          "home_ms": 434,
+          "settle_ms": 434,
+          "api_requests": 28,
+          "duplicate_api_requests": 8,
+          "failures": 0,
+          "_runs": [
+            "325/325/28/8/",
+            "439/439/28/8/",
+            "434/434/28/8/"
+          ],
+          "_api": [
+            "+46 POST functions/demo-login",
+            "+99 POST auth/verify",
+            "+135 GET rest/organizations [*,org_members(*)]",
+            "+136 GET rest/personal_workspaces [*]",
+            "+136 GET rest/notifications [*]",
+            "+136 GET rest/promotions?is_demo,org_id [*]",
+            "+136 GET rest/studio_drafts?status [*]",
+            "+136 POST rest/rpc/my_usage",
+            "+136 POST rest/rpc/personal_ai_allowances",
+            "+136 GET rest/submissions?id [id,kind,duration_seconds,thumbnail_path,media_deleted_at]",
+            "+136 GET rest/analysis_runs?submission_id [id,submission_id,started_at]",
+            "+136 GET rest/personal_workspaces [*]",
+            "+136 GET rest/notifications [*]",
+            "+136 GET rest/organizations [*,org_members(*)]",
+            "+136 GET rest/personal_workspaces [*]",
+            "+136 GET rest/notifications [*]",
+            "+136 GET rest/org_members?user_id [org_id,role,access_status]",
+            "+136 GET rest/org_members?user_id [org_id,role,access_status]",
+            "+136 GET rest/org_members?user_id [org_id,role,access_status]",
+            "+141 GET rest/user_roles?user_id,role [role]",
+            "+142 POST rest/rpc/my_subscription",
+            "+142 GET rest/user_roles?user_id,role [role]",
+            "+142 GET rest/user_roles?user_id,role [role]",
+            "+216 GET rest/org_settings?org_id [*]",
+            "+216 HEAD rest/promotions?org_id,assigned_reviewer_id,review_status [id]",
+            "+276 POST rest/rpc/workspace_overview",
+            "+276 GET rest/promotions?org_id",
+            "+276 POST rest/rpc/my_subscription"
+          ],
+          "_url": "/dashboard"
+        },
+        "i18n-early": {
+          "keys": []
+        }
+      },
+      "failures": 0,
+      "errors": []
+    }
+  },
+  "throttled": {
+    "/": {
+      "ttfb_ms": 9,
+      "fcp_ms": 4972,
+      "dcl_ms": 1959,
+      "lcp_ms": 5068,
+      "app_mounted_ms": 3250,
+      "cls": 0.0305,
+      "js_files_before_mount": 28,
+      "js_gzip_kb_before_mount": 314,
+      "js_raw_kb_before_mount": 1037,
+      "i18n_early_keys": 0,
+      "settled_ms": 7138,
+      "js_files": 32,
+      "js_raw_kb": 1196,
+      "js_gzip_kb": 361,
+      "requests": 46,
+      "api_requests": 2,
+      "duplicate_api_requests": 0,
+      "failures": 0,
+      "_diag": {
+        "shifts": [
+          {
+            "t": 7290,
+            "v": 0.0285,
+            "src": [
+              "div.rounded-full.bg-forest-2/90.px-3.5",
+              "div.z-20.text-start.sm:absolute",
+              "svg.lucide.lucide-scan-search"
+            ]
+          },
+          {
+            "t": 6010,
+            "v": 0.0016,
+            "src": [
+              "?",
+              "?"
+            ]
+          },
+          {
+            "t": 6668,
+            "v": 0.0003,
+            "src": [
+              "a.inline-flex.min-h-11.items-center",
+              "div.rounded-full.bg-forest-2/90.px-3.5",
+              "?",
+              "a.relative.inline-flex.h-11",
+              "a.relative.inline-flex.h-11"
+            ]
+          }
+        ],
+        "i18n_early": [],
+        "scripts": [
+          "index-DESKbh6A.js 95K/29Kgz",
+          "rolldown-runtime-XKyaHtl9.js 1K/0Kgz",
+          "auth-oNLlUegx.js 4K/2Kgz",
+          "dist-ruz7Iqj7.js 3K/1Kgz",
+          "vendor-icons-B5pdFkzv.js 35K/11Kgz",
+          "dist-D-6sUISZ.js 9K/3Kgz",
+          "preload-helper-7y9sWmk5.js 2K/1Kgz",
+          "vendor-router-CaIUxZIb.js 108K/35Kgz",
+          "dist-C22EIZXo.js 48K/17Kgz",
+          "utils-CteB7CZq.js 174K/50Kgz",
+          "vendor-tslib-Tae09705.js 1K/1Kgz",
+          "vendor-react-b2NgTULZ.js 214K/66Kgz",
+          "_app-Cwzg2k-3.js 0K/0Kgz",
+          "supabase-Bcc-aVP5.js 0K/0Kgz",
+          "roles-4-8g8bUD.js 1K/0Kgz",
+          "promotions-DVS9q_N7.js 8K/3Kgz",
+          "dist-CQFmqTXO.js 12K/4Kgz",
+          "SiteShell-By9xT8X2.js 43K/13Kgz",
+          "orgPicker-jQYrsdwL.js 3K/1Kgz",
+          "features-leA9KCfm.js 5K/2Kgz",
+          "permissions-DcUsfnda.js 3K/1Kgz",
+          "navModel-CDTCniVo.js 4K/1Kgz",
+          "cta-DYmd7K8P.js 3K/1Kgz",
+          "nadaSample-C8JxI_RP.js 7K/2Kgz",
+          "_app-BxaJvF5A.js 20K/6Kgz",
+          "grouping-CiyBwnxx.js 3K/2Kgz",
+          "sections-DfjsoOPn.js 25K/6Kgz",
+          "vendor-supabase-C5tSYGPp.js 208K/53Kgz",
+          "me.ar-Bwr2khIG.js 9K/3Kgz",
+          "engine.ar-w0QVGGqe.js 3K/1Kgz",
+          "flow.ar-DNbPZ13N.js 8K/3Kgz",
+          "ar-app-BFLu5WyS.js 139K/39Kgz"
+        ],
+        "api": [
+          "+4598 POST rest/rpc/authority_coverage",
+          "+4611 POST rest/rpc/plan_catalog"
+        ]
+      }
+    },
+    "/login": {
+      "ttfb_ms": 8,
+      "fcp_ms": 3632,
+      "dcl_ms": 1980,
+      "lcp_ms": 3632,
+      "app_mounted_ms": 2942,
+      "cls": 0.0025,
+      "js_files_before_mount": 27,
+      "js_gzip_kb_before_mount": 304,
+      "js_raw_kb_before_mount": 1002,
+      "i18n_early_keys": 0,
+      "demo_ready_ms": 4199,
+      "settled_ms": 5361,
+      "js_files": 32,
+      "js_raw_kb": 1166,
+      "js_gzip_kb": 354,
+      "requests": 42,
+      "api_requests": 0,
+      "duplicate_api_requests": 0,
+      "failures": 0,
+      "_diag": {
+        "shifts": [
+          {
+            "t": 5231,
+            "v": 0.0017,
+            "src": [
+              "button[demo-enter-individual].inline-flex.min-h-12.items-center",
+              "footer.no-print.bg-forest.text-cream",
+              "span.pointer-events-none.absolute.-bottom-32",
+              "p.text-xs.leading-relaxed.text-cream/55",
+              "li.flex.items-start.gap-2.5"
+            ]
+          },
+          {
+            "t": 3884,
+            "v": 0.0004,
+            "src": [
+              "footer.no-print.bg-forest.text-cream",
+              "span.pointer-events-none.absolute.-bottom-32"
+            ]
+          },
+          {
+            "t": 4968,
+            "v": 0.0004,
+            "src": [
+              "?"
+            ]
+          }
+        ],
+        "i18n_early": [],
+        "scripts": [
+          "index-DESKbh6A.js 95K/29Kgz",
+          "rolldown-runtime-XKyaHtl9.js 1K/0Kgz",
+          "auth-oNLlUegx.js 4K/2Kgz",
+          "dist-ruz7Iqj7.js 3K/1Kgz",
+          "vendor-icons-B5pdFkzv.js 35K/11Kgz",
+          "dist-D-6sUISZ.js 9K/3Kgz",
+          "preload-helper-7y9sWmk5.js 2K/1Kgz",
+          "vendor-router-CaIUxZIb.js 108K/35Kgz",
+          "dist-C22EIZXo.js 48K/17Kgz",
+          "utils-CteB7CZq.js 174K/50Kgz",
+          "vendor-tslib-Tae09705.js 1K/1Kgz",
+          "vendor-react-b2NgTULZ.js 214K/66Kgz",
+          "_app-Cwzg2k-3.js 0K/0Kgz",
+          "roles-4-8g8bUD.js 1K/0Kgz",
+          "supabase-Bcc-aVP5.js 0K/0Kgz",
+          "promotions-DVS9q_N7.js 8K/3Kgz",
+          "dist-CQFmqTXO.js 12K/4Kgz",
+          "SiteShell-By9xT8X2.js 43K/13Kgz",
+          "orgPicker-jQYrsdwL.js 3K/1Kgz",
+          "features-leA9KCfm.js 5K/2Kgz",
+          "navModel-CDTCniVo.js 4K/1Kgz",
+          "permissions-DcUsfnda.js 3K/1Kgz",
+          "cta-DYmd7K8P.js 3K/1Kgz",
+          "login-BsJfJq6H.js 0K/0Kgz",
+          "Field-BMzyDwnx.js 3K/1Kgz",
+          "AuthPages-DkAIHVPn.js 16K/5Kgz",
+          "vendor-supabase-C5tSYGPp.js 208K/53Kgz",
+          "DemoRolePicker-dI2pxN3B.js 6K/2Kgz",
+          "me.ar-Bwr2khIG.js 9K/3Kgz",
+          "engine.ar-w0QVGGqe.js 3K/1Kgz",
+          "flow.ar-DNbPZ13N.js 8K/3Kgz",
+          "ar-app-BFLu5WyS.js 139K/39Kgz"
+        ],
+        "api": []
+      }
+    },
+    "/rules": {
+      "ttfb_ms": 7,
+      "fcp_ms": 3952,
+      "dcl_ms": 1952,
+      "lcp_ms": 3952,
+      "app_mounted_ms": 3246,
+      "cls": 0.0142,
+      "js_files_before_mount": 31,
+      "js_gzip_kb_before_mount": 320,
+      "js_raw_kb_before_mount": 1051,
+      "i18n_early_keys": 0,
+      "settled_ms": 9911,
+      "js_files": 35,
+      "js_raw_kb": 1210,
+      "js_gzip_kb": 368,
+      "requests": 49,
+      "api_requests": 4,
+      "duplicate_api_requests": 0,
+      "failures": 0,
+      "_diag": {
+        "shifts": [
+          {
+            "t": 10293,
+            "v": 0.0137,
+            "src": [
+              "div.mx-auto.w-full.px-4"
+            ]
+          },
+          {
+            "t": 4472,
+            "v": 0.0003,
+            "src": [
+              "?"
+            ]
+          },
+          {
+            "t": 5059,
+            "v": 0.0002,
+            "src": [
+              "?"
+            ]
+          },
+          {
+            "t": 5325,
+            "v": 0,
+            "src": [
+              "a.relative.inline-flex.h-11",
+              "a.relative.inline-flex.h-11"
+            ]
+          }
+        ],
+        "i18n_early": [],
+        "scripts": [
+          "index-DESKbh6A.js 95K/29Kgz",
+          "rolldown-runtime-XKyaHtl9.js 1K/0Kgz",
+          "auth-oNLlUegx.js 4K/2Kgz",
+          "dist-ruz7Iqj7.js 3K/1Kgz",
+          "vendor-icons-B5pdFkzv.js 35K/11Kgz",
+          "dist-D-6sUISZ.js 9K/3Kgz",
+          "preload-helper-7y9sWmk5.js 2K/1Kgz",
+          "vendor-router-CaIUxZIb.js 108K/35Kgz",
+          "dist-C22EIZXo.js 48K/17Kgz",
+          "utils-CteB7CZq.js 174K/50Kgz",
+          "vendor-tslib-Tae09705.js 1K/1Kgz",
+          "vendor-react-b2NgTULZ.js 214K/66Kgz",
+          "_app-Cwzg2k-3.js 0K/0Kgz",
+          "roles-4-8g8bUD.js 1K/0Kgz",
+          "supabase-Bcc-aVP5.js 0K/0Kgz",
+          "promotions-DVS9q_N7.js 8K/3Kgz",
+          "dist-CQFmqTXO.js 12K/4Kgz",
+          "SiteShell-By9xT8X2.js 43K/13Kgz",
+          "features-leA9KCfm.js 5K/2Kgz",
+          "orgPicker-jQYrsdwL.js 3K/1Kgz",
+          "permissions-DcUsfnda.js 3K/1Kgz",
+          "navModel-CDTCniVo.js 4K/1Kgz",
+          "cta-DYmd7K8P.js 3K/1Kgz",
+          "Status-Bf9sJvsr.js 1K/1Kgz",
+          "Field-BMzyDwnx.js 3K/1Kgz",
+          "ApiErrorState-BrCvkxDc.js 1K/1Kgz",
+          "Controls-BtPHUrMx.js 13K/4Kgz",
+          "rules-COspvT0Q.js 41K/12Kgz",
+          "hooks-ARzEXCxk.js 2K/1Kgz",
+          "vendor-supabase-C5tSYGPp.js 208K/53Kgz",
+          "data-P5tf8H4-.js 7K/3Kgz",
+          "me.ar-Bwr2khIG.js 9K/3Kgz",
+          "engine.ar-w0QVGGqe.js 3K/1Kgz",
+          "flow.ar-DNbPZ13N.js 8K/3Kgz",
+          "ar-app-BFLu5WyS.js 139K/39Kgz"
+        ],
+        "api": [
+          "+2979 GET rest/rulebook_versions?is_active [*]",
+          "+2979 GET rest/rules?rulebook_versions.is_active [*,rulebook_versions!inner(is_active)]",
+          "+2979 GET rest/rule_packs [*]",
+          "+2979 GET rest/regulatory_sources [*]"
+        ]
+      }
+    },
+    "/pricing": {
+      "ttfb_ms": 10,
+      "fcp_ms": 3596,
+      "dcl_ms": 1959,
+      "lcp_ms": 3596,
+      "app_mounted_ms": 2876,
+      "cls": 0.0711,
+      "js_files_before_mount": 26,
+      "js_gzip_kb_before_mount": 303,
+      "js_raw_kb_before_mount": 1000,
+      "i18n_early_keys": 0,
+      "settled_ms": 5370,
+      "js_files": 30,
+      "js_raw_kb": 1159,
+      "js_gzip_kb": 351,
+      "requests": 41,
+      "api_requests": 1,
+      "duplicate_api_requests": 0,
+      "failures": 0,
+      "_diag": {
+        "shifts": [],
+        "i18n_early": [],
+        "scripts": [
+          "index-DESKbh6A.js 95K/29Kgz",
+          "rolldown-runtime-XKyaHtl9.js 1K/0Kgz",
+          "auth-oNLlUegx.js 4K/2Kgz",
+          "dist-ruz7Iqj7.js 3K/1Kgz",
+          "vendor-icons-B5pdFkzv.js 35K/11Kgz",
+          "dist-D-6sUISZ.js 9K/3Kgz",
+          "preload-helper-7y9sWmk5.js 2K/1Kgz",
+          "vendor-router-CaIUxZIb.js 108K/35Kgz",
+          "dist-C22EIZXo.js 48K/17Kgz",
+          "utils-CteB7CZq.js 174K/50Kgz",
+          "vendor-tslib-Tae09705.js 1K/1Kgz",
+          "vendor-react-b2NgTULZ.js 214K/66Kgz",
+          "_app-Cwzg2k-3.js 0K/0Kgz",
+          "supabase-Bcc-aVP5.js 0K/0Kgz",
+          "roles-4-8g8bUD.js 1K/0Kgz",
+          "promotions-DVS9q_N7.js 8K/3Kgz",
+          "dist-CQFmqTXO.js 12K/4Kgz",
+          "SiteShell-By9xT8X2.js 43K/13Kgz",
+          "features-leA9KCfm.js 5K/2Kgz",
+          "orgPicker-jQYrsdwL.js 3K/1Kgz",
+          "permissions-DcUsfnda.js 3K/1Kgz",
+          "navModel-CDTCniVo.js 4K/1Kgz",
+          "cta-DYmd7K8P.js 3K/1Kgz",
+          "pricing-CeSZEUvJ.js 0K/0Kgz",
+          "PricingPage-CqFkTenw.js 18K/5Kgz",
+          "vendor-supabase-C5tSYGPp.js 208K/53Kgz"
+        ],
+        "api": [
+          "+3669 POST rest/rpc/plan_catalog"
+        ]
+      }
+    },
+    "journey:owner": {
+      "login": {
+        "login_to_url_ms": 710,
+        "login_to_home_ms": 1159,
+        "login_to_usable_ms": 1851,
+        "api_requests": 12,
+        "duplicate_api_requests": 0,
+        "failures": 0,
+        "_api": [
+          "+215 POST functions/demo-login",
+          "+481 POST auth/verify",
+          "+912 GET rest/organizations [*,org_members(*)]",
+          "+912 GET rest/personal_workspaces [*]",
+          "+913 GET rest/org_members?user_id [org_id,role,access_status]",
+          "+1141 GET rest/user_roles?user_id,role [role]",
+          "+1216 GET rest/org_settings?org_id [*]",
+          "+1216 HEAD rest/promotions?org_id,assigned_reviewer_id,review_status [id]",
+          "+1332 GET rest/notifications [*]",
+          "+1400 POST rest/rpc/workspace_overview",
+          "+1400 GET rest/promotions?org_id",
+          "+1538 POST rest/rpc/my_subscription"
+        ],
+        "_runs": [
+          "1159/1851/12/0/",
+          "969/1774/12/0/"
+        ]
+      },
+      "steps": {
+        "nav-promotions": {
+          "url_ms": 259,
+          "ready_ms": 262,
+          "settle_ms": 933,
+          "api_requests": 4,
+          "duplicate_api_requests": 0,
+          "failures": 0,
+          "_runs": [
+            "199/868/4/0/",
+            "262/933/4/0/"
+          ],
+          "_api": [
+            "+431 GET rest/saved_views?scope [*]",
+            "+431 GET rest/promotions?is_demo [*]",
+            "+669 GET rest/submissions?id",
+            "+670 GET rest/products?id [id,name_ar,name_en,status]"
+          ],
+          "_url": "/promotions"
+        },
+        "nav-new": {
+          "url_ms": 180,
+          "ready_ms": 198,
+          "settle_ms": 916,
+          "api_requests": 8,
+          "duplicate_api_requests": 0,
+          "failures": 0,
+          "_runs": [
+            "179/869/8/0/",
+            "198/916/8/0/"
+          ],
+          "_api": [
+            "+525 GET rest/profiles?id [*]",
+            "+525 POST rest/rpc/my_usage",
+            "+528 GET rest/organizations?id [*]",
+            "+528 GET rest/org_members?org_id [*]",
+            "+528 GET rest/org_invites?org_id,accepted_at,revoked_at [*]",
+            "+528 GET rest/campaigns?org_id [*]",
+            "+528 GET rest/submissions?org_id",
+            "+528 GET rest/products?org_id [*]"
+          ],
+          "_url": "/new"
+        },
+        "nav-queue": {
+          "url_ms": 219,
+          "ready_ms": 236,
+          "settle_ms": 1030,
+          "api_requests": 7,
+          "duplicate_api_requests": 0,
+          "failures": 0,
+          "_runs": [
+            "236/1030/7/0/",
+            "178/970/7/0/"
+          ],
+          "_api": [
+            "+410 GET rest/promotions?review_status,org_id [*]",
+            "+633 GET rest/products?id [id,name_ar,name_en]",
+            "+633 GET rest/org_members?org_id [user_id,display_name,email]",
+            "+633 GET rest/submissions?id [id,version_no,user_id,overall_status]",
+            "+633 GET rest/analysis_runs?submission_id [id,submission_id,started_at]",
+            "+633 GET rest/org_settings?org_id [org_id,review_sla_business_days,weekend_days]",
+            "+853 GET rest/findings?run_id"
+          ],
+          "_url": "/queue"
+        },
+        "dashboard#revisit": {
+          "url_ms": 298,
+          "ready_ms": 335,
+          "settle_ms": 335,
+          "api_requests": 0,
+          "duplicate_api_requests": 0,
+          "failures": 0,
+          "_runs": [
+            "335/335/0/0/",
+            "209/209/0/0/"
+          ],
+          "_api": [],
+          "_url": "/dashboard"
+        },
+        "i18n-early": {
+          "keys": []
+        }
+      },
+      "failures": 0,
+      "errors": []
+    }
+  },
+  "rule_code": "CNT-01",
+  "merged_at": "2026-11-29T17:43:53.296Z"
+}

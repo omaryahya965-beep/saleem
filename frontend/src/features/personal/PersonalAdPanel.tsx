@@ -1,15 +1,17 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Download, Info, RefreshCw } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { AlertTriangle, Download, Info, RefreshCw, Wand2 } from "lucide-react";
 import { useState } from "react";
-import { Button, Card, CardTitle, Dialog, toast } from "@/components/ui";
+import { Button, Dialog, toast } from "@/components/ui";
 import { useI18n } from "@/i18n";
-import { triggerAnalysis, type ReportBundle } from "@/lib/api/data";
+import type { ReportBundle } from "@/lib/api/data";
 import type { Promotion, VersionSummary } from "@/lib/api/promotions";
+import { CreatorLoop, personalResult, useRecheck, type LoopStage } from "./creator";
 
 /**
- * D211/D213: what a personal advertisement offers instead of the enterprise review workflow — its read-only
- * regulatory coverage (every supported authority, considered automatically), re-analysis, and downloading it. No approval exists here:
- * results are automated advice, unresolved findings are shown before a download, never hidden.
+ * D211/D213, CREATOR redesign (D249): what a personal advertisement offers instead of the enterprise review workflow
+ * — one strip that says where the ad stands in the loop (check → understand → fix → re-check) and offers the action
+ * that moves it forward: fix it, check it again, or download it. No approval exists here: results are automated
+ * advice, and unresolved findings are shown before a download, never hidden.
  */
 export function PersonalAdPanel({
   promotion: p,
@@ -21,33 +23,22 @@ export function PersonalAdPanel({
   report: ReportBundle | undefined;
 }) {
   const { t, lang } = useI18n();
-  const qc = useQueryClient();
+  const recheck = useRecheck();
   const [confirmDownload, setConfirmDownload] = useState(false);
   const unresolved = (report?.findings ?? []).filter(
     (f) =>
       (f.severity === "violation" || f.severity === "warning") &&
       !["resolved", "dismissed", "not_required", "corrected"].includes(String(f.status)),
   );
+  const r = personalResult({ current: latest });
   const done = latest?.status === "done";
-  const refresh = () => {
-    void qc.invalidateQueries({ queryKey: ["promotion", p.id] });
-    void qc.invalidateQueries({ queryKey: ["promotions"] });
-    void qc.invalidateQueries({ queryKey: ["personal"] });
-    void qc.invalidateQueries({ queryKey: ["report"] });
-    void qc.invalidateQueries({ queryKey: ["submission"] });
-  };
-
-  const reanalyze = useMutation({
-    mutationFn: async () => {
-      if (!latest) return;
-      if (!(await triggerAnalysis(latest.id))) throw new Error("start_failed");
-    },
-    onSuccess: () => {
-      toast.message(t("personalAd.reanalyzing"));
-      refresh();
-    },
-    onError: () => toast.error(t("personalAd.reanalyzeFailed")),
-  });
+  const needsFix = r.key === "needs_fixes" || r.key === "review";
+  const stage: LoopStage =
+    r.key === "running" || r.key === "unchecked" || r.key === "failed" || r.key === "none"
+      ? "check"
+      : needsFix
+        ? "fix"
+        : "understand";
   const download = async () => {
     setConfirmDownload(false);
     const s = report?.submission;
@@ -55,9 +46,9 @@ export function PersonalAdPanel({
       let blob: Blob;
       let name = (p.title || "saleem-ad").replace(/[\\/:*?"<>|]+/g, " ").trim();
       if (report?.mediaUrl) {
-        blob = await fetch(report.mediaUrl).then((r) => {
-          if (!r.ok) throw new Error("download");
-          return r.blob();
+        blob = await fetch(report.mediaUrl).then((res) => {
+          if (!res.ok) throw new Error("download");
+          return res.blob();
         });
         const ext = blob.type.includes("webm")
           ? "webm"
@@ -83,22 +74,46 @@ export function PersonalAdPanel({
       toast.error(t("personalAd.downloadFailed"));
     }
   };
+  const lead = needsFix
+    ? t("me.ad.leadFix", { n: unresolved.length })
+    : r.key === "ready"
+      ? t("me.ad.leadReady")
+      : r.key === "failed"
+        ? t("me.ad.leadFailed")
+        : t("me.ad.leadRunning");
 
   return (
-    <Card className="flex flex-col gap-4" data-testid="personal-ad-panel">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <CardTitle>{t("personalAd.panelTitle")}</CardTitle>
-          <p className="text-xs text-fg-muted">{t("personalAd.panelBody")}</p>
+    <section
+      className="flex flex-col gap-4 rounded-[20px] border border-border bg-surface p-5"
+      data-testid="personal-ad-panel"
+      aria-labelledby="personal-ad-title"
+    >
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-col gap-2">
+          <h2 id="personal-ad-title" className="font-bold text-ink">
+            {lead}
+          </h2>
+          <CreatorLoop at={stage} />
         </div>
         <div className="flex flex-wrap gap-2">
-          {done && (
+          {needsFix && (
+            <Button asChild icon={<Wand2 />} data-testid="personal-fix">
+              <Link to="/promotions/$id/fix" params={{ id: p.id }}>
+                {t("me.ad.fix")}
+              </Link>
+            </Button>
+          )}
+          {(done || r.key === "failed") && latest && (
             <Button
               variant="secondary"
-              size="sm"
               icon={<RefreshCw />}
-              loading={reanalyze.isPending}
-              onClick={() => reanalyze.mutate()}
+              loading={recheck.isPending}
+              onClick={() =>
+                recheck.mutate({
+                  versionId: latest.id,
+                  mode: r.key === "failed" ? "retry" : "again",
+                })
+              }
               data-testid="personal-reanalyze"
             >
               {t("personalAd.reanalyze")}
@@ -106,7 +121,7 @@ export function PersonalAdPanel({
           )}
           {latest && (
             <Button
-              size="sm"
+              variant={needsFix ? "ghost" : r.key === "ready" ? "primary" : "secondary"}
               icon={<Download />}
               onClick={() => (unresolved.length ? setConfirmDownload(true) : void download())}
               data-testid="personal-download"
@@ -117,7 +132,7 @@ export function PersonalAdPanel({
         </div>
       </div>
       <p
-        className="flex items-start gap-2 text-xs leading-relaxed text-fg-muted"
+        className="flex items-start gap-2 border-t border-border pt-3 text-xs leading-relaxed text-fg-muted"
         data-testid="personal-advisory"
       >
         <Info aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
@@ -149,15 +164,23 @@ export function PersonalAdPanel({
             {t("personalAd.downloadWarnNote")}
           </p>
           <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="ghost" onClick={() => setConfirmDownload(false)}>
-              {t("personalAd.fixFirst")}
-            </Button>
+            {needsFix ? (
+              <Button asChild variant="ghost">
+                <Link to="/promotions/$id/fix" params={{ id: p.id }}>
+                  {t("personalAd.fixFirst")}
+                </Link>
+              </Button>
+            ) : (
+              <Button variant="ghost" onClick={() => setConfirmDownload(false)}>
+                {t("personalAd.fixFirst")}
+              </Button>
+            )}
             <Button onClick={() => void download()} data-testid="download-anyway">
               {t("personalAd.downloadAnyway")}
             </Button>
           </div>
         </div>
       </Dialog>
-    </Card>
+    </section>
   );
 }

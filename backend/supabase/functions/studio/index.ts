@@ -1,13 +1,19 @@
 // SALEEM AI Studio (D207). POST { draft_id, action: "estimate" | "script" | "scene" | "review", provider?, scene_index?, note? }
 // with the caller's JWT. The provider is always chosen explicitly by the user:
 //   - "template": deterministic script from the brief, no AI request, no quota;
-//   - "gemini":   ONE structured request (no automatic retry), quota-checked per organisation and capability, validated
-//                 against invented claims; usage recorded in ai_usage.
+//   - "gemini" (the AI option; "ai" is accepted too): the provider chain — at most one structured request per
+//                 configured model (Gemini primary, Gemini fallback, OpenAI), metered once per draft (C1, capability
+//                 «script», ref = draft id; ≤ 20 generations per draft), validated against invented claims. The
+//                 provider that actually answered is recorded (script_provider, ai_usage).
 // "review" runs the deterministic claims engine on the script (no AI request). Nothing here creates an advertisement.
 import { serviceClient, userClient } from "../_shared/clients.ts";
 import { corsHeaders, json, log } from "../_shared/http.ts";
-import { config, hasGeminiKey } from "../_shared/providers/index.ts";
-import { TEXT_PRICES, textCost } from "../_shared/pipeline/cost.ts";
+import { aiChain } from "../_shared/providers/index.ts";
+import { Ledger } from "../_shared/providers/ledger.ts";
+import { ProviderError } from "../_shared/providers/types.ts";
+import { SchemaError } from "../_shared/pipeline/schema.ts";
+import { priceEnvName, priceOf } from "../_shared/pipeline/cost.ts";
+import { reserve, settle } from "../_shared/usage.ts";
 import {
   STUDIO_INSTRUCTIONS,
   STUDIO_SCHEMA,
@@ -33,7 +39,7 @@ Deno.serve(async (req: Request) => {
   const body = await req.json().catch(() => ({}));
   const draftId = typeof body.draft_id === "string" ? body.draft_id : null;
   const action = ["estimate", "script", "scene", "review"].includes(body.action) ? body.action : "estimate";
-  const provider = body.provider === "gemini" ? "gemini" : "template";
+  const provider = body.provider === "gemini" || body.provider === "ai" ? "ai" : "template";
   if (!draftId) return json({ error: "code:draft_required" }, 400);
 
   const db = userClient(token);
@@ -46,14 +52,17 @@ Deno.serve(async (req: Request) => {
   if (allowed !== true) return json({ error: "code:forbidden" }, 403);
 
   const brief = normalizeBrief(draft.brief);
-  const model = config(env).llmModel;
-  const price = TEXT_PRICES[model] ? { input: TEXT_PRICES[model]!.input, output: TEXT_PRICES[model]!.output } : null;
+  const chain = aiChain(env);
+  const model = chain?.primary?.model ?? null;
+  // Today's price of the primary model (PRICE_<MODEL> override, dated price changes); null when unverified.
+  const listed = model ? priceOf(model, env(priceEnvName(model))) : null;
+  const price = listed ? { input: listed.input, output: listed.output } : null;
   const now = () => new Date().toISOString();
 
   if (action === "estimate") {
     const { data: allowance } = await db.rpc("ai_allowance", { _org: draft.org_id, _capability: "script" });
     return json({
-      providers: { template: { configured: true }, gemini: { configured: hasGeminiKey(env), model } },
+      providers: { template: { configured: true }, gemini: { configured: Boolean(chain), model, provider: chain?.primary?.provider ?? null } },
       estimate: { ...estimateScriptCost(buildStudioPrompt(brief), price), model },
       allowance,
     });
@@ -91,16 +100,11 @@ Deno.serve(async (req: Request) => {
     return json({ script, provider: "template" });
   }
 
-  // Gemini: configured, allowed, within quota and demo cap, claimed atomically.
-  if (!hasGeminiKey(env)) return json({ error: "code:provider_not_configured" }, 503);
-  const { data: allowance } = await db.rpc("ai_allowance", { _org: draft.org_id, _capability: "script" });
-  if (!(allowance as { ok?: boolean } | null)?.ok) return json({ error: "code:quota_exhausted", allowance }, 429);
-  const { data: isDemo } = await admin.rpc("is_demo_sandbox_user", { _user: me.user.id });
-  if (isDemo === true) {
-    const { data: used } = await admin.rpc("demo_ai_runs_today");
-    if (Number(used ?? 0) >= Number(env("DEMO_AI_DAILY_LIMIT") ?? 40)) return json({ error: "code:demo_quota" }, 429);
-  }
+  // AI: configured, within the draft's attempt cap, metered (C1), claimed atomically.
+  if (!chain) return json({ error: "code:provider_not_configured" }, 503);
   if (draft.attempts >= 20) return json({ error: "code:too_many_attempts" }, 429);
+  const reserved = await reserve(admin, env, { capability: "script", user: me.user.id, org: draft.org_id ?? null, ref: draftId });
+  if (!reserved.ok) return json({ error: reserved.code }, reserved.status);
   const previous = draft.status;
   const { data: claimed } = await admin.from("studio_drafts")
     .update({ status: "generating", attempts: draft.attempts + 1, error_code: null, updated_at: now() })
@@ -108,40 +112,45 @@ Deno.serve(async (req: Request) => {
   if (!claimed) return json({ error: "code:job_in_progress" }, 409);
 
   const prompt = buildStudioPrompt(brief, action === "scene" && current ? { index: sceneIndex!, current, note: String(body.note ?? "") } : undefined);
+  const ledger = new Ledger();
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-      method: "POST",
-      signal: controller.signal,
-      headers: { "x-goog-api-key": env("GEMINI_API_KEY")!.trim(), "Content-Type": "application/json" },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: STUDIO_INSTRUCTIONS }] },
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
-        generationConfig: { responseMimeType: "application/json", responseSchema: STUDIO_SCHEMA, temperature: 0.6 },
-      }),
-    }).finally(() => clearTimeout(timer));
-    if (!res.ok) throw new StudioError(res.status === 429 ? "provider_quota" : res.status === 503 ? "overloaded" : "provider_error");
-    const payload = await res.json();
-    const text = payload?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "";
-    let script = validateScript(JSON.parse(text), brief);
+    const res = await chain.generate({
+      operation: "script", system: STUDIO_INSTRUCTIONS, parts: [{ text: prompt }], schema: STUDIO_SCHEMA as unknown as Record<string, unknown>,
+      parse: (raw) => validateScript(raw, brief), temperature: 0.6, deadline: Date.now() + TIMEOUT_MS, rounds: 1, schemaRetries: 0,
+    }, ledger);
+    let script = res.data;
     if (action === "scene" && current) {
       const replacement = script.scenes[sceneIndex!] ?? script.scenes[0]!;
       script = { ...current, scenes: current.scenes.map((s, i) => (i === sceneIndex ? { ...replacement, index: i, start: s.start, duration: s.duration } : s)) };
     }
-    const usage = {
-      input_tokens: payload?.usageMetadata?.promptTokenCount ?? 0,
-      output_tokens: (payload?.usageMetadata?.candidatesTokenCount ?? 0) + (payload?.usageMetadata?.thoughtsTokenCount ?? 0),
-      cached_input_tokens: payload?.usageMetadata?.cachedContentTokenCount ?? 0,
-    };
-    const cost = textCost(payload?.modelVersion ?? model, usage, env(`PRICE_${model.toUpperCase().replace(/[^A-Z0-9]/g, "_")}`));
-    await admin.from("ai_usage").insert({ org_id: draft.org_id, user_id: me.user.id, capability: "script", provider: "gemini", model: payload?.modelVersion ?? model, units: 1, est_cost_usd: cost, ref_id: draftId });
-    await admin.from("studio_drafts").update({ script, review: null, status: "script_ready", script_provider: "gemini", updated_at: now() }).eq("id", draftId);
-    return json({ script, provider: "gemini", usage: { ...usage, cost_usd: cost } });
+    const cost = ledger.cost(env);
+    await settle(admin, env, reserved.reservation, { status: "succeeded", ledger });
+    // studio_drafts.script_provider allows gemini | template | manual (contract change requested for openai): an
+    // OpenAI answer is stored as null there, never as «gemini»; ai_usage records the provider that answered.
+    await admin.from("studio_drafts").update({ script, review: null, status: "script_ready", script_provider: res.provider === "gemini" ? "gemini" : null, updated_at: now() }).eq("id", draftId);
+    return json({ script, provider: res.provider, model: res.model, fallback: res.fallback, usage: { ...res.usage, cost_usd: cost } });
   } catch (e) {
-    const code = e instanceof StudioError ? e.code : e instanceof DOMException && e.name === "AbortError" ? "timeout" : e instanceof SyntaxError ? "schema" : "provider_error";
-    log("studio_failed", { draft: draftId, code });
+    const code = e instanceof StudioError ? e.code : e instanceof SchemaError ? "schema" : e instanceof ProviderError ? providerCode(e) : "provider_error";
+    log("studio_failed", { draft: draftId, code, attempts: ledger.attempts });
+    await settle(admin, env, reserved.reservation, { status: "failed", ledger, failure: code });
     await admin.from("studio_drafts").update({ status: previous === "brief" ? "failed" : previous, error_code: code, updated_at: now() }).eq("id", draftId);
     return json({ error: `code:${code}` }, code === "provider_quota" ? 429 : 502);
   }
 });
+
+/** Provider failure → the existing studio error codes (provider_quota, overloaded, timeout, provider_error). */
+function providerCode(e: ProviderError): string {
+  switch (e.info?.code) {
+    case "insufficient_quota":
+    case "rate_limited":
+      return "provider_quota";
+    case "overloaded":
+      return "overloaded";
+    case "provider_down":
+      return "timeout";
+    case "safety_blocked":
+      return "safety_blocked";
+    default:
+      return "provider_error";
+  }
+}

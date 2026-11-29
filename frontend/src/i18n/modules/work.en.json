@@ -1,0 +1,183 @@
+{
+  "work": {
+    "internalRules": {
+      "noTextLayer": "This PDF ({n} pages) has no readable text (it looks like scanned images). Paste the policy text into the field instead.",
+      "unsupportedType": "Unsupported file type. Upload a PDF with a text layer or a text file (TXT/MD), or paste the text. For Word files, save them as PDF first."
+    },
+    "dashboard": {
+      "eyebrow": "Organisation workspace",
+      "subtitle": "What needs your attention now, and the state of the organisation's ads and reviews."
+    },
+    "nav": {
+      "dashboard": "Home",
+      "promotions": "Ads",
+      "new": "New ad",
+      "queue": "Reviews",
+      "archive": "Check archive",
+      "rules": "Rules guide",
+      "companyRules": "Company policies",
+      "claims": "Approved claims",
+      "disclaimers": "Disclosures",
+      "products": "Products",
+      "ask": "Ask SALEEM",
+      "team": "Team",
+      "roles": "Roles & permissions",
+      "features": "Organisation settings",
+      "billing": "Plan and billing",
+      "analytics": "Analytics",
+      "audit": "Audit log",
+      "group": {
+        "work": "Work",
+        "compliance": "References",
+        "organization": "Organisation",
+        "tracking": "Tracking"
+      }
+    },
+    "home": {
+      "eyebrow": "Organisation workspace",
+      "youAre": "Your role: {role}",
+      "readOnly": "Read-only",
+      "title": {
+        "manager": "Needs your attention",
+        "reviewer": "My reviews",
+        "legal": "Referrals awaiting your opinion",
+        "maker": "Ads that need action from you",
+        "viewer": "Latest decisions"
+      },
+      "empty": {
+        "manager": "Nothing is waiting for you: every review is assigned and on time.",
+        "reviewer": "No reviews are assigned to you right now.",
+        "legal": "No referrals are waiting for your opinion.",
+        "maker": "Nothing needs action from you. Start a new ad when you are ready.",
+        "viewer": "No decisions on the organisation’s ads yet.",
+        "partner": "Nothing needs action from you. Submit your next ad through your partner link."
+      },
+      "reason": {
+        "overdue": "Overdue",
+        "unassigned": "Awaiting assignment",
+        "escalated": "Referred to legal",
+        "awaiting": "Awaiting decision",
+        "resubmitted": "Resubmitted",
+        "assigned": "Assigned to you",
+        "verify": "Conditions to verify",
+        "legalOpen": "Awaiting your opinion",
+        "changes": "Changes requested",
+        "conditional": "Conditionally approved",
+        "drafts": "Draft not submitted",
+        "decided": "Decision"
+      },
+      "all": "All",
+      "due": "Due {date}",
+      "more": "and {n} more in the list",
+      "allAds": "All ads",
+      "openQueue": "All reviews",
+      "workload": "Open cases per member",
+      "workloadEmpty": "No one has open cases.",
+      "decisions": "Latest decisions on your ads",
+      "loadError": "Could not load the organisation’s ads.",
+      "unassignedHint": "Ads in the organisation awaiting assignment by the compliance lead or an admin: {n}",
+      "latest": "Latest ads in the organisation",
+      "hello": "Welcome, {name}",
+      "headline": {
+        "manager": "Compliance overview",
+        "reviewer": "Your reviews",
+        "legal": "Legal referrals",
+        "maker": "Your ads",
+        "viewer": "Decision tracking",
+        "externalReviewer": "Ads shared with you"
+      },
+      "submitted": "submitted {date}",
+      "pipeline": "Where the organisation's ads stand",
+      "pipelineMine": "Where your ads stand",
+      "pipelineTotal": "{n} ads",
+      "pipelineEmpty": "No ads yet.",
+      "stage": {
+        "draft": "Drafts",
+        "review": "In review",
+        "changes": "Changes requested",
+        "approved": "Approved",
+        "rejected": "Rejected",
+        "other": "Other"
+      },
+      "plan": "Plan",
+      "trialEnds": "Trial ends {date}",
+      "seats": "Seats in use",
+      "checksMonth": "Checks this month",
+      "managePlan": "Manage plan",
+      "manageTeam": "Manage team"
+    },
+    "shell": {
+      "workspace": "Workspace",
+      "switchTo": "Switch to",
+      "personal": "My personal space",
+      "demoSwitch": "Try another role",
+      "demoIndividual": "Individual user",
+      "demoSwitching": "Switching…",
+      "demoError": "Could not switch. Please try again.",
+      "nav": {
+        "dashboard": "Home",
+        "new": "Check an ad",
+        "promotions": "My ads",
+        "studio": "SALEEM Studio",
+        "ask": "Ask SALEEM",
+        "rules": "Rules guide",
+        "billing": "Plan and usage",
+        "settings": "Settings"
+      },
+      "back": "Back to {section}",
+      "personalSub": "Individual account",
+      "planChecks": "{used} of {limit} checks this month",
+      "planChecksUnlimited": "{used} checks this month",
+      "planUpgrade": "Upgrade",
+      "planManage": "Manage",
+      "planLabel": "Your plan",
+      "queueBadge": "{n} waiting for you",
+      "switchWorkspace": "Switch workspace",
+      "pageTitle": "{page} · SALEEM",
+      "group": {
+        "personal": "My workspace",
+        "personalAccount": "Account"
+      }
+    },
+    "team": {
+      "seats": "{used} of {limit} seats in use",
+      "full": "All seats are taken.",
+      "upgrade": "Upgrade plan",
+      "title": "Team",
+      "invite": "Invite member",
+      "seatsUnlimited": "{used} seats in use (no cap on your plan)",
+      "seatsNote": "Every internal member and every open invitation takes a seat; external partners never do.",
+      "fullPartners": "Your plan's seats are full: you can invite external partners only, or upgrade the plan.",
+      "seatsLeft": "{n} seats left on your plan.",
+      "byRole": "Members by role",
+      "search": "Search by name or email",
+      "noMatch": "No members match.",
+      "you": "You",
+      "roleOff": "off",
+      "removeConfirm": "Remove {name} from the organisation? They lose access immediately.",
+      "noInvites": "No open invitations",
+      "noInvitesBody": "Invitations you send appear here until they are accepted or expire.",
+      "inviteBody": "Send the invitation link to your colleague; they join with the role you choose.",
+      "inviteAnother": "Invite someone else"
+    },
+    "features": {
+      "planHidden": "Not included in your current plan: {names}.",
+      "compare": "Compare plans"
+    },
+    "settings": {
+      "subtitle": "Your organisation's settings in one place: general details, and the features you turn on for your team. Every feature is off by default and the server enforces each one.",
+      "general": "General",
+      "related": "Related administration",
+      "sections": "Settings sections",
+      "relatedHint": {
+        "team": "Members, invitations and seats",
+        "roles": "What each role can do",
+        "companyRules": "Your company's own rules",
+        "billing": "Plan and invoices"
+      }
+    },
+    "queue": {
+      "ad": "Ad"
+    }
+  }
+}

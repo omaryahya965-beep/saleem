@@ -1,5 +1,5 @@
-// Classifies AI provider (Gemini) failures into stable codes with Arabic/English messages.
-// Pure module: used by Edge Functions and unit tests.
+// Classifies AI provider (Gemini, OpenAI) failures into stable codes with Arabic/English messages, and says how the
+// provider chain reacts to each code (failoverAction). Pure module: used by Edge Functions and unit tests.
 
 export type ProviderErrorCode =
   | "missing_key" // Key not set in environment
@@ -11,12 +11,15 @@ export type ProviderErrorCode =
   | "bad_request" // 400 — e.g. unsupported audio format, missing parameter
   | "overloaded" // 503 UNAVAILABLE: the model is under high demand (Google says usually temporary)
   | "provider_down" // other 5xx, timeouts, network errors
+  | "safety_blocked" // the provider refused the content for safety reasons: never bypassed by switching provider
+  | "unsupported_capability" // this provider/model cannot take the input (e.g. a media type): the next one is tried
+  | "invalid_output" // the answer stayed schema-invalid on every provider tried
   | "unknown";
 
 export interface ProviderErrorInfo {
   code: ProviderErrorCode;
   status: number | null;
-  /** OpenAI error.type / error.code (never contains secrets). */
+  /** Provider error.type / error.code (never contains secrets). */
   type: string | null;
   requestId: string | null;
   /** Provider message, truncated; safe to log server-side. */
@@ -36,6 +39,8 @@ export function classifyProviderError(status: number | null, body: string, reque
   let code: ProviderErrorCode;
   // Google reports a bad/expired key as HTTP 400 INVALID_ARGUMENT with reason API_KEY_INVALID.
   if (status === 401 || /API_KEY_INVALID|API key not valid|API key expired/i.test(body)) code = "invalid_key";
+  // OpenAI moderation refusals (HTTP 400 content_policy_violation). Never retried on another provider.
+  else if (status === 400 && (type === "content_policy_violation" || /content[_ ]policy|safety system/i.test(message))) code = "safety_blocked";
   else if (status === 403) code = "no_access";
   else if (status === 404 || (status === 400 && /is not supported for generateContent|models\/\S+ is not found/i.test(body))) code = "model_not_found";
   // Google: per-minute limits are transient; daily/zero/billing quota is not.
@@ -67,8 +72,8 @@ export const PROVIDER_ERROR_MESSAGES: Record<ProviderErrorCode, { ar: string; en
     en: "The configured model is not available or does not support this analysis.",
   },
   insufficient_quota: {
-    ar: "نفدت حصة الاستخدام المتاحة لمزوّد التحليل (Gemini). أعد المحاولة بعد تجدد الحصة اليومية أو بعد رفع الحد. ملفك محفوظ.",
-    en: "The analysis provider (Gemini) usage quota or credit is exhausted. Retry after the daily quota resets or the limit is raised. Your file is kept.",
+    ar: "نفدت حصة الاستخدام المتاحة لدى مزوّدي التحليل. أعد المحاولة بعد تجدد الحصة اليومية أو بعد رفع الحد. ملفك محفوظ.",
+    en: "The analysis providers' usage quota or credit is exhausted. Retry after the daily quota resets or the limit is raised. Your file is kept.",
   },
   rate_limited: {
     ar: "مزوّد التحليل مشغول حالياً. أعد المحاولة بعد دقيقة.",
@@ -79,8 +84,20 @@ export const PROVIDER_ERROR_MESSAGES: Record<ProviderErrorCode, { ar: string; en
     en: "The analysis provider rejected the file (unsupported format or settings). Try another file or retry.",
   },
   overloaded: {
-    ar: "خدمة Gemini مزدحمة حالياً بسبب ضغط مرتفع لدى Google، ولم تنجح المحاولات التلقائية. ملفك محفوظ؛ أعد المحاولة بعد دقيقة.",
-    en: "Gemini is overloaded right now (high demand at Google) and the automatic retries did not succeed. Your file is kept; retry in a minute.",
+    ar: "مزوّدو الذكاء الاصطناعي مزدحمون حالياً، ولم تنجح المحاولات التلقائية ولا المزوّد البديل. ملفك محفوظ؛ أعد المحاولة بعد دقيقة.",
+    en: "The AI providers are overloaded right now; neither the automatic retries nor the fallback provider succeeded. Your file is kept; retry in a minute.",
+  },
+  safety_blocked: {
+    ar: "رفض مزوّد التحليل هذا المحتوى وفق سياسات السلامة لديه. لم يُرسل إلى مزوّد آخر؛ يلزم فحصه بشرياً.",
+    en: "The analysis provider declined this content under its safety policy. It was not sent to another provider; a human review is required.",
+  },
+  unsupported_capability: {
+    ar: "لا يدعم أي مزوّد متاح هذا النوع من المحتوى أو هذه العملية.",
+    en: "No configured provider supports this content type or operation.",
+  },
+  invalid_output: {
+    ar: "لم يُرجع مزوّد التحليل نتيجة صالحة ضمن المحاولات المسموح بها، ولم تُنشأ نتائج غير مؤكدة.",
+    en: "The analysis provider returned no valid result within the allowed attempts; no ungrounded findings were produced.",
   },
   provider_down: {
     ar: "خدمة الذكاء الاصطناعي غير متاحة مؤقتًا. حاول مرة أخرى.",
@@ -94,3 +111,30 @@ export const PROVIDER_ERROR_MESSAGES: Record<ProviderErrorCode, { ar: string; en
 
 /** Value stored in submissions.error_message; the UI translates `code:` values. */
 export const errorToken = (code: ProviderErrorCode) => `code:provider_${code}`;
+
+/**
+ * How the provider chain reacts to a classified failure:
+ * - stop: permanent for this input everywhere (bad input, safety refusal): thrown at once, never sent to another provider;
+ * - skip_provider: the provider's credentials or project are unusable, so its other models are skipped too;
+ * - skip_model: this model cannot serve the request (quota exhausted, unknown model, missing capability): next link;
+ * - transient: overload, outage, timeout, network error, per-minute rate limit: next link, and again in a later round.
+ */
+export type FailoverAction = "stop" | "skip_provider" | "skip_model" | "transient";
+
+export function failoverAction(code: ProviderErrorCode): FailoverAction {
+  switch (code) {
+    case "bad_request":
+    case "safety_blocked":
+      return "stop";
+    case "missing_key":
+    case "invalid_key":
+    case "no_access":
+      return "skip_provider";
+    case "insufficient_quota":
+    case "model_not_found":
+    case "unsupported_capability":
+      return "skip_model";
+    default:
+      return "transient";
+  }
+}

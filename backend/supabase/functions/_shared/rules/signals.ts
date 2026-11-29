@@ -2,6 +2,7 @@
 // signals come back in the model output and are accepted only from this fixed list.
 import type { AnalysisContext, ExtractedText } from "../types.ts";
 import { extractNumbers } from "./numbers.ts";
+import { affirmed } from "./arabic.ts";
 import * as L from "./lexicon/sa_finance.ts";
 
 export const MODEL_SIGNALS = [
@@ -27,7 +28,7 @@ export function computeSignals(
     if (L.hit(L.ABBREVIATION, t.text)) out.add("abbreviation_present");
     if (L.hit(L.SAMA_NAME, n)) out.add("sama_name_mentioned");
     if (L.hit(L.PAST_PERFORMANCE, n)) out.add("past_performance_mentioned");
-    if (L.hit(L.PAID_PARTNERSHIP, n)) out.add("paid_partnership_mentioned");
+    if (affirmed(L.PAID_PARTNERSHIP, n)) out.add("paid_partnership_mentioned");
     if (L.hit(L.SUPERLATIVE, n)) out.add("superlative_or_guarantee");
     if (L.hit(L.CONTEST, n)) out.add("contest_or_prize");
     if (L.hit(L.DISCOUNT, n)) out.add("discount_sale");

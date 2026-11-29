@@ -67,6 +67,8 @@ on conflict (submission_id) do nothing;
 -- 8. v2 rulebook release (copies the v1 rules above into 2026.11-v2 and activates it; idempotent, D89)
 select public.v2_publish_rulebook();
 select public.v2_rule_scope_fixes(); -- D171: MAW-03/04 scoped to creator advertising
+select public.c3_fix_rule_metadata(); -- C3: official Mawthooq/GMedia links, COM-01 official text (no state change)
+select public.reg_apply_rule_source_verification(); -- D246/REG: verified sources for the seeded rules (idempotent)
 
 -- 9. Seal demo compliance logs that a fresh database created after the sealing migration ran (v1 input).
 update public.compliance_logs set report_hash = public.compute_report_hash(submission_id) where report_hash is null;

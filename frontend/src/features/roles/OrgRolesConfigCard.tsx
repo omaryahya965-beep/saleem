@@ -12,6 +12,7 @@ import {
   IMMUTABLE_ROLES,
 } from "@/lib/roleConfig";
 import { supabase } from "@/lib/supabase";
+import { errorCode } from "@/lib/api/features";
 
 interface OrgRolesConfigCardProps {
   orgId: string;
@@ -42,18 +43,16 @@ export function OrgRolesConfigCard({ orgId, myRole }: OrgRolesConfigCardProps) {
   const currentFeatures = (settings.data?.features ?? {}) as Record<string, unknown>;
   const enabledRoles = getEnabledRoles(currentFeatures, members);
 
+  // D241: one atomic server call (owner and roles members hold stay enabled; the server enforces the list on invites
+  // and role changes). No read-modify-write of org_settings.features, which could overwrite another flag.
   const saveRoles = useMutation({
     mutationFn: async (newRoles: OrgRole[]) => {
-      const updatedFeatures = {
-        ...currentFeatures,
-        enabled_roles: newRoles,
-      };
-      const { error } = await supabase
-        .from("org_settings")
-        .update({ features: updatedFeatures })
-        .eq("org_id", orgId);
+      const { data, error } = await supabase.rpc("set_enabled_roles", {
+        _org: orgId,
+        _roles: newRoles,
+      });
       if (error) throw error;
-      return updatedFeatures;
+      return data;
     },
     onSuccess: () => {
       toast.success(t("rolesConfig.saveSuccess"));
@@ -61,7 +60,7 @@ export function OrgRolesConfigCard({ orgId, myRole }: OrgRolesConfigCardProps) {
       void qc.invalidateQueries({ queryKey: ["org-members-roles", orgId] });
     },
     onError: (err) => {
-      toast.error((err as Error).message || t("errors.generic"));
+      toast.error(t(`quota.${errorCode(err)}` as TKey));
     },
   });
 

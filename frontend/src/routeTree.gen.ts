@@ -15,14 +15,18 @@ import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppAnalyticsRouteImport } from './routes/_app/analytics'
 import { Route as AppAskRouteImport } from './routes/_app/ask'
 import { Route as AppAuditRouteImport } from './routes/_app/audit'
+import { Route as AppBillingRouteImport } from './routes/_app/billing'
+import { Route as AppBusinessRouteImport } from './routes/_app/business'
 import { Route as AppClaimsRouteImport } from './routes/_app/claims'
 import { Route as AppCompanyRulesRouteImport } from './routes/_app/company-rules'
 import { Route as AppDashboardRouteImport } from './routes/_app/dashboard'
 import { Route as AppDisclaimersRouteImport } from './routes/_app/disclaimers'
 import { Route as AppFeaturesRouteImport } from './routes/_app/features'
 import { Route as AppForgotPasswordRouteImport } from './routes/_app/forgot-password'
+import { Route as AppIndividualsRouteImport } from './routes/_app/individuals'
 import { Route as AppLoginRouteImport } from './routes/_app/login'
 import { Route as AppNewRouteImport } from './routes/_app/new'
+import { Route as AppPricingRouteImport } from './routes/_app/pricing'
 import { Route as AppProductsRouteImport } from './routes/_app/products'
 import { Route as AppQueueRouteImport } from './routes/_app/queue'
 import { Route as AppResetPasswordRouteImport } from './routes/_app/reset-password'
@@ -46,6 +50,7 @@ import { Route as AppOrgIndexRouteImport } from './routes/_app/org/index'
 import { Route as AppPartnerTokenRouteImport } from './routes/_app/partner.$token'
 import { Route as AppPromotionsIndexRouteImport } from './routes/_app/promotions/index'
 import { Route as AppPromotionsIdRouteImport } from './routes/_app/promotions/$id'
+import { Route as AppRulesCodeRouteImport } from './routes/_app/rules.$code'
 import { Route as AppShareTokenRouteImport } from './routes/_app/share/$token'
 import { Route as AppVerifyIdRouteImport } from './routes/_app/verify/$id'
 import { Route as AppChecksIdLogRouteImport } from './routes/_app/checks_.$id.log'
@@ -83,6 +88,16 @@ const AppAuditRoute = AppAuditRouteImport.update({
   path: '/audit',
   getParentRoute: () => AppRoute,
 } as any)
+const AppBillingRoute = AppBillingRouteImport.update({
+  id: '/billing',
+  path: '/billing',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppBusinessRoute = AppBusinessRouteImport.update({
+  id: '/business',
+  path: '/business',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppClaimsRoute = AppClaimsRouteImport.update({
   id: '/claims',
   path: '/claims',
@@ -113,6 +128,11 @@ const AppForgotPasswordRoute = AppForgotPasswordRouteImport.update({
   path: '/forgot-password',
   getParentRoute: () => AppRoute,
 } as any)
+const AppIndividualsRoute = AppIndividualsRouteImport.update({
+  id: '/individuals',
+  path: '/individuals',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppLoginRoute = AppLoginRouteImport.update({
   id: '/login',
   path: '/login',
@@ -121,6 +141,11 @@ const AppLoginRoute = AppLoginRouteImport.update({
 const AppNewRoute = AppNewRouteImport.update({
   id: '/new',
   path: '/new',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppPricingRoute = AppPricingRouteImport.update({
+  id: '/pricing',
+  path: '/pricing',
   getParentRoute: () => AppRoute,
 } as any)
 const AppProductsRoute = AppProductsRouteImport.update({
@@ -238,6 +263,11 @@ const AppPromotionsIdRoute = AppPromotionsIdRouteImport.update({
   path: '/promotions/$id',
   getParentRoute: () => AppRoute,
 } as any)
+const AppRulesCodeRoute = AppRulesCodeRouteImport.update({
+  id: '/$code',
+  path: '/$code',
+  getParentRoute: () => AppRulesRoute,
+} as any)
 const AppShareTokenRoute = AppShareTokenRouteImport.update({
   id: '/share/$token',
   path: '/share/$token',
@@ -280,19 +310,23 @@ export interface FileRoutesByFullPath {
   '/analytics': typeof AppAnalyticsRoute
   '/ask': typeof AppAskRoute
   '/audit': typeof AppAuditRoute
+  '/billing': typeof AppBillingRoute
+  '/business': typeof AppBusinessRoute
   '/claims': typeof AppClaimsRoute
   '/company-rules': typeof AppCompanyRulesRoute
   '/dashboard': typeof AppDashboardRoute
   '/disclaimers': typeof AppDisclaimersRoute
   '/features': typeof AppFeaturesRoute
   '/forgot-password': typeof AppForgotPasswordRoute
+  '/individuals': typeof AppIndividualsRoute
   '/login': typeof AppLoginRoute
   '/new': typeof AppNewRoute
+  '/pricing': typeof AppPricingRoute
   '/products': typeof AppProductsRoute
   '/queue': typeof AppQueueRoute
   '/reset-password': typeof AppResetPasswordRoute
   '/roles': typeof AppRolesRoute
-  '/rules': typeof AppRulesRoute
+  '/rules': typeof AppRulesRouteWithChildren
   '/sample': typeof AppSampleRoute
   '/settings': typeof AppSettingsRoute
   '/signup': typeof AppSignupRoute
@@ -308,6 +342,7 @@ export interface FileRoutesByFullPath {
   '/legal/$doc': typeof AppLegalDocRoute
   '/partner/$token': typeof AppPartnerTokenRoute
   '/promotions/$id': typeof AppPromotionsIdRoute
+  '/rules/$code': typeof AppRulesCodeRoute
   '/share/$token': typeof AppShareTokenRoute
   '/verify/$id': typeof AppVerifyIdRoute
   '/archive/': typeof AppArchiveIndexRoute
@@ -324,19 +359,23 @@ export interface FileRoutesByTo {
   '/analytics': typeof AppAnalyticsRoute
   '/ask': typeof AppAskRoute
   '/audit': typeof AppAuditRoute
+  '/billing': typeof AppBillingRoute
+  '/business': typeof AppBusinessRoute
   '/claims': typeof AppClaimsRoute
   '/company-rules': typeof AppCompanyRulesRoute
   '/dashboard': typeof AppDashboardRoute
   '/disclaimers': typeof AppDisclaimersRoute
   '/features': typeof AppFeaturesRoute
   '/forgot-password': typeof AppForgotPasswordRoute
+  '/individuals': typeof AppIndividualsRoute
   '/login': typeof AppLoginRoute
   '/new': typeof AppNewRoute
+  '/pricing': typeof AppPricingRoute
   '/products': typeof AppProductsRoute
   '/queue': typeof AppQueueRoute
   '/reset-password': typeof AppResetPasswordRoute
   '/roles': typeof AppRolesRoute
-  '/rules': typeof AppRulesRoute
+  '/rules': typeof AppRulesRouteWithChildren
   '/sample': typeof AppSampleRoute
   '/settings': typeof AppSettingsRoute
   '/signup': typeof AppSignupRoute
@@ -353,6 +392,7 @@ export interface FileRoutesByTo {
   '/legal/$doc': typeof AppLegalDocRoute
   '/partner/$token': typeof AppPartnerTokenRoute
   '/promotions/$id': typeof AppPromotionsIdRoute
+  '/rules/$code': typeof AppRulesCodeRoute
   '/share/$token': typeof AppShareTokenRoute
   '/verify/$id': typeof AppVerifyIdRoute
   '/archive': typeof AppArchiveIndexRoute
@@ -371,19 +411,23 @@ export interface FileRoutesById {
   '/_app/analytics': typeof AppAnalyticsRoute
   '/_app/ask': typeof AppAskRoute
   '/_app/audit': typeof AppAuditRoute
+  '/_app/billing': typeof AppBillingRoute
+  '/_app/business': typeof AppBusinessRoute
   '/_app/claims': typeof AppClaimsRoute
   '/_app/company-rules': typeof AppCompanyRulesRoute
   '/_app/dashboard': typeof AppDashboardRoute
   '/_app/disclaimers': typeof AppDisclaimersRoute
   '/_app/features': typeof AppFeaturesRoute
   '/_app/forgot-password': typeof AppForgotPasswordRoute
+  '/_app/individuals': typeof AppIndividualsRoute
   '/_app/login': typeof AppLoginRoute
   '/_app/new': typeof AppNewRoute
+  '/_app/pricing': typeof AppPricingRoute
   '/_app/products': typeof AppProductsRoute
   '/_app/queue': typeof AppQueueRoute
   '/_app/reset-password': typeof AppResetPasswordRoute
   '/_app/roles': typeof AppRolesRoute
-  '/_app/rules': typeof AppRulesRoute
+  '/_app/rules': typeof AppRulesRouteWithChildren
   '/_app/sample': typeof AppSampleRoute
   '/_app/settings': typeof AppSettingsRoute
   '/_app/signup': typeof AppSignupRoute
@@ -400,6 +444,7 @@ export interface FileRoutesById {
   '/_app/legal/$doc': typeof AppLegalDocRoute
   '/_app/partner/$token': typeof AppPartnerTokenRoute
   '/_app/promotions/$id': typeof AppPromotionsIdRoute
+  '/_app/rules/$code': typeof AppRulesCodeRoute
   '/_app/share/$token': typeof AppShareTokenRoute
   '/_app/verify/$id': typeof AppVerifyIdRoute
   '/_app/archive/': typeof AppArchiveIndexRoute
@@ -419,14 +464,18 @@ export interface FileRouteTypes {
     | '/analytics'
     | '/ask'
     | '/audit'
+    | '/billing'
+    | '/business'
     | '/claims'
     | '/company-rules'
     | '/dashboard'
     | '/disclaimers'
     | '/features'
     | '/forgot-password'
+    | '/individuals'
     | '/login'
     | '/new'
+    | '/pricing'
     | '/products'
     | '/queue'
     | '/reset-password'
@@ -447,6 +496,7 @@ export interface FileRouteTypes {
     | '/legal/$doc'
     | '/partner/$token'
     | '/promotions/$id'
+    | '/rules/$code'
     | '/share/$token'
     | '/verify/$id'
     | '/archive/'
@@ -463,14 +513,18 @@ export interface FileRouteTypes {
     | '/analytics'
     | '/ask'
     | '/audit'
+    | '/billing'
+    | '/business'
     | '/claims'
     | '/company-rules'
     | '/dashboard'
     | '/disclaimers'
     | '/features'
     | '/forgot-password'
+    | '/individuals'
     | '/login'
     | '/new'
+    | '/pricing'
     | '/products'
     | '/queue'
     | '/reset-password'
@@ -492,6 +546,7 @@ export interface FileRouteTypes {
     | '/legal/$doc'
     | '/partner/$token'
     | '/promotions/$id'
+    | '/rules/$code'
     | '/share/$token'
     | '/verify/$id'
     | '/archive'
@@ -509,14 +564,18 @@ export interface FileRouteTypes {
     | '/_app/analytics'
     | '/_app/ask'
     | '/_app/audit'
+    | '/_app/billing'
+    | '/_app/business'
     | '/_app/claims'
     | '/_app/company-rules'
     | '/_app/dashboard'
     | '/_app/disclaimers'
     | '/_app/features'
     | '/_app/forgot-password'
+    | '/_app/individuals'
     | '/_app/login'
     | '/_app/new'
+    | '/_app/pricing'
     | '/_app/products'
     | '/_app/queue'
     | '/_app/reset-password'
@@ -538,6 +597,7 @@ export interface FileRouteTypes {
     | '/_app/legal/$doc'
     | '/_app/partner/$token'
     | '/_app/promotions/$id'
+    | '/_app/rules/$code'
     | '/_app/share/$token'
     | '/_app/verify/$id'
     | '/_app/archive/'
@@ -599,6 +659,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAuditRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/billing': {
+      id: '/_app/billing'
+      path: '/billing'
+      fullPath: '/billing'
+      preLoaderRoute: typeof AppBillingRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/business': {
+      id: '/_app/business'
+      path: '/business'
+      fullPath: '/business'
+      preLoaderRoute: typeof AppBusinessRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/claims': {
       id: '/_app/claims'
       path: '/claims'
@@ -641,6 +715,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppForgotPasswordRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/individuals': {
+      id: '/_app/individuals'
+      path: '/individuals'
+      fullPath: '/individuals'
+      preLoaderRoute: typeof AppIndividualsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/login': {
       id: '/_app/login'
       path: '/login'
@@ -653,6 +734,13 @@ declare module '@tanstack/react-router' {
       path: '/new'
       fullPath: '/new'
       preLoaderRoute: typeof AppNewRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/pricing': {
+      id: '/_app/pricing'
+      path: '/pricing'
+      fullPath: '/pricing'
+      preLoaderRoute: typeof AppPricingRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/products': {
@@ -816,6 +904,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppPromotionsIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/rules/$code': {
+      id: '/_app/rules/$code'
+      path: '/$code'
+      fullPath: '/rules/$code'
+      preLoaderRoute: typeof AppRulesCodeRouteImport
+      parentRoute: typeof AppRulesRoute
+    }
     '/_app/share/$token': {
       id: '/_app/share/$token'
       path: '/share/$token'
@@ -868,23 +963,39 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AppRulesRouteChildren {
+  AppRulesCodeRoute: typeof AppRulesCodeRoute
+}
+
+const AppRulesRouteChildren: AppRulesRouteChildren = {
+  AppRulesCodeRoute: AppRulesCodeRoute,
+}
+
+const AppRulesRouteWithChildren = AppRulesRoute._addFileChildren(
+  AppRulesRouteChildren,
+)
+
 interface AppRouteChildren {
   AppAnalyticsRoute: typeof AppAnalyticsRoute
   AppAskRoute: typeof AppAskRoute
   AppAuditRoute: typeof AppAuditRoute
+  AppBillingRoute: typeof AppBillingRoute
+  AppBusinessRoute: typeof AppBusinessRoute
   AppClaimsRoute: typeof AppClaimsRoute
   AppCompanyRulesRoute: typeof AppCompanyRulesRoute
   AppDashboardRoute: typeof AppDashboardRoute
   AppDisclaimersRoute: typeof AppDisclaimersRoute
   AppFeaturesRoute: typeof AppFeaturesRoute
   AppForgotPasswordRoute: typeof AppForgotPasswordRoute
+  AppIndividualsRoute: typeof AppIndividualsRoute
   AppLoginRoute: typeof AppLoginRoute
   AppNewRoute: typeof AppNewRoute
+  AppPricingRoute: typeof AppPricingRoute
   AppProductsRoute: typeof AppProductsRoute
   AppQueueRoute: typeof AppQueueRoute
   AppResetPasswordRoute: typeof AppResetPasswordRoute
   AppRolesRoute: typeof AppRolesRoute
-  AppRulesRoute: typeof AppRulesRoute
+  AppRulesRoute: typeof AppRulesRouteWithChildren
   AppSampleRoute: typeof AppSampleRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppSignupRoute: typeof AppSignupRoute
@@ -917,19 +1028,23 @@ const AppRouteChildren: AppRouteChildren = {
   AppAnalyticsRoute: AppAnalyticsRoute,
   AppAskRoute: AppAskRoute,
   AppAuditRoute: AppAuditRoute,
+  AppBillingRoute: AppBillingRoute,
+  AppBusinessRoute: AppBusinessRoute,
   AppClaimsRoute: AppClaimsRoute,
   AppCompanyRulesRoute: AppCompanyRulesRoute,
   AppDashboardRoute: AppDashboardRoute,
   AppDisclaimersRoute: AppDisclaimersRoute,
   AppFeaturesRoute: AppFeaturesRoute,
   AppForgotPasswordRoute: AppForgotPasswordRoute,
+  AppIndividualsRoute: AppIndividualsRoute,
   AppLoginRoute: AppLoginRoute,
   AppNewRoute: AppNewRoute,
+  AppPricingRoute: AppPricingRoute,
   AppProductsRoute: AppProductsRoute,
   AppQueueRoute: AppQueueRoute,
   AppResetPasswordRoute: AppResetPasswordRoute,
   AppRolesRoute: AppRolesRoute,
-  AppRulesRoute: AppRulesRoute,
+  AppRulesRoute: AppRulesRouteWithChildren,
   AppSampleRoute: AppSampleRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppSignupRoute: AppSignupRoute,

@@ -1,4 +1,6 @@
-// /features — «الميزات» (V2 completion §6, D194). Features grouped by function, each with description,
+// /features — «إعدادات المؤسسة» (D249 settings structure; was «الميزات», V2 completion §6, D194). One page with a
+// section list: the organisation's general settings (sector, brand names), then the features by function, then links
+// to the related administration pages. Features grouped by function, each with description, Features grouped by function, each with description,
 // availability, state, requirements, permissions, dependencies and its own configuration in place (risk acceptors
 // inside Risk Acceptance, presets inside Multi-stage approval, rules inside Self-approval, keys and endpoints inside
 // Integrations, quota inside SALEEM Fix). Flags are enforced by the server (org_feature checks in every RPC).
@@ -22,12 +24,14 @@ import { can } from "@/lib/permissions";
 import { supabase } from "@/lib/supabase";
 import { flagOn, setFeatures, type FeatureFlag } from "@/lib/api/flows";
 import { pk, useOrgSettings } from "@/lib/api/promotions";
+import { useMySubscription } from "@/lib/api/billing";
 import { OrgSelect } from "@/features/libraries/OrgSelect";
 import { useOrgPicker } from "@/features/libraries/orgPicker";
 import { PresetsCard } from "./PresetsCard";
 import { RiskAcceptorsCard } from "./RiskPanel";
 import { SelfApprovalRulesCard } from "./SelfApproval";
 import { IntegrationsCard } from "./IntegrationsCard";
+import { OrgSettingsCard } from "@/features/org/OrgSettingsCard";
 import { cn } from "@/lib/utils";
 
 type Availability = "available" | "needs_setup" | "provider";
@@ -72,17 +76,75 @@ const CATEGORIES: { key: string; flags: { f: FeatureFlag; availability: Availabi
   },
 ];
 
+/** Organisation toggles that also need the plan (plan feature key; mirrors org_feature, migration 20261130110000). */
+const PLAN_GATED: Partial<Record<FeatureFlag, string>> = {
+  risk_acceptance: "risk_acceptance",
+  internal_rules: "company_rules",
+};
+
 export function FeaturesPage() {
   const { t } = useI18n();
   const picker = useOrgPicker();
   const manager = can(picker.role, "manage_settings");
   const orgId = picker.orgId;
+  const sections = [
+    { id: "settings-general", label: t("work.settings.general") },
+    ...CATEGORIES.map((c) => ({ id: `cat-${c.key}`, label: t(`feat2.cat.${c.key}` as TKey) })),
+    { id: "settings-related", label: t("work.settings.related") },
+  ];
   return (
     <Page wide className="flex flex-col gap-6">
-      <PageHeader title={t("flags.pageTitle")} description={t("feat2.subtitle")} />
+      <PageHeader title={t("work.nav.features")} description={t("work.settings.subtitle")} />
       <OrgSelect picker={picker} />
       {manager && orgId ? (
-        <Catalogue orgId={orgId} />
+        <div className="grid items-start gap-8 lg:grid-cols-[220px_minmax(0,1fr)]">
+          <nav
+            aria-label={t("work.settings.sections")}
+            className="hidden flex-col gap-0.5 lg:sticky lg:top-24 lg:flex"
+          >
+            {sections.map((s) => (
+              <a
+                key={s.id}
+                href={`#${s.id}`}
+                className="rounded-md px-3 py-2 text-sm text-fg-muted outline-none hover:bg-sunken hover:text-fg focus-visible:ring-2 focus-visible:ring-green"
+              >
+                {s.label}
+              </a>
+            ))}
+          </nav>
+          <div className="flex min-w-0 flex-col gap-10">
+            <section id="settings-general" className="flex scroll-mt-24 flex-col gap-3">
+              <h2 className="text-lg font-bold">{t("work.settings.general")}</h2>
+              <OrgSettingsCard orgId={orgId} canEdit={manager} />
+            </section>
+            <Catalogue orgId={orgId} />
+            <section id="settings-related" className="flex scroll-mt-24 flex-col gap-3">
+              <h2 className="text-lg font-bold">{t("work.settings.related")}</h2>
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                {(
+                  [
+                    ["/org/$id", "team"],
+                    ["/roles", "roles"],
+                    ["/company-rules", "companyRules"],
+                    ["/billing", "billing"],
+                  ] as const
+                ).map(([to, key]) => (
+                  <Link
+                    key={key}
+                    to={to}
+                    params={to === "/org/$id" ? { id: orgId } : undefined}
+                    className="flex flex-col gap-1 rounded-lg border border-border bg-surface p-4 outline-none hover:border-line-strong focus-visible:ring-2 focus-visible:ring-green"
+                  >
+                    <span className="font-semibold">{t(`work.nav.${key}` as TKey)}</span>
+                    <span className="text-sm text-fg-muted">
+                      {t(`work.settings.relatedHint.${key}` as TKey)}
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          </div>
+        </div>
       ) : (
         <EmptyState icon={<Settings2 />} title={t("flags.managersOnly")} />
       )}
@@ -94,6 +156,7 @@ function Catalogue({ orgId }: { orgId: string }) {
   const { t } = useI18n();
   const qc = useQueryClient();
   const settings = useOrgSettings(orgId);
+  const subscription = useMySubscription(orgId);
   const features = (settings.data?.features ?? {}) as Record<string, unknown>;
   const save = useMutation({
     mutationFn: (v: { f: FeatureFlag; on: boolean }) => {
@@ -108,30 +171,55 @@ function Catalogue({ orgId }: { orgId: string }) {
     },
     onError: () => toast.error(t("errors.generic")),
   });
+  // D247: a toggle the plan does not include is not offered (the server's org_feature also requires the plan). Until
+  // the subscription is known nothing is hidden; the server stays the authority either way.
+  const planFeatures = subscription.data?.entitlements.features;
+  const hidden = (f: FeatureFlag) => {
+    const key = PLAN_GATED[f];
+    return Boolean(key && planFeatures && planFeatures[key] !== true);
+  };
+  const hiddenFlags = CATEGORIES.flatMap((c) => c.flags.map((x) => x.f)).filter(hidden);
   if (!settings.data) return null;
   return (
-    <div className="flex flex-col gap-6" data-testid="feature-flags">
-      {CATEGORIES.map((c) => (
-        <section key={c.key} aria-labelledby={`cat-${c.key}`} className="flex flex-col gap-3">
-          <h2 id={`cat-${c.key}`} className="text-lg font-bold">
-            {t(`feat2.cat.${c.key}` as TKey)}
-          </h2>
-          <div className="grid gap-3 lg:grid-cols-2">
-            {c.flags.map(({ f, availability }) => (
-              <FeatureCard
-                key={f}
-                f={f}
-                availability={availability}
-                on={flagOn(settings.data!.features, f)}
-                busy={save.isPending}
-                onToggle={(on) => save.mutate({ f, on })}
-                orgId={orgId}
-                features={features}
-              />
-            ))}
-          </div>
-        </section>
-      ))}
+    <div className="flex flex-col gap-10" data-testid="feature-flags">
+      {CATEGORIES.map((c) => ({ ...c, flags: c.flags.filter((x) => !hidden(x.f)) }))
+        .filter((c) => c.flags.length > 0)
+        .map((c) => (
+          <section
+            key={c.key}
+            id={`cat-${c.key}`}
+            aria-labelledby={`cat-${c.key}-h`}
+            className="flex scroll-mt-24 flex-col gap-3"
+          >
+            <h2 id={`cat-${c.key}-h`} className="text-lg font-bold">
+              {t(`feat2.cat.${c.key}` as TKey)}
+            </h2>
+            <div className="grid gap-3 lg:grid-cols-2">
+              {c.flags.map(({ f, availability }) => (
+                <FeatureCard
+                  key={f}
+                  f={f}
+                  availability={availability}
+                  on={flagOn(settings.data!.features, f)}
+                  busy={save.isPending}
+                  onToggle={(on) => save.mutate({ f, on })}
+                  orgId={orgId}
+                  features={features}
+                />
+              ))}
+            </div>
+          </section>
+        ))}
+      {hiddenFlags.length > 0 && (
+        <p className="text-sm text-fg-muted" data-testid="plan-hidden-features">
+          {t("work.features.planHidden", {
+            names: hiddenFlags.map((f) => t(`flags.${f}` as TKey)).join("، "),
+          })}{" "}
+          <Link to="/billing" className="font-medium text-green hover:underline">
+            {t("work.features.compare")}
+          </Link>
+        </p>
+      )}
     </div>
   );
 }

@@ -8,7 +8,6 @@ type Tables = Database["public"]["Tables"];
 export type Claim = Tables["claims"]["Row"];
 export type Disclaimer = Tables["disclaimers"]["Row"];
 export type SavedView = Tables["saved_views"]["Row"];
-export type RuleOverrideRow = Tables["org_rule_overrides"]["Row"];
 export type Substantiation =
   { kind: "url"; url: string; title?: string } | { kind: "file"; path: string; name: string };
 
@@ -162,44 +161,18 @@ export const saveView = async (v: {
       org_id: v.orgId,
       scope: v.scope,
       name: v.name,
-      filters: v.filters as Json,
+      filters: v.filters as NonNullable<Json>,
       shared: v.shared,
     }),
   );
 export const deleteView = async (id: string) =>
   void check(await supabase.from("saved_views").delete().eq("id", id));
 
-export const fetchOverrides = async (orgId: string) =>
-  check(
-    await supabase
-      .from("org_rule_overrides")
-      .select("*")
-      .eq("org_id", orgId)
-      .is("archived_at", null),
-  ) as RuleOverrideRow[];
-export const setRuleOverride = async (
-  orgId: string,
-  ruleCode: string,
-  patch: Record<string, unknown>,
-  reason: string,
-) =>
-  check(
-    await supabase.rpc("set_rule_override", {
-      _org: orgId,
-      _rule_code: ruleCode,
-      _patch: patch as Json,
-      _reason: reason,
-    }),
-  ) as string;
-export const archiveRuleOverride = async (id: string) =>
-  void check(await supabase.rpc("archive_rule_override", { _id: id }));
-
 export const lk = {
   claims: (org: string) => ["claims", org] as const,
   disclaimers: (org: string) => ["disclaimers", org] as const,
   linked: (pid: string) => ["linked-claims", pid] as const,
   views: (scope: string) => ["saved-views", scope] as const,
-  overrides: (org: string) => ["rule-overrides", org] as const,
 };
 export const useClaims = (org: string | null | undefined) =>
   useQuery({
@@ -213,13 +186,6 @@ export const useDisclaimers = (org: string | null | undefined) =>
     queryFn: () => fetchDisclaimers(org!),
     enabled: Boolean(org),
   });
-export const useOverrides = (org: string | null | undefined) =>
-  useQuery({
-    queryKey: lk.overrides(org ?? ""),
-    queryFn: () => fetchOverrides(org!),
-    enabled: Boolean(org),
-  });
-
 /** Claims whose next review is within `days` (for the dashboard and reminders). */
 export const claimsDue = (claims: Claim[], days = 7, today = new Date()) =>
   claims.filter(

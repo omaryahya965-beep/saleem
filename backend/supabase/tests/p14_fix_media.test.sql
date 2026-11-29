@@ -32,7 +32,7 @@ insert into public.promotions (id, owner_id, org_id, title, communication_type) 
   ('4e000000-0000-0000-0000-000000000002', '1e000000-0000-0000-0000-000000000002', '2e000000-0000-0000-0000-000000000001', 'فيديو', 'general_commercial');
 insert into public.submissions (id, user_id, kind, caption, platform, product_category, promotion_id, sha256, file_path) values
   ('3e000000-0000-0000-0000-000000000001', '1e000000-0000-0000-0000-000000000002', 'text', 'نتيجة مضمونة', 'x', 'beauty', '4e000000-0000-0000-0000-000000000001', 'm1', null),
-  ('3e000000-0000-0000-0000-000000000002', '1e000000-0000-0000-0000-000000000002', 'video', 'كريم ندى', 'tiktok', 'beauty', '4e000000-0000-0000-0000-000000000002', 'm2', 'u/x/original.mp4');
+  ('3e000000-0000-0000-0000-000000000002', '1e000000-0000-0000-0000-000000000002', 'video', 'كريم ندى', 'tiktok', 'beauty', '4e000000-0000-0000-0000-000000000002', 'm2', '1e000000-0000-0000-0000-000000000002/3e000000-0000-0000-0000-000000000002/original.mp4');
 reset role;
 update public.submissions set status = 'done', analyzed_at = now() where id::text like '3e000000-%';
 insert into public.transcripts (submission_id, full_text) values ('3e000000-0000-0000-0000-000000000002', 'بدون أي أعراض جانبية');

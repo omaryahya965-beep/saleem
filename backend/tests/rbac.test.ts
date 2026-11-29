@@ -81,6 +81,9 @@ describe.skipIf(!enabled)("RBAC: a new organisation, real users per role, enforc
     if (a.error || b.error) throw new Error(`create_organization: ${a.error?.message ?? b.error?.message}`);
     orgA = a.data as string;
     orgB = b.data as string;
+    // D247: a new organisation starts on a 5-seat Team trial; org A needs a seat for every internal role.
+    const up = await u.owner.c.rpc("simulate_checkout", { _plan: "business", _interval: "month", _org: orgA });
+    if (up.error) throw new Error(`simulate_checkout: ${up.error.message}`);
     for (const r of ORG_ROLES.filter((r) => r !== "owner")) await join(u.owner.c, orgA, u[r], r);
     // Multi-org: the marketer of A is only a viewer in B.
     await join(ownerB.c, orgB, u.creator, "viewer");
@@ -206,8 +209,11 @@ describe.skipIf(!enabled)("RBAC: a new organisation, real users per role, enforc
     expect(await errOf(u.compliance_lead.c.rpc("assign_reviewer", { _pid: pB.id, _user: u.reviewer.id }))).toMatch(/code:forbidden/);
   });
 
-  it("organisation analytics follow view_analytics (no reviewer, legal, creator or external access)", async () => {
+  it("organisation analytics follow view_analytics (no reviewer, legal, creator or external access) and the plan", async () => {
     const args = { _org: orgA, _from: new Date(Date.now() - 864e5).toISOString(), _to: new Date().toISOString() };
+    // C4: analytics is a Business-plan entitlement; a new organisation (org B) starts on the Team trial. Org A was
+    // moved to Business in the setup (D247: it needs a seat for every role).
+    expect(await errOf(ownerB.c.rpc("org_metrics", { ...args, _org: orgB }))).toMatch(/feature_off|plan/);
     for (const r of ORG_ROLES) {
       const allowed = ACTIONS.view_analytics.cells[r] === "yes";
       const err = await errOf(u[r].c.rpc("org_metrics", args));

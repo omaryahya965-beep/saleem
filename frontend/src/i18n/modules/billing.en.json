@@ -1,0 +1,357 @@
+{
+  "billing": {
+    "title": "Plan and usage",
+    "descPersonal": "Your current plan, what you used this month, and plan changes.",
+    "descOrg": "Your organisation's plan, the team's usage this month, and subscription management.",
+    "simulatedBanner": "Simulated subscription: this is a prototype and payment is only simulated. No real money is charged and no card details are requested.",
+    "current": "Current plan",
+    "status": {
+      "trialing": "Trial",
+      "active": "Active",
+      "past_due": "Past due",
+      "canceled": "Cancelled",
+      "expired": "Expired",
+      "none": "No subscription"
+    },
+    "renews": "Renews on {date}",
+    "ends": "Ends on {date}",
+    "trialEnds": "Trial ends on {date}",
+    "scheduled": "Changes to «{plan}» on {date}",
+    "perMonth": "SAR a month",
+    "perYear": "SAR a year",
+    "free": "Free",
+    "custom": "By agreement",
+    "cancel": "Cancel renewal",
+    "resume": "Resume subscription",
+    "cancelled": "The subscription will stop at the end of the current period.",
+    "resumed": "The subscription was resumed.",
+    "readOnly": "The organisation's owner or admin manages its subscription. Here you can see the plan and usage.",
+    "usage": {
+      "title": "Usage this month",
+      "body": "Each check or request counts once, even when it is retried or answered by a fallback provider.",
+      "of": "{used} of {limit}",
+      "unlimited": "{used} (no plan limit)",
+      "none": "Not included in this plan",
+      "analysis": "Ad checks",
+      "correction": "SALEEM Fix corrections",
+      "script": "Studio scripts",
+      "ask": "Ask SALEEM questions",
+      "voice": "Voice clips",
+      "rule_draft": "Company policy drafting",
+      "rule_test": "Company policy tests",
+      "seats": "Team members",
+      "seatsOf": "{used} of {limit}",
+      "seatsReserved": "{n} open invitation(s) holding a seat",
+      "seatsFull": "All seats on your plan are taken. To add someone: remove a member, revoke an open invitation or upgrade.",
+      "seatsOver": "You have {used} members on a {limit}-seat plan. Everyone stays, but no new members can be added.",
+      "seatsNote": "A seat is an active internal member. External partners do not take seats."
+    },
+    "includes": "What your plan includes",
+    "change": {
+      "title": "Change plan",
+      "body": "Upgrades apply immediately; downgrades apply at the end of the current period.",
+      "currentTag": "Current plan",
+      "choose": "Choose",
+      "contact": "By agreement",
+      "kind": {
+        "upgrade": "Upgrade now",
+        "downgrade": "Downgrade at period end",
+        "checkout": "Subscribe",
+        "current": "Your current plan",
+        "contact": "By agreement"
+      },
+      "tooSmall": "Too small for your team ({used} members)"
+    },
+    "checkout": {
+      "title": "Order summary",
+      "plan": "Plan",
+      "interval": "Billing period",
+      "price": "Price",
+      "vat": "VAT (15%)",
+      "total": "Total",
+      "downgradeNote": "A downgrade applies at the end of the current period; nothing is due now.",
+      "simulated": "Simulated payment: no money is charged and no card details are requested.",
+      "confirm": "Confirm (simulated payment)",
+      "cancel": "Back",
+      "done": "Your subscription was updated. Simulated invoice number: {invoice}",
+      "doneScheduled": "The downgrade is scheduled for the end of the current period.",
+      "dueNow": "Due now",
+      "renewsAt": "then {total} incl. VAT at each renewal",
+      "seatsBlocked": "Your team has {used} members and this plan has {limit} seats. Remove {n} member(s) first, or choose a larger plan.",
+      "noProration": "The prototype does not prorate: an upgrade starts a new period today."
+    },
+    "history": {
+      "title": "Billing history",
+      "empty": "No billing events yet.",
+      "date": "Date",
+      "kind": "Event",
+      "invoice": "Invoice",
+      "amount": "Amount",
+      "vatCol": "VAT",
+      "totalCol": "Total",
+      "statusCol": "Status",
+      "paid": "Paid (simulated)",
+      "void": "Void",
+      "kinds": {
+        "checkout": "Subscription",
+        "upgrade": "Upgrade",
+        "downgrade": "Downgrade",
+        "renewal": "Renewal",
+        "cancel": "Cancellation",
+        "resume": "Resumption"
+      }
+    },
+    "errors": {
+      "load": "The subscription could not be loaded.",
+      "forbidden": "You cannot manage this organisation's subscription.",
+      "demo": "In the demo, the sandbox organisation's subscription is reset every day.",
+      "generic": "The operation could not be completed. Please try again.",
+      "seat_limit": "All seats on the plan are taken. Remove a member, revoke an open invitation, or upgrade on the Plan and usage page.",
+      "seat_limit_detail": "All seats are taken: {used} members and {reserved} open invitations out of {limit}. Remove a member, revoke an invitation or upgrade.",
+      "seats_over_limit": "Your team is larger than this plan's seats. Remove members first or choose a larger plan.",
+      "already_on_plan": "You are already on this plan.",
+      "contact_sales": "This plan is by agreement and cannot be bought here.",
+      "plan_audience": "This plan does not fit this account type (individual or organisation).",
+      "plan_not_available": "This plan is not available.",
+      "nothing_to_resume": "There is no scheduled cancellation or downgrade.",
+      "already_canceled": "Renewal is already cancelled.",
+      "no_subscription": "There is no active subscription."
+    },
+    "navLabel": "Plan",
+    "keepPlan": "Keep my current plan",
+    "kept": "The scheduled downgrade is cancelled; your current plan stays.",
+    "pricing": {
+      "perMonthEquiv": "about {n} SAR a month",
+      "inclVat": "{n} SAR including VAT",
+      "seatsNote": "A seat is an internal member of your team. Partners and agencies using partner links do not take seats.",
+      "agreement": {
+        "sla": "Service level agreement (by contract)",
+        "dedicated_rule_packs": "Rule packs for your organisation (by contract)"
+      },
+      "features": {
+        "audit_export": "Audit log export",
+        "risk_acceptance": "Documented risk acceptance by a designated person",
+        "api": "API and webhook notifications",
+        "analytics": "Compliance analytics dashboard"
+      },
+      "baselineTitle": "Every plan includes",
+      "baseline": {
+        "checks": "Text, image, video and PDF checks",
+        "reports": "A detailed report linking every finding to its regulatory reference",
+        "history": "Full history of your ads and versions, with version comparison",
+        "export": "A printable compliance log you can save as PDF",
+        "noOverage": "No surprise charges: at the limit, new requests stop until next month or an upgrade"
+      },
+      "faqTitle": "Questions",
+      "faq": {
+        "checkQ": "What counts as a check?",
+        "checkA": "Each ad or new version sent for analysis counts once, even if it is retried or moved to a fallback provider.",
+        "limitQ": "What happens at the monthly limit?",
+        "limitA": "New requests of that kind stop until the next month starts or you upgrade. There are no overage charges.",
+        "seatsQ": "Who takes a seat on business plans?",
+        "seatsA": "Every active internal member (owner, admin, reviewer, marketer, viewer…); an open invitation holds a seat. External partners take no seat and have their own partner-link limit.",
+        "trialQ": "How does the business trial work?",
+        "trialA": "Every new organisation starts a 14-day Team trial without a card. Without a subscription it then falls back to the free allowance; its data stays readable.",
+        "changeQ": "Can I change or cancel?",
+        "changeA": "Upgrades apply at once. Downgrades and cancellations apply at the end of the paid period and can be undone before then. You cannot downgrade to a plan with fewer seats than your team has members.",
+        "pricesQ": "Are these final prices?",
+        "pricesA": "These are proposed prices for this prototype. They have not been tested with customers and may change before a commercial launch. Payment inside the product is simulated."
+      }
+    },
+    "plans": {
+      "eyebrow": "Pricing",
+      "title": "Clear plans for the way you publish",
+      "body": "Start free, and pay only when you need more checks or teamwork.",
+      "audience": {
+        "label": "Account type",
+        "individual": "Creators & individuals",
+        "business": "Companies & teams",
+        "individualHint": "A personal account, just for you",
+        "businessHint": "A team workspace with review and approval"
+      },
+      "interval": {
+        "label": "Billing period",
+        "month": "Monthly",
+        "year": "Yearly",
+        "save": "2 months free"
+      },
+      "currency": "SAR",
+      "perMonth": "a month",
+      "perYear": "a year",
+      "free": "Free",
+      "freeHint": "No card, no time limit",
+      "contract": "By contract",
+      "contractHint": "Limits and price for your organisation",
+      "yearHint": "≈ {month} SAR a month · save {save} SAR",
+      "exVat": "+ 15% VAT · {n} SAR incl. VAT",
+      "recommended": "Recommended",
+      "seats": {
+        "one": "1 user",
+        "n": "Up to {n} team members",
+        "custom": "Members by contract"
+      },
+      "allowance": {
+        "title": "Every month",
+        "analysis": "ad checks",
+        "correction": "SALEEM Fix corrections",
+        "script": "Studio scripts",
+        "ask": "Ask SALEEM questions",
+        "custom": "by contract"
+      },
+      "includes": "Includes:",
+      "plus": "Everything in {plan}, plus:",
+      "moreVolume": "Larger monthly allowances for a heavier workload",
+      "features": {
+        "fixLimited": "Try SALEEM Fix ad corrections",
+        "fix": "Ad corrections with SALEEM Fix",
+        "studioLimited": "Try SALEEM Studio",
+        "studio": "SALEEM Studio for writing ads",
+        "review_workflow": "Review and approval with team roles",
+        "company_rules": "Your company policies on top of regulations",
+        "partnerLinks": "{n} agency and partner links",
+        "partnerLinksUnlimited": "Unlimited partner links"
+      },
+      "cta": {
+        "free": "Start free",
+        "freeSignedIn": "Open my workspace",
+        "subscribe": "Get {plan}",
+        "switchTo": "Switch to {plan}",
+        "contract": "Ask for a contract",
+        "demoIndividual": "or try the individual demo first",
+        "demoBusiness": "or try the company demo first"
+      },
+      "ctaNote": {
+        "free": "Instant entry: the individual demo or your account",
+        "paid": "Order summary, then simulated payment",
+        "contract": "No self-service checkout: a tailored contract"
+      },
+      "cross": {
+        "individual": "Working in a team or agency? See company plans",
+        "business": "Working on your own? See individual plans"
+      },
+      "compare": {
+        "title": "Compare plans",
+        "body": "Only real differences: what the server enforces on each plan.",
+        "feature": "Item",
+        "included": "Included",
+        "notIncluded": "Not included",
+        "rows": {
+          "price": "Monthly price",
+          "seats": "Team members",
+          "analysis": "Ad checks a month",
+          "correction": "SALEEM Fix corrections a month",
+          "script": "Studio scripts a month",
+          "ask": "Ask SALEEM questions a month",
+          "review_workflow": "Review and approval with roles",
+          "company_rules": "Company policies",
+          "risk_acceptance": "Documented risk acceptance",
+          "audit_export": "Audit log export",
+          "partner_links": "Partner links",
+          "api": "API and webhooks",
+          "analytics": "Compliance analytics",
+          "contract": "Rule packs and SLA by contract"
+        },
+        "limited": "Limited ({n})",
+        "unlimited": "Unlimited"
+      },
+      "enterprise": {
+        "eyebrow": "Enterprise",
+        "title": "For large and regulated organisations: by contract",
+        "body": "When you need larger limits, rule packs for your organisation or a service level agreement, we agree a contract instead of a self-service checkout.",
+        "steps": {
+          "one": "You describe your needs: teams, ad volume, regulators",
+          "two": "We propose limits and rule packs for your organisation",
+          "three": "A contract and SLA, then roll-out with your team"
+        },
+        "note": "This is a prototype: there is no sales channel yet. Start with the company demo or the Business plan; a contact channel will be added at commercial launch.",
+        "demo": "Explore the company demo",
+        "business": "Start with Business"
+      },
+      "notes": {
+        "proposed": "Proposed prices for this prototype, not yet tested with customers",
+        "simulated": "Payment in the product is simulated: no real money, no card details",
+        "vat": "In Saudi riyals, excluding 15% VAT"
+      },
+      "error": "Plans could not be loaded right now.",
+      "retry": "Try again"
+    },
+    "entry": {
+      "eyebrow": "Enter SALEEM",
+      "title": "Start the way that suits you",
+      "body": "Try the demo in one click without signing up, or sign in to your account.",
+      "brand": {
+        "title": "Check your ad before it goes live",
+        "body": "SALEEM reads your ad's text, images and video, links every finding to its regulatory reference and suggests a fix.",
+        "points": {
+          "one": "Checks against Saudi advertising regulations",
+          "two": "A clear report: what, where, and which rule",
+          "three": "Fix and re-check in minutes"
+        }
+      },
+      "demo": {
+        "title": "Try the demo now",
+        "badge": "No sign-up",
+        "body": "Fictional data, in a private session that ends on its own.",
+        "individualTitle": "I'm a creator or individual",
+        "individualBody": "Your personal space: create an ad, check it, fix it.",
+        "individualCta": "Enter the individual demo",
+        "businessTitle": "We're a company or team",
+        "businessBody": "See review and approval from inside a demo team.",
+        "businessCta": "Pick a role to enter",
+        "rolesTitle": "Enter as a team role",
+        "back": "Back"
+      },
+      "signIn": {
+        "title": "Have an account?",
+        "body": "Sign in to continue with your checks."
+      },
+      "create": {
+        "title": "New to SALEEM?",
+        "personal": "Personal account",
+        "personalBody": "For creators and freelancers",
+        "business": "Company account",
+        "businessBody": "For a marketing team or agency"
+      },
+      "plan": {
+        "chosen": "You chose {plan}",
+        "price": "{price} SAR {period} + 15% VAT",
+        "bodySignIn": "Sign in and we take you straight to the order summary (simulated payment).",
+        "bodySignUp": "Create your account, then we take you straight to the order summary (simulated payment).",
+        "change": "Change plan",
+        "steps": {
+          "account": "Account",
+          "workspace": "Workspace",
+          "summary": "Order summary"
+        },
+        "haveAccount": "Have an account? Sign in and continue",
+        "noAccount": "No account? Create one and continue",
+        "demoInstead": "or try the demo first, no sign-up"
+      },
+      "signUpTitle": "Create your account",
+      "signUpBody": "Free to start, no card.",
+      "welcome": {
+        "planContinue": "Once your workspace is ready we take you to the {plan} order summary.",
+        "orgName": "Organisation name",
+        "orgNameHint": "A new organisation starts a 14-day Team trial; then you choose your subscription.",
+        "createOrg": "Create the organisation and continue",
+        "continue": "Continue to the order summary",
+        "mismatch": "The {plan} plan is for another account type; choose the matching use below."
+      }
+    },
+    "workspace": {
+      "fromPricing": "You chose {plan} on the pricing page.",
+      "needsPersonal": "{plan} is a personal plan, and your current workspace is an organisation.",
+      "needsBusiness": "{plan} is an organisation plan, and your current workspace is personal.",
+      "toPersonal": "Switch to my personal space",
+      "toOrg": "Switch to {org}",
+      "createPersonal": "Create my personal space",
+      "createOrg": "Create an organisation",
+      "compareAll": "Compare all plans",
+      "nextRenewal": "Next renewal",
+      "status": "Status",
+      "simulatedTag": "Simulated",
+      "managedBy": "Subscription managed by",
+      "seatsLabel": "Seats"
+    }
+  }
+}

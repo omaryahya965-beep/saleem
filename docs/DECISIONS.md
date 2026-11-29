@@ -840,3 +840,237 @@ Format: decision — why — alternatives considered.
   - `eval_cases`: empty, unused
 
   Applied only to the isolated stack.
+- **D227. Gemini fallback also on quota/rate limit (2026-11-24).** Owner request: when one model is exhausted the
+  other must take over automatically. This reverses the "never on 429" part of D166/D167. Each Gemini model has its
+  own quota, so a 429 (daily quota or per-minute limit) now switches at once to the other configured model
+  (`GEMINI_MODEL` ↔ `GEMINI_FALLBACK_MODEL`), and the model that answered 429 is not chosen again by that client,
+  including during 503 alternation. Both exhausted → the existing `insufficient_quota` / `rate_limited` error.
+  Without a fallback, behaviour is unchanged. Still never another provider; every run records the model that
+  answered. Live context: 3.6 Flash, 3.1 Flash-Lite and 3.8 Flash all answered 503 at the same time today, which no
+  fallback can solve.
+- **D228. Automatic retry after a temporary Gemini failure (2026-11-24).** Owner request after live failures (all
+  Gemini models 503 at once; one 429). When a check fails with `provider_overloaded`, `provider_provider_down` or
+  `provider_rate_limited`, the processing page shows a countdown and calls the same retry as the button after 30,
+  60, 120, 180 and 300 s (5 attempts, counted per submission in the browser session), then leaves the manual
+  button. The run resumes (upload, frames and transcript kept) and resuming is not rate limited. Daily quota
+  (`insufficient_quota`) and every other error are not retried automatically. Only while the owner has the page
+  open; no server-side requeue (would need a new cron and a wall-clock budget on the hosted plan).
+
+## Prototype transformation (2026-11-29, branch `feat/prototype-transformation`)
+
+Specification: `docs/transformation/SALEEM_MASTER_PROMPT.txt`. Contracts: `docs/transformation/CONTRACTS.md`.
+Per-stream notes: `docs/transformation/notes/*.md`.
+
+- **D229. Per-feature i18n modules.** `frontend/src/i18n/modules/<web|rb|me|work|billing|engine>.{ar,en}.json` are
+  merged into the dictionaries, each owning one namespace, with typed keys as before. The Arabic modules ship with
+  `ar.json`; the English ones load lazily with `en.json`. This lets parallel work stop editing the 3,700-key files.
+- **D230. Isolated-stack tooling for the frontend.**
+  - `scripts/vite-iso.mjs`: the dev server against 544xx only.
+  - `scripts/e2e-iso.mjs`: Playwright against the isolated stack.
+  - `scripts/perf-measure.mjs`: reproducible performance runs.
+  - `scripts/gen-db-types.mjs`: types from the isolated stack; every RPC argument nullable, because the functions are
+    not STRICT.
+  - Destructive and polluting work stays on `saleem_iso`. Always start or reset it with `ISO_TEST_PROVIDER=1`.
+- **D231. Business model.** SAR prices, excluding 15% VAT; yearly price = 10 × monthly.
+
+  | Plan | Price per month |
+  |---|---|
+  | free | 0 |
+  | creator | 89 |
+  | creator_pro | 229 |
+  | team | 1,190 (5 seats) |
+  | business | 3,490 (20 seats) |
+  | enterprise | by agreement |
+
+  - Monthly AI allowances are set per capability.
+  - New organisations get a 14-day Team trial.
+  - The demo sandbox runs on Business and the individual demo on Creator, reset daily.
+  - Payments are **simulated only**: `simulate_checkout` writes `simulated_paid` invoices (`SLM-SIM-…`), and no card
+    data exists anywhere.
+- **D232. Design direction.**
+  - Keep the brand: the logo, the forest/cream/gold public palette, the app tokens and the fonts.
+  - One idea per screen, with progressive disclosure.
+  - No invented numbers: every number comes from a query.
+  - Public structure: home / individuals / business / pricing / regulations / sample.
+- **D233. Provider chain.** Gemini primary → Gemini fallback model → OpenAI → typed failure, in
+  `_shared/providers/{chain,gemini,openai,analysis,breaker,ledger}.ts`.
+
+  | Failure | Behaviour |
+  |---|---|
+  | bad input, safety refusal | stop; never sent to another provider |
+  | missing or invalid key | skip that provider |
+  | quota, unsupported capability | skip that model |
+  | 429, 5xx, timeout | next link at once, then backoff rounds |
+
+  - Bounded attempts and deadline.
+  - Per-isolate circuit breaker.
+  - Every AI call site (analyze, try_rule, ask, fix, studio, internal-rules-draft, diagnostics) goes through it.
+  - OpenAI receives the extracted frames and the transcript, never raw video.
+  - This supersedes D161 ("Gemini only, no fallback provider") and extends D227.
+- **D234. Evidence grounding and honest outcomes.**
+  - Model quotes are checked against caption, post text, transcript, OCR and PDF text, with Arabic normalisation and
+    tolerant matching.
+  - `findings.evidence_status` is one of verified / unverified / model_visual / not_applicable. An unverified quote
+    becomes a warning plus `needs_human_review`.
+  - A rule the model omits is `not_evaluated`, never `passed`.
+  - Uncertain speech is not confirmed evidence.
+  - Article references that are not the cited rule's own are removed from model text.
+  - Arabic negation: «غير مدفوع» and «بدون إعلان» are not disclosures; «لا يعالج» is not a claim; «معدل» in a rate is
+    not an AI disclosure.
+  - The eval harness runs on the production v2 `evaluate()`.
+- **D235. Metering and subscriptions (DB).**
+  - `ai_reserve` / `ai_settle` (service role only). They are atomic, idempotent per job, apply the plan limit, the
+    lower org override, the demo daily cap and the hourly cap. Failed or released jobs are not charged.
+  - `plans`, `subscriptions` and `billing_events`, with `plan_catalog`, `my_subscription`, `simulate_checkout`,
+    `simulate_cancel`, `simulate_resume`, `billing_history` and `plan_allows`.
+  - Rule lifecycle: the `advisory` state, `rule_effective_status()` and `rulebook_coverage()`.
+  - 45 SAMA/CMA draft rules became **advisory** by explicit criteria: an official government source, official text or
+    a verified mapping, and machine-evaluable. Advisory means technically evaluated but not legally approved, so
+    findings are at most warnings, flagged advisory.
+  - No rule was made `active`, and no legal review is claimed. The rulebook stays at 12 applied (illustrative),
+    45 advisory, 174 not activated, 4 archived and 3 system checks.
+- **D236. Targeted security fixes.** These close audit findings H2, H3, M1–M4, M6, M8, M10, D1 and L1–L4, L15, with no
+  extra friction for the demo.
+  - Media paths enforced.
+  - Create-ad side door closed.
+  - Client version delete revoked.
+  - Risk acceptor and co-owner protections.
+  - Demo personas protected on `auth.users`, membership and role.
+  - Sandbox visitor content purged after 24 h.
+  - Webhook SSRF guard with atomic claiming.
+  - Transactional account erasure.
+  - Oracle RPCs check membership; explicit anon revokes.
+  - demo-login looks personas up by email and erases expired individual sessions.
+  - Rollbacks were verified on the isolated stack for every new migration.
+- **D237. Three rulebooks on one data layer.**
+  - Public: discovery and honest coverage.
+  - Individual: creator requirements first.
+  - Organisation: sector coverage and company rules, with packs as read-only information.
+  - Status comes only from `lib/rules/status.ts` (C3).
+  - The silent 199-rule fallback catalogue and the invented dialog metadata were removed. The org pack switches and
+    "include drafts" had no server effect and were removed.
+- **D238. Public website.** A short home page:
+  1. demo-first hero;
+  2. three steps;
+  3. audiences;
+  4. live coverage from `authority_coverage()`;
+  5. pricing teaser from `plan_catalog()`;
+  6. trust;
+  7. CTA.
+
+  - `/individuals`, `/business` and `/pricing` are new.
+  - Login and sign-up use the public chrome; `?demo=` opens the demo picker and `?plan=` is kept at sign-up.
+  - The privacy copy names the real processors.
+  - Fixed: the login redirect check now rejects `//host`.
+- **D239. In-product subscriptions.** `/billing` covers the active workspace: plan and status, usage per capability,
+  included features, plan change through an order summary with VAT and a simulated checkout, cancel/resume, and
+  history. It is managed by owner/admin; other members read only. The nav entry is shown for personal workspaces and
+  for owner/admin.
+- **D240. Reports show what was not evaluated.**
+  - Outcome counts and lists for `needs_human_review` and `not_evaluated`, plus an incompleteness notice.
+  - Advisory and evidence-status badges on findings.
+  - An honest company-policy section.
+  - All report strings translated.
+  - New server codes have messages.
+- **D241. Workspace consistency.**
+  - The org enabled-roles list is enforced server-side (triggers plus the atomic `set_enabled_roles`).
+  - Company-rule upload no longer invents text for scanned PDFs and no longer accepts `.docx`.
+  - The audit page follows the active workspace and its four roles.
+  - The dashboard list is scoped to the active workspace.
+  - The organisation dashboard is titled by the organisation.
+- **D242. Performance.**
+  - Queries stay fresh for 30 s: revisits come from the cache, mutations still invalidate, and the cache is cleared
+    when the user changes.
+  - Rulebook loading placeholders reserve the page height.
+  - Measured against the baseline: login API requests 22 → 18 (owner) with 0 duplicates; owner dashboard revisit
+    21 → 5 requests; the individual's 14 → 0.
+- **D243. Cleanup.**
+  - `run-clips.ts` runs on `eval/live.ts`; `gemini-smoke.ts` (v1 API) was removed.
+  - OverridesCard and its helpers were removed: nothing rendered them, and the engine honours overrides only for
+    INT-* rules.
+  - `gen-rules-data.mjs` was removed (it generated the deleted catalogue).
+  - The e2e tests follow the new public site.
+- **D244. Local resource limits.**
+  - Vitest runs at most 2 workers by default (`maxWorkers`, override with `VITEST_MAX_WORKERS` or `--maxWorkers`).
+    One jsdom fork per core (19 on a 20-core machine) exhausted Windows commit memory and crashed `npm test`.
+    Coverage is unchanged: the same files and tests run.
+  - `npm run db:start` starts the dev stack without `realtime`, `logflare` and `vector`; `npm run db:stop` stops it.
+    Nothing uses Realtime, and analytics only feeds Studio's log pages. The isolated stack already turns them off.
+  - `SALEEM_V2_UPGRADE.md` (the owner's V2 brief) moved from the repository root to `docs/saleem-v2/`, next to the
+    checklist that cites it.
+- **D245. Final polish runs in parallel (owner override, 2026-11-29).**
+  - Six streams (FE, REG, REG-FIN, AI, BE, QA; PERF later) in one working tree with strict file ownership, a
+    heavy-operation mutex (`.iso/heavy.lock`) and reserved migration numbers: `docs/transformation/POLISH_CONTRACTS.md`.
+  - D219/D221 (keep the dashboards) are superseded: the owner asked for a redesign of both authenticated experiences.
+  - The isolated stack blanks every paid provider key (OpenAI as well as Gemini) unless `ISO_ALLOW_REAL_AI=1`.
+  - Live AI tests: owner-approved cap of US$5, run only by the AI stream through one budget-controlled script.
+- **D246. Advisory tier tightened by source verification.**
+  - REG-FIN read the official text behind all 101 SAMA/CMA rules. Nine of the 45 advisory rules cannot be judged
+    from the ad alone (they need consent records, rights data, recipient data or outside facts, or the article does
+    not require what the rule checks): SA-BANK-022, SAMA-ADV-05-2, SAMA-ADV-05-8, SAMA-ADV-09, SAMA-ADV-10,
+    SAMA-ADV-13, CMA-CMI-35-RETAIL, SA-CMA-008, SA-CMA-015. They leave the advisory tier; 36 stay advisory.
+  - Wording mismatches are flagged for legal review; rule obligations are not rewritten by engineers.
+- **D247. Seats and honest plan claims (BE).**
+  - A seat is an active internal member (owner, admin, compliance lead, reviewer, legal, creator, viewer); an open
+    internal invitation reserves one (not in the demo sandbox); external partners take none (partner-link count
+    instead). Enforced by BEFORE triggers on `org_invites` and `org_members` under a per-org advisory lock, so
+    simultaneous invitations cannot both take the last seat (`seat_limit`). Plan changes below the team size are
+    blocked (`seats_over_limit`); orgs already over keep their members but cannot add any.
+  - Entitlement audit (`SALEEM_BUSINESS_MODEL.md` §3.1): "priority processing" removed (no queue exists); history
+    and version export moved to "every plan includes"; risk acceptance and audit export included from Team; SLA and
+    dedicated rule packs "by contract"; the unused voice meter removed from /billing.
+- **D248. Live AI verification and failover timing (AI).**
+  - Models confirmed on 2026-11-29 against official docs and the providers' model lists: Gemini `gemini-3.6-flash`
+    (primary in the local env; code default `gemini-3.8-flash`, same price), `gemini-3.1-flash-lite` (alternative),
+    OpenAI `gpt-6.2-sol` (new default, same price as 6.1-sol), `whisper-1` (only OpenAI model with segment
+    timestamps; deprecated, shuts down 2027-02-26: owner decision needed).
+  - Each attempt's timeout reserves 25 s for every untried later link; truncated answers are not re-prompted on the
+    same model; permanent errors skip at once. `analyze` claims a submission atomically with a 15 s heartbeat, so a
+    double click, second tab or resume cannot start a second paid worker.
+  - A model "missing disclosure" claim contradicted by SALEEM's deterministic check becomes a warning for human
+    review. Quotes found only in model OCR are never `verified`.
+  - Live run within the owner's US$5 cap: 27 requests, US$0.173; 15 mandatory cases LIVE VERIFIED, 1 (both
+    providers down) DETERMINISTIC VERIFIED via injected failures; 5 extra feature checks LIVE VERIFIED
+    (`SALEEM_LIVE_AI_VERIFICATION.md`).
+- **D249. Full redesign pass (owner UI/UX override, 2026-11-29).**
+  - The owner asked for real redesigns (not restyling) of the authenticated Rules page, the New Ad flow, the results
+    page, the individual and organisation accounts, the login page and the pricing page; the creator plan becomes
+    59 SAR/month with the ladder rebalanced; free CTAs lead to the login/demo entry, paid CTAs to a paid-plan path.
+    Verbatim: `docs/transformation/OWNER_REDESIGN_OVERRIDE.md`.
+  - Five parallel streams (`POLISH_CONTRACTS.md` §9): FE (app shell for both account types + organisation), CREATOR
+    (individual), FLOW (New Ad + results), ENTRY (login, pricing, billing, price-ladder migration `20261130150000`),
+    REG (source verification + Rules page). QA and PERF pause until the redesign lands (their partial work is
+    checkpointed in `d681561`, `7b94e96`).
+- **D250. Stability rules after repeated session crashes (2026-11-29).**
+  - Cause: Windows commit memory exhausted (two 1.6–2 GB Vite dev servers, up to five agents with browsers, Edge,
+    WSL); the page file on C: grew to 8 GB and filled the drive. A session crash kills every agent with it.
+  - Rules: at most one or two agents; one heavy operation at a time under `.iso/heavy.lock`; agents commit after
+    each step; the coordinator restarts its own 3200 Vite server when it bloats; `isolated-stack.mjs test` no
+    longer rewrites the functions env.
+  - Performance stream outcome (`SALEEM_PERFORMANCE_REPORT.md`): stuck account switch fixed (React Query `clear()`
+    cancelled in-flight queries); Arabic dictionary split; entry chunk 252 → 217 KB gzip; public mounts 28–43 %
+    faster; duplicates removed. Proposals FE-1/FE-2/FLOW-1/REG-1 applied by the coordinator (`efb4b82`).
+- **D251. Video transcription bug (owner, urgent).** "No speech" was reported for a video with Arabic speech. On
+  the review preview the deterministic test transcriber returns an empty transcript that the pipeline labelled
+  `music_no_speech`; with real AI, an empty stored transcript, an empty provider answer or a wrong browser probe
+  could also become "no speech". Fix in progress by the VIDEO stream (`docs/transformation/VIDEO_BUG_BRIEF.md`).
+  - **Fixed (VIDEO, `7839253`…`f554db8`).** Root cause verified on the isolated stack: the owner's videos had valid
+    extracted audio (e.g. 15.1 s, peak −7.6 dBFS, probe `speech_likely`) that was never transcribed: the
+    deterministic test transcriber returned nothing and the pipeline called it `music_no_speech`; the empty row was
+    then reused on every re-run. Now: explicit transcription states (`_shared/pipeline/transcription.ts`); the
+    server checks the browser WAV and falls back to the original container; an empty or unreliable answer goes to
+    the next provider (Gemini → Gemini alternative → Whisper); "no speech" only with evidence (measured silence,
+    agreeing probe, or two models agreeing); unassessed speech makes speech-dependent rules `unable_to_verify`,
+    coverage partial, never `ready`; test mode says so and never claims "no speech"; RTL transcript with seekable
+    timestamps. Live: V01–V13 + one end-to-end upload through `/new` with real keys (Whisper transcript, spoken
+    health claim found at 8.2 s). Spend this fix US$0.0405; cumulative **US$0.2135 of US$5**. 29 backend + 14
+    frontend regression tests.
+- **D252. QA acceptance fixes and CSP (2026-11-29).** QA (third run, `a8912d9`…`8eea271`): demo accounts 11/11,
+  pricing CTAs 9/9, rule deep links 14/14, e2e 66/66 (the three historical failures were the shared Vite dev server
+  reloading mid-test; 30/30 on a static build), security probe 82/84, CSP 61 loads / 0 violations, sweep 156 loads.
+  Fixed by the coordinator: QA3-1 shared personas can no longer be renamed by visitors (migration
+  `20261130170000`, pgTAP p26); QA3-3 the individual demo session gets its live Creator subscription; QA3-4 a check
+  that was never started shows «لم يُفحص بعد» with a start button instead of a fake clock and a false error; QA3-2
+  plan usage refreshes after a check; QA3-5 rule reference direction; QA3-6 team page on phones. The validated
+  Content-Security-Policy is added to `frontend/vercel.json` (the two script hashes are the inline language-boot
+  script with LF and CRLF line endings; editing that script needs new hashes).

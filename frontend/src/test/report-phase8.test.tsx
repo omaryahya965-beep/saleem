@@ -99,15 +99,15 @@ describe("report: packs and checklist", () => {
     ]),
   } as unknown as ReportBundle;
 
-  it("lists the packs applied and why, the reviewer checklist, and why rules do not apply", () => {
+  it("lists the packs applied and why, and why rules do not apply (checklist is shown with the issues)", () => {
     ui(<RuleOutcomes bundle={bundle} />);
     const packs = screen.getByTestId("packs-applied");
     expect(packs).toHaveTextContent(ar.report2.packReason.always_enabled);
     expect(packs).toHaveTextContent(ar.report2.packReason.org_enabled);
     expect(packs).toHaveTextContent(ar.report2.packDrafts);
-    const list = screen.getByTestId("reviewer-checklist");
-    expect(list).toHaveTextContent("سجل الأسعار");
-    expect(list).toHaveTextContent("يطلب المراجع سجل الأسعار");
+    // D249: the reviewer checklist is actionable, so it sits under the issues (IssueList, see
+    // results-redesign.test.tsx), not in «what was checked».
+    expect(screen.queryByTestId("reviewer-checklist")).toBeNull();
     expect(screen.queryByTestId("unable-list")).toBeNull(); // checklist items are not «تعذّر التحقق»
     const na = screen.getByTestId("not-applicable-list");
     expect(na).toHaveTextContent("تكرار محتمل للقاعدة SAMA-ADV-01");

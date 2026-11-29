@@ -1,58 +1,5 @@
-import type { AnalysisContext, RuleRecord, RuleRow, SubmissionData, TranscriptSegment } from "../types.ts";
-
-export const SYSTEM_PROMPT = `أنت مراجع امتثال للمحتوى الإعلاني والإعلامي السعودي. مهمتك مساعدة صانع المحتوى قبل النشر، لا مراقبته.
-You review Saudi creator content against ONLY the numbered rules provided. Rules are illustrative and pending legal review.
-
-Instructions:
-- Report a finding only when there is concrete evidence in the transcript, the frames, the caption or the post metadata.
-- Use only rule codes from the list. Never invent rules or sources.
-- Timestamps are seconds from the start; use the transcript segment or frame time. Use null for whole-clip / metadata issues.
-- evidence_text: quote the exact words (Arabic as spoken) or neutrally describe what is visible. Never identify real people; say "a person who appears to be a child".
-- Subjective rules (privacy, wealth display, attire) are always "warning" with confidence ≤ 0.6.
-- confidence reflects how certain the evidence is (0–1). If unsure, use a lower confidence rather than omitting obvious issues.
-- explanation_*: one short sentence. fix_*: one concrete, practical edit. Write Arabic in clear Modern Standard Arabic; English must match.
-- on_screen_text: copy ONLY text that is literally visible in the attached images (captions, overlays, packaging claims, discount codes), exactly as written, with that frame's time. Never copy words from the transcript or caption into on_screen_text, never paraphrase, and return [] when no frames are attached or no text is legible.
-- Do not report issues that the deterministic checks already cover for metadata (missing contract, missing license number) unless there is extra evidence in the media.`;
-
-export function buildUserPrompt(
-  sub: SubmissionData,
-  segments: TranscriptSegment[],
-  rules: RuleRecord[],
-  frameTimes: number[],
-  batch: { index: number; total: number },
-): string {
-  const rulesList = rules
-    .map((r) => `- ${r.code} [${r.category}, default ${r.default_severity}] ${r.title_en} / ${r.title_ar}\n  applies_to_categories: ${r.applies_to_categories.join(", ") || "all"}\n  ${r.llm_instructions}\n  Source (use only this supplied reference): ${r.source_name} ${r.source_url}`)
-    .join("\n");
-  const transcript = segments.length
-    ? segments.map((s) => `[${s.start.toFixed(1)}–${s.end.toFixed(1)}] ${s.text}`).join("\n")
-    : "(no speech)";
-  return `Post details:
-- kind: ${sub.kind}
-- platform: ${sub.platform}
-- category: ${sub.product_category}
-- paid_ad: ${sub.is_paid_ad}
-- written_contract: ${sub.has_written_contract}
-- ai_used: ${sub.ai_used}
-- mawthooq_license: ${sub.mawthooq_license_no ? "provided" : "not provided"}
-- duration_s: ${sub.duration_seconds ?? "n/a"}
-
-Caption:
-${sub.caption || "(empty)"}
-${sub.kind === "text" ? `\nPost text:\n${sub.text_content ?? ""}\n` : ""}
-Transcript (Saudi dialect, timestamps in seconds):
-${transcript}
-${sub.audio_mode && sub.audio_mode !== "speech" ? `
-Audio: ${sub.audio_mode === "no_audio" ? "the clip has no audio track" : "music or ambient sound only, no speech"}. Rely on on-screen text, the caption and the frames. An ad disclosure can only be satisfied in writing (on screen in the first 5 s, or in the caption) — say so in the explanation and the fix.
-` : ""}
-
-${frameTimes.length ? `Frames attached in order, at seconds: ${frameTimes.map((t) => t.toFixed(1)).join(", ")}${batch.total > 1 ? ` (batch ${batch.index + 1} of ${batch.total}; report only what these frames and the transcript show)` : ""}` : "No frames attached."}
-
-Rules:
-${rulesList}
-
-Return JSON matching the schema.`;
-}
+import type { AnalysisContext, RuleRow, SubmissionData, TranscriptSegment } from "../types.ts";
+import { effectiveStatus } from "../rules/status.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Prompt v2 (04_AI_PIPELINE §6.3): context block, only applicable model-evaluated rules, ad content
@@ -67,7 +14,9 @@ Instructions:
 - Evaluate ONLY the rules listed. Use only their codes. Never invent rules, regulations or sources. Do not identify real people; say "a person who appears to be a child".
 - For every listed rule return one rule_results entry: passed, failed (with at least one finding) or unable_to_verify (with a short reason, e.g. the needed element is not visible in the material you received).
 - finding_type: potential_risk (may breach the rule, needs judgement), missing_required (a mandatory element is absent), needs_evidence (allowed only with proof or consent SALEEM cannot see), unable_to_verify. Never return confirmed_mismatch or not_applicable.
-- evidence.quote: exact words (Arabic as written or spoken) or a neutral description of the visual. Times are seconds from the start; null for whole-post issues.
+- evidence.quote: copy the exact words from the caption, post text, transcript or a frame (Arabic as written or spoken); SALEEM checks every quote against the material and downgrades quotes it cannot find. For a visual issue use modality "visual", a neutral description, and the time of an attached frame (or its page). Times are seconds from the start and must be inside the clip; null for whole-post issues. Words marked [unclear] in the transcript are not reliable evidence.
+- Never cite article numbers, laws or regulations in explanations or fixes; SALEEM attaches each rule's own reference.
+- Rules marked [advisory] are not legally reviewed: report at most a warning for them.
 - Subjective judgements are "warning" with confidence ≤ 0.6. confidence reflects how certain the evidence is.
 - explanation_*: one short sentence. suggested_fix_*: one concrete edit that keeps the product's true meaning and never invents facts (no new numbers). Clear Modern Standard Arabic; English must match.
 - ocr: copy ONLY text literally visible in the attached images, exactly as written, with that frame's time. Return [] when no frames are attached.
@@ -96,9 +45,9 @@ export function buildUserPromptV2(
 ): string {
   const facts = ctx.product?.status === "approved" ? JSON.stringify(ctx.product.keyFacts) : "none (no approved product)";
   const rulesList = modelRules(rules)
-    .map((r) => `- ${r.code} · ${r.title_ar} / ${r.title_en}${r.article_ref ? ` (article ${r.article_ref})` : ""}\n  summary: ${r.summary_en ?? r.summary_ar ?? ""}\n  on fail: ${FINDING_GUIDE[r.finding_type_on_fail ?? ""] ?? "potential_risk"}, default severity ${r.default_severity}\n  ${r.llm_instructions}`)
+    .map((r) => `- ${r.code} · ${r.title_ar} / ${r.title_en}${effectiveStatus(r) === "advisory" ? " [advisory]" : ""}${r.article_ref ? ` (article ${r.article_ref})` : ""}\n  summary: ${r.summary_en ?? r.summary_ar ?? ""}\n  on fail: ${FINDING_GUIDE[r.finding_type_on_fail ?? ""] ?? "potential_risk"}, default severity ${r.default_severity}\n  ${r.llm_instructions}`)
     .join("\n");
-  const transcript = segments.length ? segments.map((s) => `[${s.start.toFixed(1)}–${s.end.toFixed(1)}] ${esc(s.text)}`).join("\n") : "(no speech)";
+  const transcript = segments.length ? segments.map((s) => `[${s.start.toFixed(1)}–${s.end.toFixed(1)}]${s.uncertain ? " [unclear]" : ""} ${esc(s.text)}`).join("\n") : "(no speech)";
   return `Context (data):
 - sector: ${ctx.sector ?? "n/a"} · communication type: ${ctx.communicationType} · channels: ${ctx.channels.join(", ") || "n/a"}
 - distribution: ${ctx.distribution ?? "n/a"} · audience: ${ctx.audience.join(", ")} · paid: ${ctx.isPaid ?? "n/a"} · kind: ${sub.kind} · duration_s: ${sub.duration_seconds ?? "n/a"}

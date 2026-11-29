@@ -45,47 +45,48 @@ function fail(error: { message: string; code?: string } | null, fallback = "unkn
 // ---------------------------------------------------------------------------
 // Rules
 // ---------------------------------------------------------------------------
+/**
+ * The active rulebook version and its rules, straight from the database (RLS: public read). Errors are thrown and an
+ * empty result stays empty: there is no fallback catalogue, so no screen shows rules the engine does not have.
+ */
+// PERF REG-1: the rulebook UI and reports never read source_verification_notes, source_evidence, change_reason,
+// csv_activation_status, possible_duplicate_of, deterministic_check or llm_instructions (the admin editor has its own
+// query, fetchAllVersions). Leaving them out cuts the payload by about a third. Those fields are absent at run time.
+const RULE_COLUMNS =
+  "id,code,rulebook_version_id,category,title_ar,title_en,description_ar,description_en,source_name,source_url,source_date,check_type,default_severity,applies_to_categories,is_active,legal_status,source_verified,source_name_en,pack,regulatory_source_id,article_ref,additional_citations,official_text_ar,summary_ar,summary_en,applicability,content_triggers,check_kind,finding_type_on_fail,review_state,legal_reviewed_by,legal_reviewed_at,supersedes_rule_id,check_mode,evidence_policy_ar,applicability_ar,citation_scope,source_original_url,source_verified_url,source_title,source_document_page,source_verification,source_link_status,source_verified_at,source_effective_date,source_version,source_advisory_candidate";
+
 export async function fetchRulebook(): Promise<{ version: RulebookVersion | null; rules: Rule[] }> {
-  const { data: versions } = await supabase
-    .from("rulebook_versions")
-    .select("*")
-    .eq("is_active", true)
-    .limit(1);
-  const version = versions?.[0] ?? null;
-
-  try {
-    // Only the active release's rules: an archived version keeps its rows (same codes) for history
-    // (from PR #1, ahmad daghra).
-    let rulesQuery = supabase.from("rules").select("*");
-    if (version) rulesQuery = rulesQuery.eq("rulebook_version_id", version.id);
-    const { data: dbRules, error: rErr } = await rulesQuery.order("code");
-
-    if (!rErr && dbRules && dbRules.length >= 150) {
-      return { version, rules: dbRules };
-    }
-  } catch (e) {
-    console.warn("fetchRulebook database fetch fallback to catalog:", e);
+  // PERF: the active version and its rules are read in parallel (one round trip instead of two): the rules query
+  // filters on the active version through the embedded relation, then is narrowed to the version read alongside.
+  const [vRes, rRes] = await Promise.all([
+    supabase.from("rulebook_versions").select("*").eq("is_active", true).limit(1),
+    supabase
+      .from("rules")
+      .select(`${RULE_COLUMNS}, rulebook_versions!inner(is_active)`)
+      .eq("rulebook_versions.is_active", true)
+      .order("code"),
+  ]);
+  if (vRes.error) fail(vRes.error);
+  const version = vRes.data?.[0] ?? null;
+  // Only the active release's rules: an archived version keeps its rows (same codes) for history
+  // (from PR #1, ahmad daghra). Without an active release every rule is listed, as before.
+  if (!version) {
+    const { data: rules, error: rErr } = await supabase
+      .from("rules")
+      .select(RULE_COLUMNS)
+      .order("code");
+    if (rErr) fail(rErr);
+    return { version, rules: (rules ?? []) as unknown as Rule[] };
   }
-
-  // Seamless fallback to the verified 199 Saudi regulatory rules dataset
-  const { ALL_REGULATORY_RULES } = await import("@/features/rulebook/saudiRulesCatalog");
-  return {
-    version:
-      version ??
-      ({
-        id: "22222222-2222-2222-2222-222222222222",
-        version_label: "2026.11-v2",
-        notes: "اللائحة الوطنية للضوابط الإعلانية والتنظيمية — النسخة المكتملة",
-        is_active: true,
-        status: "published",
-        effective_from: "2026-11-18",
-        published_at: "2026-11-18T00:00:00.000Z",
-        created_at: "2026-11-18T00:00:00.000Z",
-        changelog: "تضمين كافة القواعد الصادرة عن الجهات التنظيمية في المملكة",
-        created_by: null,
-      } as unknown as RulebookVersion),
-    rules: ALL_REGULATORY_RULES as unknown as Rule[],
-  };
+  if (rRes.error) fail(rRes.error);
+  const rules = (rRes.data ?? [])
+    .filter((r) => r.rulebook_version_id === version.id)
+    .map((r) => {
+      const row: Partial<typeof r> = { ...r };
+      delete row.rulebook_versions;
+      return row as unknown as Rule;
+    });
+  return { version, rules };
 }
 
 // ---------------------------------------------------------------------------
@@ -95,6 +96,8 @@ export type DashboardFilter = "all" | "needs_fixes" | "review" | "ready" | "proc
 
 export interface SubmissionListParams {
   userId: string | null;
+  /** D241: the active workspace — an organisation id, or null for the personal workspace (undefined: no filter). */
+  orgId?: string | null;
   filter: DashboardFilter;
   search: string;
   page: number;
@@ -112,6 +115,8 @@ export async function fetchSubmissions(
   if (p.userId && IS_DEMO_MODE) q = q.or(`user_id.eq.${p.userId},is_demo.eq.true`);
   else if (p.userId) q = q.eq("user_id", p.userId);
   else q = q.eq("is_demo", true);
+  if (p.orgId) q = q.eq("org_id", p.orgId);
+  else if (p.orgId === null) q = q.is("org_id", null);
 
   if (p.filter === "processing")
     q = q.in("status", ["queued", "extracting", "transcribing", "analyzing"]);
@@ -200,7 +205,18 @@ async function latestRunWithFindings(submissionId: string) {
   return { run, findings: findings ?? [] };
 }
 
-export async function fetchReport(id: string): Promise<ReportBundle> {
+/**
+ * Reference data a report can take from the caller's query cache instead of downloading it again (PERF: the active
+ * rulebook is ~1 MB of rows). Omitted: fetched here, as before.
+ */
+export interface ReportShared {
+  rulebook?: Promise<Awaited<ReturnType<typeof fetchRulebook>>>;
+  sources?: Promise<Tables["regulatory_sources"]["Row"][]>;
+  /** The submission row, e.g. shared with a status poll already in flight for it. */
+  submission?: Promise<Submission>;
+}
+
+export async function fetchReport(id: string, shared: ReportShared = {}): Promise<ReportBundle> {
   // One parallel round: Supabase RTT dominates, so nothing here waits on the submission row.
   const [
     submission,
@@ -212,10 +228,10 @@ export async function fetchReport(id: string): Promise<ReportBundle> {
     checksRes,
     sourcesRes,
   ] = await Promise.all([
-    fetchSubmission(id),
+    shared.submission ?? fetchSubmission(id),
     latestRunWithFindings(id),
     supabase.from("transcripts").select("*").eq("submission_id", id).maybeSingle(),
-    fetchRulebook(),
+    shared.rulebook ?? fetchRulebook(),
     supabase.from("compliance_logs").select("*").eq("submission_id", id).maybeSingle(),
     supabase
       .from("frames")
@@ -224,7 +240,12 @@ export async function fetchReport(id: string): Promise<ReportBundle> {
       // Only server-blurred copies are ever shown (frames may show people, including minors).
       .eq("blurred", true),
     supabase.from("rule_checks").select("*").eq("submission_id", id),
-    supabase.from("regulatory_sources").select("*"),
+    shared.sources
+      ? shared.sources.then(
+          (data) => ({ data }),
+          () => ({ data: null }),
+        )
+      : supabase.from("regulatory_sources").select("*"),
   ]);
 
   // A historical finding must cite the rulebook used by its own analysis, not today's rules

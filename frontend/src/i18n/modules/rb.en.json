@@ -1,0 +1,292 @@
+{
+  "rb": {
+    "title": "Regulatory Rulebook",
+    "version": "Rulebook version {v}",
+    "status": {
+      "applied": "Applied",
+      "applied_illustrative": "Applied · illustrative",
+      "advisory": "Advisory",
+      "system": "SALEEM check",
+      "legal_review": "In legal review",
+      "draft": "Draft",
+      "archived": "Archived",
+      "inactive": "Inactive"
+    },
+    "statusHint": {
+      "applied": "Checked in every analysis it applies to; its wording is legally reviewed.",
+      "applied_illustrative": "Checked in analyses, but its wording is illustrative and not yet legally reviewed; its findings say so.",
+      "advisory": "Checked automatically but not legally reviewed; its findings are advisory warnings only, never violations.",
+      "system": "A check SALEEM runs to protect the analysis itself; not a regulation.",
+      "legal_review": "Listed for reference; not checked until its legal review is complete.",
+      "draft": "A research rule listed for reference; not checked in analyses.",
+      "archived": "No longer part of the rulebook; not checked.",
+      "inactive": "Disabled in the record; not checked."
+    },
+    "state": {
+      "errorTitle": "We couldn't load the rulebook",
+      "loading": "Loading the rulebook",
+      "emptyTitle": "The rulebook has no rules right now",
+      "emptyBody": "The server returned no rules for the active version. We don't show rules from any other source; try again shortly.",
+      "retry": "Try again"
+    },
+    "legend": {
+      "title": "What do the rule statuses mean?"
+    },
+    "detail": {
+      "noSource": "No linked source",
+      "officialSource": "Official source",
+      "opensNewTab": "(opens in a new tab)",
+      "notAvailable": "Not available",
+      "arabicOnly": "Available in Arabic only.",
+      "close": "Close",
+      "status": "Status in checks",
+      "maxSeverity": "Highest finding level: {s}",
+      "requirement": "What the rule requires",
+      "reference": "Official reference",
+      "article": "Article:",
+      "sourceDate": "Source date:",
+      "homepageOnly": "The citation is only the authority's homepage, not a specific provision or document.",
+      "officialText": "Official text",
+      "applicability": "When it applies",
+      "howChecked": "How SALEEM checks it",
+      "evidence": "Evidence used",
+      "legalReview": "Legal review",
+      "legalReviewedOn": "Legally reviewed on {d}",
+      "notLegallyReviewed": "No legal review is recorded for this rule.",
+      "pack": "Pack"
+    },
+    "verification": {
+      "official_text_opened": "Official text consulted",
+      "official_status_unconfirmed": "Source status unconfirmed",
+      "secondary_only": "Secondary source",
+      "internal": "Internal check"
+    },
+    "severity": {
+      "violation": "Violation",
+      "warning": "Warning"
+    },
+    "authority": {
+      "GMEDIA": "General Authority for Media Regulation",
+      "MC": "Ministry of Commerce",
+      "SDAIA": "Saudi Data and AI Authority",
+      "SFDA": "Saudi Food and Drug Authority",
+      "SAMA": "Saudi Central Bank",
+      "CMA": "Capital Market Authority",
+      "IA": "Insurance Authority",
+      "REGA": "Real Estate General Authority",
+      "MT": "Ministry of Tourism",
+      "MOHU": "Ministry of Hajj and Umrah",
+      "INTERNAL": "SALEEM system checks",
+      "OTHER": "Other"
+    },
+    "sector": {
+      "MEDIA": "Media and creators",
+      "GEN": "Commercial ads and e-commerce",
+      "SALE": "Sales and discounts",
+      "COMP": "Competitions",
+      "AI": "Artificial intelligence",
+      "PD": "Data protection",
+      "BANK": "Banking and finance",
+      "CMA": "Capital market",
+      "INS": "Insurance",
+      "RE": "Real estate",
+      "FOOD": "Food",
+      "DRUG": "Medicines",
+      "DEV": "Medical devices",
+      "COS": "Cosmetics",
+      "TR": "Tourism and travel",
+      "HOT": "Hospitality",
+      "HAJ": "Hajj and Umrah",
+      "SYS": "SALEEM checks",
+      "OTHER": "Other"
+    },
+    "orgSector": {
+      "banking": "Banking",
+      "finance_company": "Finance companies",
+      "payments": "Payments and fintech",
+      "capital_market": "Capital market",
+      "insurance": "Insurance",
+      "cosmetics": "Cosmetics",
+      "food_beverage": "Food and beverages",
+      "health_supplements": "Supplements and health products",
+      "tourism": "Tourism",
+      "ecommerce": "E-commerce",
+      "retail": "Retail",
+      "other": "Other"
+    },
+    "checkMode": {
+      "content": "From the ad's content (text, audio and visuals)",
+      "document": "Needs a document or licence; not judged from the content",
+      "workflow": "A procedural step the reviewer confirms",
+      "hybrid": "From the content, with a supporting document where needed"
+    },
+    "checkKind": {
+      "deterministic": "Fixed rules",
+      "llm": "AI model analysis",
+      "hybrid": "Fixed rules and AI model analysis",
+      "workflow": "A procedural requirement, not checked in the content"
+    },
+    "app": {
+      "sectors": "Sectors",
+      "regulators": "Regulators",
+      "product_types": "Product types",
+      "communication_types": "Communication types",
+      "channels": "Channels",
+      "distribution": "Distribution",
+      "audiences_exclude": "Not for audience",
+      "requires_product": "Needs a product",
+      "any_of": "Any of",
+      "listSep": ", "
+    },
+    "public": {
+      "eyebrow": "Regulations",
+      "sampleCta": "See a sample report"
+    },
+    "notice": {
+      "title": "SALEEM is not a regulator",
+      "body": "This rulebook is SALEEM's reading of the official sources linked to each rule. It is not legal advice or approval by any authority. Check the official source before any decision."
+    },
+    "personal": {
+      "checkCta": "Check an ad against these rules"
+    },
+    "org": {
+      "checkCta": "Check an ad",
+      "noSector": "The organisation's sector isn't set yet.",
+      "setSector": "Set the sector",
+      "companyTitle": "Company rules",
+      "companyBody": "Your organisation's internal rules (brand, wording, policies) are checked alongside the regulatory rules.",
+      "companyOff": "Company rules are turned off for this organisation. You can turn them on in Features.",
+      "companyOpen": "Open company rules",
+      "companyEnable": "Manage features"
+    },
+    "packs": {
+      "title": "Rule packs",
+      "summary": "Advanced: how rules are grouped by authority and sector",
+      "body": "Rules are grouped into packs by authority and sector. Every pack is part of every analysis and drafts are never included, so there is nothing to switch on or off here.",
+      "evaluated": "Checked: {n}",
+      "notApplied": "Not yet applied: {n}",
+      "total": "Total: {n}"
+    },
+    "admin": {
+      "changeState": "Change review state",
+      "saved": "Rule state saved.",
+      "guard": "A regulatory rule is activated only with its official text and the legal reviewer's name and role.",
+      "cancel": "Cancel",
+      "save": "Save",
+      "reviewState": "Review state",
+      "state": {
+        "draft": "Draft",
+        "legal_review": "In legal review",
+        "advisory": "Advisory",
+        "active": "Active",
+        "archived": "Archived"
+      },
+      "reason": "Reason for the change",
+      "officialText": "Official Arabic text (from the official source)",
+      "reviewer": "Legal reviewer's name and role",
+      "errors": {
+        "activation_requires_review": "Enter the official text and the legal reviewer before activating.",
+        "reason_required": "Enter the reason for the change.",
+        "pack_always_enabled": "This pack is always on.",
+        "forbidden": "You don't have permission to do this."
+      }
+    },
+    "lead": {
+      "public": "Saudi advertising rules in plain words: find your topic, see which authority sets it, and open the official reference.",
+      "personal": "Find any rule that applies to your ad, whether SALEEM checks it, and where its official text is.",
+      "organization": "Your sector's rules and authorities, and how each rule is used in a check."
+    },
+    "summary": "{checked} rules checked · {advisory} advisory · {reference} for reference only",
+    "notLegalAdvice": "SALEEM is not a regulator and this rulebook is not legal advice.",
+    "explore": {
+      "search": "Search rules",
+      "searchPlaceholder": "Search: disclosure, Mawthooq, discounts, SAMA-ADV-01…",
+      "categories": "Categories",
+      "status": "Status",
+      "authority": "Authority",
+      "allAuthorities": "All authorities",
+      "count": "{n} rules",
+      "more": "Show {n} more",
+      "reset": "Clear search and filters",
+      "noResults": "No matching rules for your search or filters.",
+      "browseOnly": "Filters only browse the rulebook; they never change what is checked.",
+      "pickHint": "Pick a rule to see what it asks and its official reference.",
+      "filters": "Filters"
+    },
+    "cat": {
+      "all": "All",
+      "sector": "Your sector",
+      "creators": "Creators & media",
+      "ai": "AI content",
+      "commerce": "Commerce & offers",
+      "data": "Personal data",
+      "finance": "Finance & investment",
+      "realestate": "Real estate",
+      "health": "Health, food & beauty",
+      "travel": "Travel & hospitality",
+      "saleem": "SALEEM checks",
+      "other": "Other"
+    },
+    "group": {
+      "all": "All",
+      "checked": "Checked",
+      "advisory": "Advisory",
+      "reference": "Reference",
+      "archived": "Archived"
+    },
+    "picks": {
+      "title": "Most relevant for creators"
+    },
+    "rule": {
+      "back": "All rules",
+      "close": "Close details",
+      "prev": "Previous rule",
+      "next": "Next rule",
+      "position": "{i} of {n}",
+      "copyLink": "Copy rule link",
+      "copied": "Rule link copied.",
+      "inShort": "In short",
+      "reference": "Official reference",
+      "article": "Article: {a}",
+      "page": "Page {n}",
+      "verifiedOn": "Last verified: {d}",
+      "version": "Version: {v}",
+      "effective": "Effective: {d}",
+      "openSource": "Open the official source",
+      "notLegal": "Source verification means the official text was opened and read; it is not a legal review.",
+      "more": "More details",
+      "advanced": "Advanced",
+      "related": "More from {authority}",
+      "notFoundTitle": "We couldn't find this rule",
+      "notFoundBody": "The code may be wrong, or the rule is no longer in the rulebook.",
+      "archivedTitle": "This rule is not in the current rulebook",
+      "archivedBody": "Below is its last published version ({v}), for reference only; it is not checked.",
+      "historic": "This is the rule as an earlier report applied it (rulebook version {v}).",
+      "historicCurrent": "See the current version",
+      "historicGone": "This rule is no longer in the current version.",
+      "companyTitle": "An organisation's internal rule",
+      "companyBody": "Company rules belong to their organisation and are not in the public rulebook. Members find them on the company rules page.",
+      "companyOpen": "Open company rules",
+      "loading": "Loading the rule"
+    },
+    "srcv": {
+      "not_verified": "Source not verified yet",
+      "direct_article_verified": "Article verified in the official text",
+      "official_document_article_unconfirmed": "Official document; article not confirmed",
+      "official_source_verified": "Official source verified",
+      "relevant_incomplete": "Official source covers the rule in part",
+      "source_mismatch": "Source does not match the rule",
+      "source_unavailable": "Source could not be reached",
+      "manual_review_required": "Source needs review",
+      "outdated_superseded": "Source outdated or superseded",
+      "broken_link": "Source link is broken",
+      "internal_system_check": "SALEEM's own check"
+    },
+    "orgx": {
+      "sector": "Your sector: {sector}",
+      "authorities": "Authorities for your sector",
+      "companyOn": "On",
+      "companyOffBadge": "Off"
+    }
+  }
+}

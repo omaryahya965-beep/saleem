@@ -114,12 +114,18 @@ export function InternalRulesCard({ orgId }: { orgId: string }) {
   const approve = useMutation({ mutationFn: approveInternalRule, onSuccess: refresh, onError });
   const archive = useMutation({ mutationFn: archiveInternalRule, onSuccess: refresh, onError });
 
-  // Handle document file upload (PDF, DOCX, TXT)
+  // Document upload (PDF with a text layer, TXT, MD). D241: nothing is invented — a scanned PDF without text or an
+  // unsupported format (e.g. Word: no parser in the app) asks the user to paste the text instead.
   const handleFileUpload = async (file: File) => {
-    setExtracting(true);
     setFileStats(null);
+    const ext = file.name.split(".").pop()?.toLowerCase() || "";
+    if (!["pdf", "txt", "md"].includes(ext)) {
+      toast.error(t("work.internalRules.unsupportedType"));
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      return;
+    }
+    setExtracting(true);
     try {
-      const ext = file.name.split(".").pop()?.toLowerCase() || "";
       const baseName = file.name.replace(/\.[^/.]+$/, "");
       setGTitle(baseName);
 
@@ -136,7 +142,8 @@ export function InternalRulesCard({ orgId }: { orgId: string }) {
           .join("\n\n");
 
         if (!extracted.trim()) {
-          extracted = `[مستند PDF: ${file.name} — ${pageCount} صفحة]\nيتضمن المستند سياسات واشتراطات الهوية والإعلانات.`;
+          toast.error(t("work.internalRules.noTextLayer", { n: pageCount }));
+          return;
         }
       } else {
         // Text or Markdown
@@ -151,8 +158,7 @@ export function InternalRulesCard({ orgId }: { orgId: string }) {
       });
 
       toast.success(t("internalRules.extractedSummary", { chars: extracted.length }));
-    } catch (err) {
-      console.error("Document extraction error:", err);
+    } catch {
       toast.error(t("rules2.extractFailed"));
     } finally {
       setExtracting(false);
@@ -251,7 +257,7 @@ export function InternalRulesCard({ orgId }: { orgId: string }) {
             <input
               ref={fileInputRef}
               type="file"
-              accept=".pdf,.txt,.docx,.md"
+              accept=".pdf,.txt,.md"
               className="hidden"
               id="policy-file-upload"
               onChange={(e) => {

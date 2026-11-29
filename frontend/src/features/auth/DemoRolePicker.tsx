@@ -1,8 +1,14 @@
+// ENTRY (owner redesign §6): the one-click demo, shown inside the dark entry panel of /login. Lazy-loaded by the login
+// page (it carries the role list and the workspace picker), so the sign-in form paints first.
+// Two experiences: individuals and content creators enter their own personal demo space in one click; companies pick
+// one of the nine sandbox roles (four shown, five more on request) and enter in one click. Sessions come from the
+// demo-login broker: no password ever reaches the browser.
+// Test ids kept for the walkthrough / perf / QA scripts: demo-roles, demo-audience-individual, demo-open,
+// demo-individual-panel, demo-org-panel, demo-enter-<persona>, demo-enter-individual, demo-advanced-toggle.
 import {
   ArrowLeft,
   BadgeCheck,
   Building2,
-  Check,
   ChevronDown,
   Crown,
   Download,
@@ -17,7 +23,7 @@ import {
   UserRound,
   Wand2,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Spinner } from "@/components/ui";
 import { useI18n, type TKey } from "@/i18n";
 import {
@@ -45,14 +51,24 @@ const ICONS: Record<DemoPersona, ReactNode> = {
 type Audience = "organization" | "individual";
 type Busy = DemoPersona | typeof INDIVIDUAL_DEMO | null;
 
-/**
- * D211 «جرّب سَليم»: two demo experiences. Companies and organisations open one of the nine sandbox roles (four
- * prominent, five more on request); individuals and content creators open a personal workspace that belongs to no
- * organisation. Sessions come from the demo-login broker: no password ever reaches the browser.
- */
-export function DemoRolePicker({ onSignedIn }: { onSignedIn: (to?: string) => void }) {
+export function DemoRolePicker({
+  onSignedIn,
+  initial,
+}: {
+  onSignedIn: (to?: string) => void;
+  /** ?demo=… from «جرّب العرض»: "open" / "organization" open the company roles, "individual" the individual demo. */
+  initial?: "open" | Audience;
+}) {
   const { t } = useI18n();
-  const [audience, setAudience] = useState<Audience | null>(null);
+  const [audience, setAudience] = useState<Audience>(
+    initial === "open" || initial === "organization" ? "organization" : "individual",
+  );
+  const sectionRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    // Deep link on a phone: bring the demo into view (the panel sits above the sign-in form).
+    if (initial && window.innerWidth < 1024)
+      sectionRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }, [initial]);
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<string | null>(null);
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -79,162 +95,117 @@ export function DemoRolePicker({ onSignedIn }: { onSignedIn: (to?: string) => vo
     }
   };
 
-  const roleButton = (p: DemoPersona, compact = false) => (
+  const roleButton = (p: DemoPersona) => (
     <li key={p}>
       <button
         type="button"
         onClick={() => void enter(p)}
         disabled={busy !== null}
         data-testid={`demo-enter-${p}`}
-        className={cn(
-          "group flex h-full w-full items-start gap-3 rounded-[14px] border border-white/15 bg-white/[0.06] p-3.5 text-start text-white transition-colors hover:border-gold/60 hover:bg-white/[0.11] focus-visible:outline-2 focus-visible:outline-gold disabled:opacity-60",
-          compact && "p-3",
-        )}
+        className="group flex h-full w-full items-center gap-3 rounded-[16px] bg-white/[0.07] p-3 text-start text-cream ring-1 ring-white/10 transition-colors hover:bg-white/[0.12] hover:ring-gold/50 focus-visible:outline-2 focus-visible:outline-gold disabled:opacity-60"
       >
-        <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-full bg-white/10 text-gold [&_svg]:size-4.5">
+        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-gold/15 text-gold [&_svg]:size-[18px]">
           {busy === p ? <Spinner className="size-4" /> : ICONS[p]}
         </span>
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-bold">{t(`org.roles.${p}` as TKey)}</span>
-          <span className="mt-0.5 block text-xs leading-relaxed text-white/70">
+          <span className="mt-0.5 line-clamp-2 block text-xs leading-relaxed text-cream/65">
             {t(`rolesPage.desc.${p}` as TKey)}
           </span>
         </span>
         <ArrowLeft
           aria-hidden="true"
-          className="mt-2 size-4 shrink-0 text-white/50 group-hover:text-gold ltr:rotate-180"
+          className="size-4 shrink-0 text-cream/40 transition-transform group-hover:-translate-x-0.5 group-hover:text-gold ltr:rotate-180 ltr:group-hover:translate-x-0.5"
         />
       </button>
     </li>
   );
 
+  const tab = (a: Audience, testId: string, icon: ReactNode, title: TKey, body: TKey) => {
+    const on = audience === a;
+    return (
+      <button
+        type="button"
+        data-testid={testId}
+        aria-pressed={on}
+        onClick={() => setAudience(a)}
+        className={cn(
+          "flex items-start gap-3 rounded-[18px] p-3 text-start transition-colors focus-visible:outline-2 focus-visible:outline-gold sm:p-3.5",
+          on ? "bg-cream text-forest" : "text-cream hover:bg-white/[0.06]",
+        )}
+      >
+        <span
+          className={cn(
+            "grid size-9 shrink-0 place-items-center rounded-full [&_svg]:size-[18px]",
+            on ? "bg-forest text-gold" : "bg-white/10 text-gold",
+          )}
+        >
+          {icon}
+        </span>
+        <span className="min-w-0">
+          <span className="block text-sm leading-snug font-bold">{t(title)}</span>
+          <span
+            className={cn(
+              "mt-0.5 hidden text-xs leading-relaxed sm:block",
+              on ? "text-forest/65" : "text-cream/60",
+            )}
+          >
+            {t(body)}
+          </span>
+        </span>
+      </button>
+    );
+  };
+
   return (
-    <section aria-labelledby="demo-roles" data-testid="demo-roles" className="flex flex-col gap-4">
-      <div>
-        <h2 id="demo-roles" className="text-lg font-bold text-fg">
-          {t("auth.demo.title")}
+    <section
+      ref={sectionRef}
+      aria-labelledby="demo-roles-title"
+      data-testid="demo-roles"
+      className="flex scroll-mt-24 flex-col gap-4"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="demo-roles-title" className="text-lg font-bold text-cream">
+          {t("billing.entry.demo.title")}
         </h2>
-        <p className="mt-0.5 text-sm text-fg-muted">{t("auth.demo.audienceHint")}</p>
+        <span className="rounded-full bg-gold/20 px-3 py-1 text-xs font-bold text-gold">
+          {t("billing.entry.demo.badge")}
+        </span>
+      </div>
+
+      <div
+        className="grid grid-cols-2 gap-1 rounded-[22px] bg-white/[0.06] p-1 ring-1 ring-white/10"
+        role="group"
+        aria-label={t("auth.demo.audienceHint")}
+      >
+        {tab(
+          "individual",
+          "demo-audience-individual",
+          <UserRound aria-hidden="true" />,
+          "billing.entry.demo.individualTitle",
+          "billing.entry.demo.individualBody",
+        )}
+        {tab(
+          "organization",
+          "demo-open",
+          <Building2 aria-hidden="true" />,
+          "billing.entry.demo.businessTitle",
+          "billing.entry.demo.businessBody",
+        )}
       </div>
 
       {error && (
-        <p
-          role="alert"
-          className="rounded-md border border-red/25 bg-red-bg px-3 py-2 text-sm text-red"
-        >
+        <p role="alert" className="rounded-[14px] bg-red-bg px-4 py-3 text-sm text-red">
           {error}
         </p>
       )}
 
-      <div
-        className="grid gap-3 sm:grid-cols-2"
-        role="group"
-        aria-label={t("auth.demo.audienceHint")}
-      >
-        <button
-          type="button"
-          data-testid="demo-open"
-          aria-pressed={audience === "organization"}
-          onClick={() => setAudience("organization")}
-          className={cn(
-            "flex flex-col gap-2 rounded-[18px] border-2 p-4 text-start transition-colors focus-visible:outline-2 focus-visible:outline-green",
-            audience === "organization"
-              ? "border-forest bg-forest text-white"
-              : "border-border bg-card hover:border-forest/50",
-          )}
-        >
-          <span className="flex items-center justify-between">
-            <span
-              className={cn(
-                "grid size-10 place-items-center rounded-full [&_svg]:size-5",
-                audience === "organization" ? "bg-white/10 text-gold" : "bg-green-bg text-green",
-              )}
-            >
-              <Building2 aria-hidden="true" />
-            </span>
-            {audience === "organization" && (
-              <Check aria-hidden="true" className="size-5 text-gold" />
-            )}
-          </span>
-          <span className="text-base font-bold">{t("auth.demo.orgTitle")}</span>
-          <span
-            className={cn(
-              "text-sm leading-relaxed",
-              audience === "organization" ? "text-white/75" : "text-fg-muted",
-            )}
-          >
-            {t("auth.demo.orgBody")}
-          </span>
-        </button>
-        <button
-          type="button"
-          data-testid="demo-audience-individual"
-          aria-pressed={audience === "individual"}
-          onClick={() => setAudience("individual")}
-          className={cn(
-            "flex flex-col gap-2 rounded-[18px] border-2 p-4 text-start transition-colors focus-visible:outline-2 focus-visible:outline-green",
-            audience === "individual"
-              ? "border-gold-deep bg-cream text-ink"
-              : "border-border bg-card hover:border-gold-deep/60",
-          )}
-        >
-          <span className="flex items-center justify-between">
-            <span className="grid size-10 place-items-center rounded-full bg-amber-bg text-amber-text [&_svg]:size-5">
-              <UserRound aria-hidden="true" />
-            </span>
-            {audience === "individual" && (
-              <Check aria-hidden="true" className="size-5 text-gold-deep" />
-            )}
-          </span>
-          <span className="text-base font-bold">{t("auth.demo.individualTitle")}</span>
-          <span className="text-sm leading-relaxed text-fg-muted">
-            {t("auth.demo.individualBody")}
-          </span>
-        </button>
-      </div>
-
-      {audience === "organization" && (
-        <div
-          className="flex flex-col gap-3 rounded-[20px] bg-forest p-4 sm:p-5"
-          data-testid="demo-org-panel"
-        >
-          <p className="text-sm font-medium text-white/80">{t("auth.demo.essentialSection")}</p>
-          <ul className="grid gap-2.5 sm:grid-cols-2">
-            {ESSENTIAL_PERSONAS.map((p) => roleButton(p))}
-          </ul>
-          <button
-            type="button"
-            onClick={() => setShowAdvanced((v) => !v)}
-            aria-expanded={showAdvanced}
-            data-testid="demo-advanced-toggle"
-            className="flex items-center justify-between rounded-[12px] px-1 py-1.5 text-start text-sm font-medium text-white/85 hover:text-white"
-          >
-            <span>
-              {showAdvanced ? t("auth.demo.hideAdvanced") : t("auth.demo.showAdvanced")}
-              <span className="ms-1.5 text-xs font-normal text-white/60">
-                — {t("auth.demo.advancedHint")}
-              </span>
-            </span>
-            <ChevronDown
-              aria-hidden="true"
-              className={cn("size-4 transition-transform", showAdvanced && "rotate-180")}
-            />
-          </button>
-          {showAdvanced && (
-            <ul className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-              {ADVANCED_PERSONAS.map((p) => roleButton(p, true))}
-            </ul>
-          )}
-          <p className="text-xs leading-relaxed text-white/60">{t("auth.demo.fictional")}</p>
-        </div>
-      )}
-
       {audience === "individual" && (
         <div
-          className="flex flex-col gap-4 rounded-[20px] border border-gold/40 bg-cream p-4 sm:p-5"
+          className="flex flex-col gap-5 rounded-[24px] bg-white/[0.06] p-5 ring-1 ring-white/10 sm:p-6"
           data-testid="demo-individual-panel"
         >
-          <ul className="grid gap-2 sm:grid-cols-2">
+          <ul className="grid gap-3 sm:grid-cols-2">
             {(
               [
                 [<Wand2 key="c" />, "auth.demo.individualCreate"],
@@ -243,8 +214,8 @@ export function DemoRolePicker({ onSignedIn }: { onSignedIn: (to?: string) => vo
                 [<Download key="d" />, "auth.demo.individualDownload"],
               ] as const
             ).map(([icon, key]) => (
-              <li key={key} className="flex items-start gap-2.5 text-sm text-ink">
-                <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-full bg-white text-gold-deep [&_svg]:size-4">
+              <li key={key} className="flex items-start gap-2.5 text-sm text-cream/85">
+                <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-full bg-gold/15 text-gold [&_svg]:size-3.5">
                   {icon}
                 </span>
                 {t(key as TKey)}
@@ -256,16 +227,40 @@ export function DemoRolePicker({ onSignedIn }: { onSignedIn: (to?: string) => vo
             onClick={() => void enter(INDIVIDUAL_DEMO)}
             disabled={busy !== null}
             data-testid="demo-enter-individual"
-            className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-ink px-6 text-sm font-bold text-paper hover:bg-ink-2 disabled:opacity-60"
+            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-gold px-6 text-[15px] font-bold text-forest shadow-[0_12px_30px_-14px_rgb(201_168_106/0.9)] transition-colors hover:bg-[#d6b77c] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold disabled:opacity-60"
           >
             {busy === INDIVIDUAL_DEMO ? (
               <Spinner className="size-4" />
             ) : (
               <UserRound aria-hidden="true" className="size-4" />
             )}
-            {t("auth.demo.individualEnter")}
+            {t("billing.entry.demo.individualCta")}
           </button>
-          <p className="text-xs leading-relaxed text-fg-muted">{t("auth.demo.individualNote")}</p>
+          <p className="text-xs leading-relaxed text-cream/55">{t("auth.demo.individualNote")}</p>
+        </div>
+      )}
+
+      {audience === "organization" && (
+        <div className="flex flex-col gap-3" data-testid="demo-org-panel">
+          <p className="text-sm font-medium text-cream/75">{t("billing.entry.demo.rolesTitle")}</p>
+          <ul className="grid gap-2 sm:grid-cols-2">{ESSENTIAL_PERSONAS.map(roleButton)}</ul>
+          <button
+            type="button"
+            onClick={() => setShowAdvanced((v) => !v)}
+            aria-expanded={showAdvanced}
+            data-testid="demo-advanced-toggle"
+            className="flex items-center justify-between gap-3 rounded-[12px] px-1 py-1.5 text-start text-sm font-medium text-cream/80 hover:text-cream"
+          >
+            <span>{showAdvanced ? t("auth.demo.hideAdvanced") : t("auth.demo.showAdvanced")}</span>
+            <ChevronDown
+              aria-hidden="true"
+              className={cn("size-4 shrink-0 transition-transform", showAdvanced && "rotate-180")}
+            />
+          </button>
+          {showAdvanced && (
+            <ul className="grid gap-2 sm:grid-cols-2">{ADVANCED_PERSONAS.map(roleButton)}</ul>
+          )}
+          <p className="text-xs leading-relaxed text-cream/55">{t("auth.demo.fictional")}</p>
         </div>
       )}
     </section>

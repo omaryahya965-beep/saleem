@@ -2,14 +2,15 @@
 // These never call a model; they are cheap, explainable and unit-tested with Arabic fixtures.
 
 import type { Finding, OnScreenText, SubmissionData, TranscriptSegment } from "../types.ts";
-import { normalizeArabic } from "./arabic.ts";
+import { affirmed, normalizeArabic } from "./arabic.ts";
 import type { AudioMode } from "./speech.ts";
 
 /** Window (seconds) in which a spoken/on-screen disclosure counts as "before the ad". */
 export const DISCLOSURE_WINDOW_S = 5;
 
 // Patterns operate on normalizeArabic() output and must be written in that form:
-// no hamza seats (أإآ→ا, ئ→ي, ؤ→و), ى→ي, Latin digits, lowercase.
+// no hamza seats (أإآ→ا, ئ→ي, ؤ→و), ى→ي, Latin digits, lowercase. Disclosures and claims are matched with affirmed()
+// (arabic.ts): a negated phrase («غير مدفوع»، «بدون إعلان»، «لا يعالج») is neither a disclosure nor a claim.
 export const DISCLOSURE_PATTERNS: RegExp[] = [
   /اعلان/,
   /مدفوع/,
@@ -21,11 +22,11 @@ export const DISCLOSURE_PATTERNS: RegExp[] = [
   /paid (partnership|promotion)/,
 ];
 
+// «معدّل» / «مولّد» alone are not an AI disclosure («معدل النسبة السنوي» is a rate, «مولدات» a generator); they count
+// only together with «الذكاء الاصطناعي» / AI, which the patterns below already require.
 export const AI_DISCLOSURE_PATTERNS: RegExp[] = [
   /ذكاء\s*اصطناعي/,
   /الذكاء\s*الاصطناعي/,
-  /مولد/,
-  /معدل/,
   /(^|[\s#])ai(\b|$)/,
   /ai[-\s]?(generated|edited)/,
 ];
@@ -47,25 +48,26 @@ export const PROMO_PATTERNS: RegExp[] = [
 const NUM_WORD = "(\\d+|واحد|اثنين|ثنين|ثلاث|اربع|خمس|ست|سبع|ثمان|تسع|عشر)[^\\s]*";
 
 /** Health and financial absolute claims (COM-01). Each has a key used in tests. */
-export const CLAIM_PATTERNS: { key: string; kind: "health" | "finance"; re: RegExp }[] = [
+/** `negatable`: a negation right before the phrase cancels it («لا يعالج»، «النتائج غير مضمونة»). */
+export const CLAIM_PATTERNS: { key: string; kind: "health" | "finance"; re: RegExp; negatable?: boolean }[] = [
   // Before the generic "guaranteed": a promised financing approval is a finance claim, not a health one.
-  { key: "guaranteed_approval", kind: "finance", re: /موافقه مضمونه|موافقة مضمونة|قبول مضمون|تمويل مضمون|الموافقه مضمونه|الموافقة مضمونة/ },
-  { key: "slimming", kind: "health", re: /ينحف|يحرق الدهون|يذوب الدهون/ },
-  { key: "weight_loss", kind: "health", re: new RegExp(`تنزل(ين|ون|ي)?\\s*${NUM_WORD}\\s*(كيلو|كيلوات|كيلوهات|كغ|kg)`) },
-  { key: "cures", kind: "health", re: /(يعالج|تعالج|يشفي|تشفي)|علاج نهايي|شفاء تام/ },
+  { negatable: true, key: "guaranteed_approval", kind: "finance", re: /موافقه مضمونه|موافقة مضمونة|قبول مضمون|تمويل مضمون|الموافقه مضمونه|الموافقة مضمونة/ },
+  { negatable: true, key: "slimming", kind: "health", re: /ينحف|يحرق الدهون|يذوب الدهون/ },
+  { negatable: true, key: "weight_loss", kind: "health", re: new RegExp(`تنزل(ين|ون|ي)?\\s*${NUM_WORD}\\s*(كيلو|كيلوات|كيلوهات|كغ|kg)`) },
+  { negatable: true, key: "cures", kind: "health", re: /(يعالج|تعالج|يشفي|تشفي)|علاج نهايي|شفاء تام/ },
   // D188: absolute removal of a skin / body condition without the word «guaranteed» (eval false negative).
   {
     key: "absolute_result",
     kind: "health",
     re: /(يزيل|تزيل|يقضي علي|تقضي علي|يخلصك من|تخلصك من)[^.،]{0,25}(التصبغات|حب الشباب|البقع|التجاعيد|الهالات|السيلوليت|الدهون|القشر|الشيب|تساقط الشعر)[^.،]{0,40}(نهاييا|تماما|كليا|للابد)/,
   },
-  { key: "guaranteed", kind: "health", re: /مضمون|مضمونه|مضمونة|نتيجه مضمونه|ضمان ?100/ },
+  { negatable: true, key: "guaranteed", kind: "health", re: /مضمون|مضمونه|مضمونة|نتيجه مضمونه|ضمان ?100/ },
   // D188: «آثار» as well as «أعراض», and «بلا» / «من غير» (eval false negative).
   { key: "no_side_effects", kind: "health", re: /(بدون|بلا|من غير|ما له|ما لها) (اي )?(اعراض|اثار) جانبي(ه|ة)/ },
   // D188: English absolute claims (the patterns above are Arabic only).
-  { key: "english_absolute", kind: "health", re: /\bguaranteed?\b|\bno side[- ]effects?\b|\bclinically proven\b|\b100% (results?|effective)\b/ },
-  { key: "guaranteed_profit", kind: "finance", re: /ربح مضمون|ارباح مضمونه|ارباح مضمونة|عايد مضمون/ },
-  { key: "daily_return", kind: "finance", re: /عايد يومي|ارباح يوميه|ارباح يومية|دخل يومي مضمون/ },
+  { negatable: true, key: "english_absolute", kind: "health", re: /\bguaranteed?\b|\bno side[- ]effects?\b|\bclinically proven\b|\b100% (results?|effective)\b/ },
+  { negatable: true, key: "guaranteed_profit", kind: "finance", re: /ربح مضمون|ارباح مضمونه|ارباح مضمونة|عايد مضمون/ },
+  { negatable: true, key: "daily_return", kind: "finance", re: /عايد يومي|ارباح يوميه|ارباح يومية|دخل يومي مضمون/ },
 ];
 
 /** Arabic/English wording per claim: the generic "guaranteed" pattern reads as health only for health products. */
@@ -117,6 +119,8 @@ function spans(sub: SubmissionData, segments: TranscriptSegment[], onScreen: OnS
 }
 
 const any = (patterns: RegExp[], s: string) => patterns.some((p) => p.test(s));
+/** Some pattern matches and is not negated. */
+const anyAffirmed = (patterns: RegExp[], s: string) => patterns.some((p) => affirmed(p, s));
 
 function quote(raw: string, max = 140): string {
   const t = raw.trim();
@@ -153,7 +157,7 @@ export function runDeterministicChecks(
 
   // --- MAW-01: disclosure in caption or within the first 5 s (speech or on-screen) ----------
   const disclosed =
-    (caption ? any(DISCLOSURE_PATTERNS, caption.norm) : false) || early.some((s) => any(DISCLOSURE_PATTERNS, s.norm));
+    (caption ? anyAffirmed(DISCLOSURE_PATTERNS, caption.norm) : false) || early.some((s) => anyAffirmed(DISCLOSURE_PATTERNS, s.norm));
   if (promotional && !disclosed) {
     const trigger = codeHits[0]?.span ?? promoHits[0];
     const reason = submission.is_paid_ad
@@ -188,7 +192,7 @@ export function runDeterministicChecks(
   // --- COM-01: absolute health / finance claims --------------------------------------------
   for (const s of all) {
     for (const c of CLAIM_PATTERNS) {
-      if (!c.re.test(s.norm)) continue;
+      if (c.negatable ? !affirmed(c.re, s.norm) : !c.re.test(s.norm)) continue;
       const strong = promotional;
       findings.push({
         rule_code: "COM-01",
@@ -242,7 +246,7 @@ export function runDeterministicChecks(
 
   if (submission.ai_used) {
     const aiDisclosed =
-      (caption ? any(AI_DISCLOSURE_PATTERNS, caption.norm) : false) || early.some((s) => any(AI_DISCLOSURE_PATTERNS, s.norm));
+      (caption ? anyAffirmed(AI_DISCLOSURE_PATTERNS, caption.norm) : false) || early.some((s) => anyAffirmed(AI_DISCLOSURE_PATTERNS, s.norm));
     if (!aiDisclosed) {
       findings.push({
         rule_code: "AI-01",
