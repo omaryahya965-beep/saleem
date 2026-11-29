@@ -238,8 +238,9 @@ function NextSteps({
       title: t("flow.next.fixTitle"),
       body: t("flow.next.fixBody"),
       action: (
-        <Button asChild icon={<Wand2 />} data-testid="next-fix">
+        <Button asChild data-testid="next-fix">
           <Link to="/promotions/$id/fix" params={{ id: promotionId }}>
+            <Wand2 aria-hidden="true" />
             {t("flow.next.fix")}
           </Link>
         </Button>
@@ -250,16 +251,13 @@ function NextSteps({
     title: hasIssues ? t("flow.next.uploadTitle") : t("flow.next.newVersionTitle"),
     body: hasIssues ? t("flow.next.uploadBody") : t("flow.next.newVersionBody"),
     action: (
-      <Button
-        asChild
-        variant={hasIssues && promotionId ? "secondary" : "primary"}
-        icon={<Upload />}
-      >
+      <Button asChild variant={hasIssues && promotionId ? "secondary" : "primary"}>
         <Link
           to="/new"
           search={promotionId ? { promotion: promotionId } : { parent: sub.id }}
           data-testid="next-upload"
         >
+          <Upload aria-hidden="true" />
           {hasIssues ? t("report.uploadFixed") : t("flow.next.newVersion")}
         </Link>
       </Button>
@@ -282,8 +280,9 @@ function NextSteps({
       title: t("flow.next.logTitle"),
       body: t("flow.next.logBody"),
       action: (
-        <Button asChild variant="secondary" icon={<FileCheck2 />}>
+        <Button asChild variant="secondary">
           <Link to="/checks/$id/log" params={{ id: sub.id }}>
+            <FileCheck2 aria-hidden="true" />
             {t("report.complianceLog")}
           </Link>
         </Button>
@@ -462,34 +461,41 @@ export function ReportView({
   const hasIssues = groups.length > 0;
   const primary = hasIssues ? (
     sub.promotion_id && isOwner ? (
-      <Button asChild icon={<Wand2 />}>
+      <Button asChild>
         <Link to="/promotions/$id/fix" params={{ id: sub.promotion_id }}>
+          <Wand2 aria-hidden="true" />
           {t("flow.next.fix")}
         </Link>
       </Button>
     ) : (
-      <Button asChild icon={<Upload />}>
+      <Button asChild>
         <Link to="/new" search={{ parent: sub.id }}>
+          <Upload aria-hidden="true" />
           {t("report.uploadFixed")}
         </Link>
       </Button>
     )
   ) : (
-    <Button asChild icon={<FileCheck2 />}>
+    <Button asChild>
       <Link to="/checks/$id/log" params={{ id: sub.id }}>
+        <FileCheck2 aria-hidden="true" />
         {t("report.complianceLog")}
       </Link>
     </Button>
   );
   const secondary = hasIssues ? (
-    <Button asChild variant="secondary" icon={<Upload />}>
+    <Button asChild variant="secondary">
       <Link to="/new" search={{ parent: sub.id }}>
+        <Upload aria-hidden="true" />
         {t("report.uploadFixed")}
       </Link>
     </Button>
   ) : (
-    <Button asChild variant="secondary" icon={<Plus />}>
-      <Link to="/new">{t("report.newCheck")}</Link>
+    <Button asChild variant="secondary">
+      <Link to="/new">
+        <Plus aria-hidden="true" />
+        {t("report.newCheck")}
+      </Link>
     </Button>
   );
   const menuItem =

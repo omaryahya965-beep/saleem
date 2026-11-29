@@ -3,7 +3,7 @@ import { ApiErrorState } from "@/components/feedback/ApiErrorState";
 import { FileQuestion } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import type { WorkspaceContext } from "@/features/review/FindingsWorkspace";
+import type { WorkspaceContext } from "./workspace";
 import { Button, Card, EmptyState, ErrorState, Page, Skeleton } from "@/components/ui";
 import { useI18n } from "@/i18n";
 import { ApiError } from "@/lib/api/data";
