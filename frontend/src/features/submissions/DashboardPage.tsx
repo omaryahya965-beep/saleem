@@ -182,6 +182,10 @@ function WorkDashboard() {
   const filtered = filter !== "all" || Boolean(search.q);
 
   // Only roles that create advertisements get the create action (the reviewer, legal, viewer and externals do not).
+  const orgName =
+    picker.mode === "organization"
+      ? (picker.orgs.data?.find((o) => o.id === picker.orgId)?.name ?? null)
+      : null;
   const canCreate = canSeePage("new", { role: picker.role, flags: {}, platformAdmin: false });
   const newButton = canCreate && (
     <Button asChild>
@@ -194,9 +198,11 @@ function WorkDashboard() {
 
   return (
     <Page className="flex flex-col gap-6">
+      {/* D241: an organisation workspace is titled by the organisation, not «my checks». */}
       <PageHeader
-        title={t("dashboard.title")}
-        description={t("dashboard.subtitle")}
+        eyebrow={orgName ? t("work.dashboard.eyebrow") : undefined}
+        title={orgName ?? t("dashboard.title")}
+        description={orgName ? t("work.dashboard.subtitle") : t("dashboard.subtitle")}
         actions={newButton || undefined}
       />
 
