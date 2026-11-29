@@ -52,7 +52,7 @@ import {
   type SubmissionKind,
 } from "@/lib/api/data";
 import { useProfile } from "@/lib/api/hooks";
-import { errorCode, fetchMyOrgs, fetchOrg } from "@/lib/api/features";
+import { errorCode, fetchMyOrgs, fetchOrgCampaigns } from "@/lib/api/features";
 import {
   createPromotion,
   dbErrorCode,
@@ -151,9 +151,10 @@ export function NewCheckPage() {
     if (orgs.data?.some((o) => o.id === active.orgId)) setOrgId(active.orgId);
   }, [orgPicked, promotionParam, active.orgId, orgs.data]);
   const [campaignId, setCampaignId] = useState<string>(campaignParam ?? "");
-  const orgDetail = useQuery({
-    queryKey: ["org", orgId],
-    queryFn: () => fetchOrg(orgId),
+  // PERF FLOW-1: only the campaigns are needed here (fetchOrg ran 5 queries, including 200 submissions).
+  const orgCampaigns = useQuery({
+    queryKey: ["org", orgId, "campaigns"],
+    queryFn: () => fetchOrgCampaigns(orgId),
     enabled: Boolean(orgId),
   });
   const profile = useProfile(user?.id);
@@ -576,7 +577,7 @@ export function NewCheckPage() {
   );
   const productName = product ? (lang === "en" && product.name_en) || product.name_ar : null;
   const org = orgs.data?.find((o) => o.id === orgId);
-  const campaign = orgDetail.data?.campaigns?.find((c) => c.id === campaignId);
+  const campaign = orgCampaigns.data?.find((c) => c.id === campaignId);
   const showStudio =
     !parentId && !addingVersion && (!orgId || ["owner", "admin", "creator"].includes(myRole ?? ""));
   const contentLine =
@@ -826,7 +827,7 @@ export function NewCheckPage() {
                               onChange={(e) => setCampaignId(e.target.value)}
                             >
                               <option value="">{t("newCheck.none")}</option>
-                              {(orgDetail.data?.campaigns ?? []).map((c) => (
+                              {(orgCampaigns.data ?? []).map((c) => (
                                 <option key={c.id} value={c.id}>
                                   {c.name}
                                 </option>

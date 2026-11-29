@@ -49,6 +49,12 @@ function fail(error: { message: string; code?: string } | null, fallback = "unkn
  * The active rulebook version and its rules, straight from the database (RLS: public read). Errors are thrown and an
  * empty result stays empty: there is no fallback catalogue, so no screen shows rules the engine does not have.
  */
+// PERF REG-1: the rulebook UI and reports never read source_verification_notes, source_evidence, change_reason,
+// csv_activation_status, possible_duplicate_of, deterministic_check or llm_instructions (the admin editor has its own
+// query, fetchAllVersions). Leaving them out cuts the payload by about a third. Those fields are absent at run time.
+const RULE_COLUMNS =
+  "id,code,rulebook_version_id,category,title_ar,title_en,description_ar,description_en,source_name,source_url,source_date,check_type,default_severity,applies_to_categories,is_active,legal_status,source_verified,source_name_en,pack,regulatory_source_id,article_ref,additional_citations,official_text_ar,summary_ar,summary_en,applicability,content_triggers,check_kind,finding_type_on_fail,review_state,legal_reviewed_by,legal_reviewed_at,supersedes_rule_id,check_mode,evidence_policy_ar,applicability_ar,citation_scope,source_original_url,source_verified_url,source_title,source_document_page,source_verification,source_link_status,source_verified_at,source_effective_date,source_version,source_advisory_candidate";
+
 export async function fetchRulebook(): Promise<{ version: RulebookVersion | null; rules: Rule[] }> {
   // PERF: the active version and its rules are read in parallel (one round trip instead of two): the rules query
   // filters on the active version through the embedded relation, then is narrowed to the version read alongside.
@@ -56,7 +62,7 @@ export async function fetchRulebook(): Promise<{ version: RulebookVersion | null
     supabase.from("rulebook_versions").select("*").eq("is_active", true).limit(1),
     supabase
       .from("rules")
-      .select("*, rulebook_versions!inner(is_active)")
+      .select(`${RULE_COLUMNS}, rulebook_versions!inner(is_active)`)
       .eq("rulebook_versions.is_active", true)
       .order("code"),
   ]);
@@ -65,9 +71,9 @@ export async function fetchRulebook(): Promise<{ version: RulebookVersion | null
   // Only the active release's rules: an archived version keeps its rows (same codes) for history
   // (from PR #1, ahmad daghra). Without an active release every rule is listed, as before.
   if (!version) {
-    const { data: rules, error: rErr } = await supabase.from("rules").select("*").order("code");
+    const { data: rules, error: rErr } = await supabase.from("rules").select(RULE_COLUMNS).order("code");
     if (rErr) fail(rErr);
-    return { version, rules: rules ?? [] };
+    return { version, rules: (rules ?? []) as unknown as Rule[] };
   }
   if (rRes.error) fail(rRes.error);
   const rules = (rRes.data ?? [])
@@ -75,7 +81,7 @@ export async function fetchRulebook(): Promise<{ version: RulebookVersion | null
     .map((r) => {
       const row: Partial<typeof r> = { ...r };
       delete row.rulebook_versions;
-      return row as Rule;
+      return row as unknown as Rule;
     });
   return { version, rules };
 }

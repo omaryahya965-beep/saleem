@@ -27,7 +27,8 @@ const itemClass =
   "flex h-10 cursor-pointer items-center gap-2.5 rounded-sm px-3 text-sm outline-none data-[disabled]:opacity-50 data-[highlighted]:bg-sunken [&_svg]:size-4 [&_svg]:shrink-0";
 
 /** Query caches that survive a workspace switch (the workspace list itself). */
-const KEEP = ["orgs", "my-memberships", "personal-workspace", "is-admin"];
+// PERF FE-2: workspace-independent reference data (same user, same RLS) survives a workspace switch.
+const KEEP = ["orgs", "my-memberships", "personal-workspace", "is-admin", "rulebook", "rule-packs", "sources", "plan-catalog"];
 
 /**
  * The active workspace, always visible in the header (FE redesign: it used to be inside the account menu). It shows
@@ -143,7 +144,7 @@ export function WorkspaceSwitcher({
     try {
       await signInAsPersona(p);
       picker.setOrgId(p === INDIVIDUAL_DEMO ? PERSONAL : "");
-      qc.clear();
+      // PERF FE-1: no second cache reset here; SiteShell clears once when the signed-in user changes.
       void navigate({ to: "/dashboard" });
     } catch {
       toast.error(t("work.shell.demoError"));
