@@ -187,12 +187,43 @@ precision 1.00, 0 false alarms.
 - Prices: `pipeline/cost.ts`, checked against the official pricing pages on 2026-11-29.
 - Gemini 3.x Flash prices **double on 2027-01-01**.
 
+## Video and transcription cases (D251, owner's urgent bug)
+
+Run by the VIDEO stream on 2026-11-29 with the same budget controller (it counts earlier spend in `results/live`
+against the owner's US$5 total). Fixtures are built from repository media only (`make-video-fixtures.mjs`, no paid
+TTS) and extracted with the app's own browser code in Chromium. Gemini 3.6 Flash was overloaded or out of quota all
+evening, so Gemini 3.1 Flash-Lite answered the Gemini cases. Details: `docs/transformation/notes/video.md`.
+
+| # | Case | Result | Status |
+|---|---|---|---|
+| V01 | Clear Arabic speech | 3 timed segments; the engine accepted the spoken disclosure | LIVE VERIFIED |
+| V02 | Saudi dialect | 7 segments; MAW-01 and COM-01 raised from speech at 8.2 s and 12.6 s | LIVE VERIFIED |
+| V03 | Speech over music | transcribed | LIVE VERIFIED |
+| V04 | Two speakers | transcribed | LIVE VERIFIED |
+| V05 | Quiet speech (−32 dB) | transcribed | LIVE VERIFIED |
+| V06 | Music only | "no speech" with evidence | LIVE VERIFIED |
+| V07 | Silent | "no speech" with evidence (measured silence) | LIVE VERIFIED |
+| V08 | No audio track | detected from the container, no provider call | DETERMINISTIC VERIFIED |
+| V09 | Corrupted media | `provider_failed` (bad_request), never "no speech" | LIVE VERIFIED |
+| V10 | Gemini 503 (injected, both models) → Whisper | 3 segments, 4.8 s, US$0.00215 | LIVE VERIFIED (failure injected) |
+| V11 | Gemini primary 503 (injected) → Gemini alternative | answered | LIVE VERIFIED (failure injected) |
+| V12 | QuickTime (MOV) | Gemini read it as `video/mov`, US$0.00096 | LIVE VERIFIED |
+| V13 | MP4 → Whisper | US$0.00119 | LIVE VERIFIED |
+
+**End to end through the deployed `analyze` function** (isolated stack with real keys, `slimming-tea-ar.webm`
+uploaded through `/new`): Gemini 3.6 overloaded, Flash-Lite timed out, Whisper transcribed (156 s); the
+`transcripts` row holds 3 timed segments (`openai:whisper-1`); the report shows the RTL transcript, clicking a
+line seeks the video to 8.2 s, and an absolute health claim was raised from the speech at 8.2 s; status
+`needs_fixes`, coverage complete. Cost US$0.03179. **LIVE VERIFIED.**
+
+Spend for this work: US$0.0405. **Cumulative live spend: US$0.2135 of the owner's US$5.**
+
 ## What is not verified live
 
 | Item | Status | Why |
 |---|---|---|
-| The deployed `analyze` function end to end (storage, metering RPCs, atomic claim, heartbeat) against real providers | UNVERIFIED | Needs the isolated stack with `ISO_ALLOW_REAL_AI=1` (coordinator); the harness calls the same chain and engine directly |
-| Raw video container transcription by Gemini (`video/mp4` when the browser could not extract audio) | MOCK VERIFIED | The live test used the synthetic ad's MP3 audio, not a video container |
+| The deployed `analyze` function end to end (storage, metering RPCs, atomic claim, heartbeat) against real providers | **LIVE VERIFIED** (D251) | One video upload through `/new` on the isolated stack with real keys (see above) |
+| Raw video container transcription by Gemini (when the browser could not extract audio) | **LIVE VERIFIED** (V12, MOV) | MOV over 8 MiB that the browser cannot decode stays unreadable (Gemini inline limit; Whisper has no QuickTime): reported as `provider_failed` |
 | PDF ads | MOCK VERIFIED | Same frames path as images; no synthetic PDF in the live set |
 | Real per-minute 429, daily quota exhaustion, provider-side safety refusal | MOCK VERIFIED / INJECTED | Cannot be triggered on demand without abuse; a real 503 overload did occur and was handled (L12) |
 | The MAW-01 contradiction guard | DETERMINISTIC VERIFIED | Not reproduced by the model in the re-run |

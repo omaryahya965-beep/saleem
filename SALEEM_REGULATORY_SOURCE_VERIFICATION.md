@@ -79,9 +79,17 @@ with its article, page and verification state.
 
 ## Internal navigation tests
 
+Run by QA on 2026-11-29 against a production build on the isolated stack (`scripts/qa-deep-links.mjs`): **14/14
+pass** (`docs/transformation/notes/qa.md` §3).
+
 | Check | Context | Result | Notes |
 |---|---|---|---|
-| — | — | not run | — |
+| `/rules/AI-01`, `/rules/SA-DRUG-002`, `/rules/SYS-INJECTION` opened directly | visitor, individual, owner, reviewer, external uploader | pass | exactly that rule (code + title), URL unchanged |
+| Rule link in the public demo report | visitor | pass | `/rules/MAW-01?v=…` opens MAW-01 at the report's rule version |
+| Rule link in an organisation report | owner | pass | `/rules/SAMA-ADV-03-9?v=…` opens it |
+| Private company rule `/rules/INT-…` | visitor, individual | pass | only a "company rule" notice; title and instruction in neither the page nor any API response |
+| Private company rule `/rules/INT-…` | owner | pass | notice + link to company rules |
+| Unknown / malformed codes (`NOPE-999`, `sama-adv-01-x`, `'<img src=x>`, `a/../../etc`) | visitor | pass | calm not-found state, no page error |
 
 ## Every rule
 
