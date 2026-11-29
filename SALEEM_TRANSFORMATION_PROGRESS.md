@@ -89,18 +89,19 @@
 
 ## Current task
 
-- Wave 1 (AI, DB, RB) plus WEB are running. The session restarted twice, and the agents were resumed with SendMessage.
-- Interrupted partial work is saved as WIP commit `bbb238f`.
-- Perf baseline: `5c51721`, docs/transformation/perf/baseline-05c9c54.json. Measured with `scripts/perf-measure.mjs`
-  against a preview built from a detached worktree `../saleem-baseline` (node_modules junctions) on the isolated
-  stack.
-- Baseline highlights:
-  - demo login: 22 API calls, 4 of them duplicates;
-  - dashboard revisit: 21 requests refetched (no cache reuse);
-  - first-load JS: 640–770 KB raw;
-  - `saudiRulesCatalog` chunk: 264 KB;
-  - the `utils` chunk holds ar.json.
-- Next: review and commit each stream as it lands, then wave 2 (workspace + reports).
+- 2026-11-29: the session crashed (Windows uv_spawn error during subagent Bash). Per the owner: **no subagents**; the
+  work continues sequentially in the main agent, with a checkpoint commit after each task.
+- **Done:**
+  - AI stream: `0ed0c2c`, see notes/ai.md;
+  - DB stream: `e40763f`, see notes/db.md;
+  - backend 22 files / 235 tests, pgTAP 31 / 283, DB integration 31 passed.
+- **Next:**
+  - RB (rulebooks, mostly done; verify + finish);
+  - WEB (public site, pricing, auth screens; barely started);
+  - wave 2 (workspace navigation + role-aware dashboards + subscription pages, reports and analysis flow);
+  - wave 3 (performance, cleanup, QA, documents).
+- **Isolated stack:** always use  with start/reset (sync rewrites the functions env); seed
+  with  after a reset.
 
 ## Known blockers
 
