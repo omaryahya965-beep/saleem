@@ -17,8 +17,23 @@ rootOptions.loader = async (ctx) => {
   return data;
 };
 
+/**
+ * `clear()` is what the app calls when the signed-in user changes (sign-out, demo account switch). The stock version
+ * removes every query and silently cancels the ones in flight, so a screen that is already asking for the NEW user's
+ * data stays on its skeleton forever (measured: the dashboard never loaded after a demo account switch). This one
+ * keeps the same guarantee (no cached result of the previous user survives) without that trap: queries nobody shows
+ * are removed, queries on screen are emptied and fetched again with the current session.
+ */
+class AppQueryClient extends QueryClient {
+  override clear(): void {
+    this.removeQueries({ type: "inactive" });
+    void this.resetQueries({ type: "active" });
+    this.getMutationCache().clear();
+  }
+}
+
 export const getRouter = () => {
-  const queryClient = new QueryClient({
+  const queryClient = new AppQueryClient({
     defaultOptions: {
       queries: {
         // Don't retry definitive answers (missing rows, RLS denials); retry transient failures twice.
