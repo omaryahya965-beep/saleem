@@ -29,7 +29,8 @@ import { TEST_MODEL } from "../_shared/providers/deterministic.ts";
 import { reserve, settle, type Reservation } from "../_shared/usage.ts";
 import { MEDIA_PATH_ERROR, mediaPathsValid } from "../_shared/media/paths.ts";
 import { runDeterministicChecks } from "../_shared/rules/deterministic.ts";
-import { decideAudioMode, filterSegments, shouldTranscribe, type AudioMode, type AudioProbe } from "../_shared/rules/speech.ts";
+import type { AudioMode, AudioProbe } from "../_shared/rules/speech.ts";
+import { ASSESSED, runTranscription, type TranscriptionOutcome, type TranscriptionStatus } from "../_shared/pipeline/transcription.ts";
 import type { AnalysisContext, Finding, OnScreenText, RuleRow, SubmissionData, TranscriptSegment } from "../_shared/types.ts";
 import { corsHeaders, json, log } from "../_shared/http.ts";
 import { evidencePath, pixelateRgba } from "../_shared/media/blur.ts";
@@ -59,10 +60,6 @@ function errorMessageFor(e: unknown): string {
   if (e instanceof SchemaError) return errorToken("invalid_output");
   return "code:pipeline_unexpected";
 }
-
-/** Transcription input no provider can read (rejected container, over every size limit, invalid transcript). */
-const mediaRejected = (e: unknown) =>
-  e instanceof SchemaError || (e instanceof ProviderError && (e.info?.code === "bad_request" || e.info?.code === "unsupported_capability"));
 
 async function setProgress(db: Db, id: string, patch: Record<string, unknown>) {
   await db.from("submissions").update({ ...patch, heartbeat_at: new Date().toISOString() }).eq("id", id);
@@ -416,65 +413,80 @@ async function runPipeline(db: Db, sub: SubV2, runId: string, engine: AnalysisEn
   });
   prepared.catch(() => {}); // awaited below; avoids an unhandled rejection while transcription runs
 
-  // ---- 1. Transcribe ---------------------------------------------------------------------
+  // ---- 1. Transcribe (VIDEO bug, 2026-11-29: _shared/pipeline/transcription.ts) --------------------------------
   await setProgress(db, sub.id, { status: "transcribing", current_step: "transcribe", progress: 10 });
   let segments: TranscriptSegment[] = [];
   let asrSeconds = Number(outputs.asr_seconds ?? 0);
   let audioMode: AudioMode | null = (outputs.audio_mode as AudioMode | undefined) ?? null;
-  const probe = (sub.audio_probe ?? null) as AudioProbe | null;
+  let transcription = (outputs.transcription as Partial<TranscriptionOutcome> | undefined) ?? null;
   const { data: existing } = await db.from("transcripts").select("segments, provider").eq("submission_id", sub.id).maybeSingle();
-  if (existing) {
-    segments = (existing.segments as TranscriptSegment[]) ?? [];
-    if (sub.kind === "video" && !audioMode) audioMode = segments.length ? "speech" : "music_no_speech";
-  } else if (sub.kind === "video") {
-    // A client WAV exists only when the browser decoded an audio track; otherwise fall back to the
-    // original file unless the probe says there is no audio stream at all.
-    const hasAudioFile = Boolean(sub.audio_path) || (probe?.has_audio !== false && Boolean(sub.file_path));
-    // C2: the transcriber's review flag and how many kept segments it was unsure of travel with the transcript.
-    const storeTranscript = (rows: TranscriptSegment[], provider: string, review = false) =>
-      db.from("transcripts").upsert({
-        submission_id: sub.id, full_text: rows.map((r) => r.text).join(" "), segments: rows, language: "ar", provider,
-        requires_human_review: review, uncertain_segments: rows.filter((r) => r.uncertain).length,
-      });
-
-    if (!shouldTranscribe(probe, hasAudioFile)) {
-      // Case 1 (no audio stream) or a silent track: no API call.
-      audioMode = probe?.has_audio === false || !hasAudioFile ? "no_audio" : "music_no_speech";
-      await storeTranscript([], `skipped:${audioMode}`);
-      log("transcription_skipped", { submission_id: sub.id, audio_mode: audioMode, probe: probe?.verdict ?? null });
-    } else {
-      const audioPath = (sub.audio_path ?? sub.file_path)!;
-      try {
-        const result = await timed("transcribe", async () => {
-          const { data: blob, error } = await db.storage.from("media").download(audioPath);
-          if (error || !blob) throw new ProviderError(`تعذّر تنزيل الملف الصوتي: ${error?.message ?? "missing"}`, true);
-          if (blob.size > 25 * 1024 * 1024) throw new ProviderError("الملف الصوتي أكبر من 25 م.ب", false);
-          return engine.transcribe(blob, audioPath.split("/").pop() ?? "audio.wav", ledger);
-        });
-        // Case 2/3: drop hallucinated or low-confidence segments (stricter if the probe suspected music).
-        const filtered = filterSegments(result.scored, { strict: probe?.verdict === "no_speech_likely" });
-        segments = filtered.kept.map(({ start, end, text, uncertain }) => ({ start, end, text, ...(uncertain ? { uncertain } : {}) }));
-        audioMode = decideAudioMode({ hasAudioStream: true, kept: filtered.kept });
-        if (audioMode !== "speech") segments = [];
-        asrSeconds = result.seconds;
-        const review = audioMode === "speech" && (result.requires_human_review || segments.some((s) => s.uncertain));
-        await storeTranscript(segments, `${result.provider}:${result.model}`, review);
-        outputs.speech_review = review;
-        outputs.asr_dropped = filtered.dropped.slice(0, 20);
-        outputs.asr_model = result.model;
-        await saveRun({ asr_model: result.model, asr_provider: result.provider });
-        log("transcription_filtered", { submission_id: sub.id, kept: filtered.kept.length, dropped: filtered.dropped.length, audio_mode: audioMode, review, provider: result.provider, fallback: result.fallback ?? false });
-      } catch (e) {
-        // No provider could read the media itself (unsupported container, over every size limit, or no valid
-        // transcript). That is NOT "no audio": the speech was never heard. Mark transcription failed (coverage
-        // partial → human review) and keep analysing the visuals; no transcript row is stored, so a re-run retries.
-        // Auth, quota, model and availability errors still fail the run with their classified message.
-        if (mediaRejected(e)) {
-          outputs.transcription_failed = true;
-          log("transcription_media_rejected", { submission_id: sub.id, has_client_audio: Boolean(sub.audio_path), reason: (e as Error).message.slice(0, 120) });
-        } else throw e;
+  const stored = ((existing?.segments as TranscriptSegment[] | undefined) ?? []);
+  if (stored.length) {
+    // A real transcript of this version (an earlier run, a resume, or seeded demo data): reused, never re-billed.
+    segments = stored;
+    if (sub.kind === "video") {
+      audioMode = "speech";
+      if (!transcription?.status || !ASSESSED.has(transcription.status as TranscriptionStatus)) {
+        const review = segments.some((s) => s.uncertain);
+        transcription = { status: review ? "requires_review" : "completed", assessed: true, review, provider: (existing?.provider as string | null) ?? null, reason: "reused" };
       }
     }
+  } else if (sub.kind === "video" && transcription?.status && transcription.status !== "transcribing" && outputs.transcription_done &&
+    !(transcription.status === "not_performed_test_mode" && engine.name !== "test")) {
+    // Resumed run whose transcription stage already finished (no transcript to reuse: a failure or «no speech»).
+  } else if (sub.kind === "video") {
+    // An empty stored row («no speech», or the old test engine's / skipped placeholders) is never reused: it may be
+    // the very «no speech» this fix is about. The clip is transcribed again.
+    outputs.transcription = { status: "transcribing" };
+    await saveRun({ step_outputs: outputs });
+    const outcome = await timed("transcribe", () => runTranscription({
+      audioPath: sub.audio_path ?? null,
+      filePath: sub.file_path ?? null,
+      probe: (sub.audio_probe ?? null) as AudioProbe | null,
+      duration: sub.duration_seconds ?? null,
+      engine,
+      ledger,
+      download: async (path) => {
+        const { data, error } = await db.storage.from("media").download(path);
+        if (error) log("media_download_failed", { submission_id: sub.id, path_kind: path.endsWith("audio.wav") ? "client_wav" : "original", error: error.message.slice(0, 120) });
+        return data ?? null;
+      },
+      log: (event, data) => log(event, { submission_id: sub.id, ...data }),
+    }));
+    segments = outcome.segments;
+    audioMode = outcome.audioMode;
+    asrSeconds = outcome.seconds;
+    const { store, ...summary } = outcome;
+    transcription = summary;
+    if (store) {
+      // C2: the transcriber's review flag and how many kept segments it was unsure of travel with the transcript.
+      const { error } = await db.from("transcripts").upsert({
+        submission_id: sub.id, full_text: segments.map((r) => r.text).join(" "), segments, language: "ar",
+        provider: outcome.provider ? `${outcome.provider}:${outcome.model}` : `server:${outcome.status}`,
+        requires_human_review: outcome.review, uncertain_segments: segments.filter((r) => r.uncertain).length,
+      });
+      if (error) {
+        // Not persisted = not established: the report must not show a transcript the database does not hold.
+        log("transcript_persist_failed", { submission_id: sub.id, error: error.message.slice(0, 200) });
+        transcription = { ...summary, status: "provider_failed", assessed: false, reason: "persistence_failed" };
+        segments = [];
+        audioMode = null;
+      }
+    } else if (existing) {
+      // A stale empty row (e.g. the old test engine's «no speech») must not outlive a run that could not assess speech.
+      await db.from("transcripts").delete().eq("submission_id", sub.id);
+    }
+    if (outcome.provider) await saveRun({ asr_model: outcome.model, asr_provider: outcome.provider });
+    outputs.asr_dropped = outcome.dropped.slice(0, 20);
+    if (outcome.model) outputs.asr_model = outcome.model;
+    log("transcription_done", { submission_id: sub.id, status: transcription.status, source: outcome.source, segments: segments.length, provider: outcome.provider, answers: outcome.answers.length, evidence: outcome.evidence });
+  }
+  if (sub.kind === "video") {
+    outputs.transcription = transcription;
+    outputs.transcription_done = true;
+    outputs.speech_review = Boolean(transcription?.review);
+    // Kept for older readers (coverage chip, admin views): true whenever the spoken content was not established.
+    outputs.transcription_failed = !transcription?.assessed;
     outputs.asr_seconds = asrSeconds;
     outputs.audio_mode = audioMode;
     keepLedger();

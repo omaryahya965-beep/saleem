@@ -85,6 +85,10 @@ const NOTE_CONTRADICTED = {
   ar: " (عثر فحص سَليم الآلي على العنصر المطلوب في الإعلان؛ يتطلب مراجعة بشرية.)",
   en: " (SALEEM's automatic check found the required element in the advertisement; human review is required.)",
 };
+const NOTE_SPEECH_NOT_ASSESSED = {
+  ar: " (لم يُفرَّغ كلام المقطع في هذا التحليل، فقد يكون العنصر مذكوراً صوتياً؛ يتطلب مراجعة بشرية.)",
+  en: " (The clip's speech was not transcribed in this analysis, so the element may be spoken; human review is required.)",
+};
 const NOTE_UNCERTAIN = {
   ar: " (الكلام في هذا الموضع غير واضح في التفريغ؛ يتطلب مراجعة بشرية.)",
   en: " (The speech at this point is unclear in the transcript; human review is required.)",
@@ -177,6 +181,10 @@ export function evaluate(input: EvaluateInput): EvaluateResult {
   const candidates: DraftFinding[] = [];
   // A document with unreadable pages cannot prove that something is missing (case 10).
   const unreadablePdf = (input.media.pdf?.unreadable ?? 0) > 0;
+  // VIDEO bug (2026-11-29): a video whose speech was not established (transcription failed, not performed in test
+  // mode, or an unconfirmed empty answer) cannot prove that something was not said, nor pass a rule spoken words
+  // could break. Such rules are «unable to verify» (coverage partial) and «missing» findings wait for a human.
+  const speechUnassessed = ctx.kind === "video" && input.media.transcriptionFailed;
   for (const rule of selection.applicable) {
     const check = rule.deterministic_check ? CHECKS[rule.deterministic_check] : undefined;
     if (!check) continue;
@@ -221,6 +229,10 @@ export function evaluate(input: EvaluateInput): EvaluateResult {
       candidates.push(checkCitations(g, rule));
     }
   }
+
+  if (speechUnassessed)
+    for (let i = 0; i < candidates.length; i++)
+      if (candidates[i]!.finding_type === "missing_required" && !candidates[i]!.review_reason) candidates[i] = speechNotAssessed(candidates[i]!);
 
   // ---- Merge v2 ----
   const known = candidates.filter((f) => {
@@ -339,6 +351,8 @@ export function evaluate(input: EvaluateInput): EvaluateResult {
     }
     // check_mode = content/hybrid: with incomplete analysis, «لا ملاحظة» is not «سليم» — «تعذّر التحقق».
     if (!reason && (rule.check_mode === "content" || rule.check_mode === "hybrid") && partialMedia) reason = "coverage:partial";
+    if (!reason && speechUnassessed && rule.check_mode !== "document" && rule.check_mode !== "workflow" && (modelEvaluated || rule.deterministic_check))
+      reason = "coverage:partial";
     if (!reason && (rule.check_mode === "content" || rule.check_mode === "hybrid" || modelEvaluated) && input.media.speechNeedsReview)
       [outcome, reason] = ["needs_human_review", "coverage:speech_uncertain"];
     if (reason && outcome === "passed") outcome = "unable_to_verify";
@@ -414,6 +428,14 @@ function contradicted(f: DraftFinding): DraftFinding {
   return {
     ...f, evidence_status: "unverified", severity: "warning", review_reason: "evidence_unverified",
     explanation_ar: f.explanation_ar + NOTE_CONTRADICTED.ar, explanation_en: f.explanation_en + NOTE_CONTRADICTED.en,
+  };
+}
+
+/** A «missing» finding on a video whose speech was never assessed: the element may have been said. */
+function speechNotAssessed(f: DraftFinding): DraftFinding {
+  return {
+    ...f, severity: "warning", review_reason: "speech_not_assessed",
+    explanation_ar: f.explanation_ar + NOTE_SPEECH_NOT_ASSESSED.ar, explanation_en: f.explanation_en + NOTE_SPEECH_NOT_ASSESSED.en,
   };
 }
 

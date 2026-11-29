@@ -8,7 +8,7 @@ import type { ProviderChain } from "./chain.ts";
 import { Ledger } from "./ledger.ts";
 import { frameLoader, inputError, type FrameLoaderOptions, type InlineMedia } from "./media.ts";
 import { buildUserPromptV2, SYSTEM_PROMPT_V2 } from "./prompt.ts";
-import { ProviderError, type AnalysisEngine, type AnalysisRequestV2, type AnalysisResultV2, type ContentPart, type TranscriptionResult } from "./types.ts";
+import { ProviderError, type AnalysisEngine, type AnalysisRequestV2, type AnalysisResultV2, type ContentPart, type TranscribeOptions, type TranscriptionResult } from "./types.ts";
 
 /** Whole multi-batch analysis budget (downloads + every provider attempt). */
 export const ANALYSIS_DEADLINE_MS = 120_000;
@@ -45,8 +45,8 @@ export class ChainAnalysisEngine implements AnalysisEngine {
     this.loadFrame = frameLoader(opts);
   }
 
-  transcribe(audio: Blob, fileName: string, ledger = new Ledger()): Promise<TranscriptionResult> {
-    return this.chain.transcribe(audio, fileName, ledger);
+  transcribe(audio: Blob, fileName: string, ledger = new Ledger(), opts: TranscribeOptions = {}): Promise<TranscriptionResult> {
+    return this.chain.transcribe(audio, fileName, ledger, opts);
   }
 
   async analyzeV2(req: AnalysisRequestV2, ledger = new Ledger()): Promise<AnalysisResultV2> {

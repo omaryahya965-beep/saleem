@@ -19,7 +19,14 @@ export const GEMINI_DEFAULT_THINKING: ThinkingLevel = "LOW";
 export const GEMINI_MAX_MEDIA_BYTES = 8 * 1024 * 1024;
 /** Audio, and the original video container when the browser could not extract a WAV (more tokens than a WAV). */
 export const GEMINI_AUDIO_TYPES = ["audio/wav", "audio/x-wav", "audio/mpeg", "audio/mp3", "audio/mp4", "audio/aac", "audio/ogg", "audio/flac", "audio/webm", "video/mp4", "video/webm", "video/quicktime"];
-const SAFETY_FINISH = new Set(["SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "IMAGE_SAFETY"]);
+/**
+ * The media type Gemini's API names for a container: QuickTime is `video/mov` in Gemini's list of supported video
+ * types (ai.google.dev, video understanding), and x-wav is `audio/wav`. Other types pass unchanged.
+ */
+export function geminiMediaType(mime: string): string {
+  return mime === "audio/x-wav" ? "audio/wav" : mime === "video/quicktime" ? "video/mov" : mime;
+}
+const SAFETY_FINISH =new Set(["SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "IMAGE_SAFETY"]);
 
 export interface GeminiOptions {
   /** Injected transport (tests). Default: the Google Gen AI SDK with its own retry disabled. */
@@ -132,7 +139,7 @@ export class GeminiAdapter implements ProviderAdapter {
     const req: GenerateRequest<unknown> = { operation: "transcription", system: TRANSCRIBE_SYSTEM, parts: [], schema: TRANSCRIPT_SCHEMA, parse: (x) => x };
     const parts: ContentPart[] = [
       { text: TRANSCRIBE_INSTRUCTION },
-      { media: { mime: mime === "audio/x-wav" ? "audio/wav" : mime, data: base64(new Uint8Array(await audio.arrayBuffer())) } },
+      { media: { mime: geminiMediaType(mime), data: base64(new Uint8Array(await audio.arrayBuffer())) } },
     ];
     const answer = await this.generate(req, parts, timeoutMs);
     let parsed: ReturnType<typeof parseTranscript>;

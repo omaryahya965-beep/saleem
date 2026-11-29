@@ -241,5 +241,5 @@ export interface DraftFinding {
   /** Set by evidence grounding for model findings (C2). */
   evidence_status?: EvidenceStatus;
   /** Why this finding cannot stand on its own (unverified quote, uncertain speech, unverified legal reference). */
-  review_reason?: "evidence_unverified" | "speech_uncertain" | "citation_unverified";
+  review_reason?: "evidence_unverified" | "speech_uncertain" | "citation_unverified" | "speech_not_assessed";
 }

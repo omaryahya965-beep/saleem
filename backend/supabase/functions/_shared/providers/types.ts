@@ -80,6 +80,15 @@ export interface TranscriptionResult {
   attempts?: number;
   fallback?: boolean;
   trace?: TraceEntry[];
+  /** Why the caller's verification refused this answer (it is then evidence, not a transcript). */
+  refused_reason?: string;
+  /** Every answer verification refused in this call, in the order they came (VIDEO bug: empty/unreliable answers). */
+  refused?: Omit<TranscriptionResult, "refused" | "trace">[];
+}
+
+export interface TranscribeOptions {
+  /** Returns a reason to refuse an answer (it is recorded and the next link is asked), or null to accept it. */
+  verify?: (r: TranscriptionResult) => string | null;
 }
 
 /** One (provider, model) pair of the chain. */
@@ -142,7 +151,7 @@ export interface AnalysisEngine {
   readonly name: string;
   /** `ledger` collects every provider attempt of the job (metering, cost, provider trace). */
   analyzeV2(req: AnalysisRequestV2, ledger?: Ledger): Promise<AnalysisResultV2>;
-  transcribe(audio: Blob, fileName: string, ledger?: Ledger): Promise<TranscriptionResult>;
+  transcribe(audio: Blob, fileName: string, ledger?: Ledger, opts?: TranscribeOptions): Promise<TranscriptionResult>;
 }
 
 export class ProviderError extends Error {

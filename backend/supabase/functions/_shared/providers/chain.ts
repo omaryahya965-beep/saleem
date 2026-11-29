@@ -54,6 +54,13 @@ function asProviderError(e: unknown): ProviderError {
   return new ProviderError("AI provider request failed", true, undefined, info);
 }
 
+/** A transcription the caller's `verify` refused: recorded and billed, then the next link is asked. */
+class Refused extends Error {
+  constructor(readonly reason: string, readonly usage: TokenUsage) {
+    super("transcription refused by verification");
+  }
+}
+
 /** A non-schema error thrown by the caller's `parse`: rethrown as is, never failed over. */
 class Rejected extends Error {
   constructor(readonly original: unknown, readonly usage: TokenUsage) {
@@ -126,27 +133,55 @@ export class ProviderChain {
     };
   }
 
-  /** Speech to timed segments. Gemini reads WAV or the original container; OpenAI uses its transcription endpoint. */
-  async transcribe(audio: Blob, fileName: string, ledger = new Ledger(), opts: { deadline?: number; maxAttempts?: number } = {}): Promise<TranscriptionResult> {
+  /**
+   * Speech to timed segments. Gemini reads WAV or the original container; OpenAI uses its transcription endpoint.
+   * `verify` (VIDEO bug, 2026-11-29): an answer it refuses (empty or unreliable while speech may be present) is not
+   * believed. It is recorded (it was billed), that link is not asked again, and the next link of the chain is asked:
+   * Gemini primary → Gemini alternative → OpenAI Whisper, each at most once for this reason. When no link gives an
+   * accepted answer, the latest refused answer comes back with every refused answer in `refused` (never a fabricated
+   * transcript), and the caller decides (agreement between independent models, or human review).
+   */
+  async transcribe(
+    audio: Blob, fileName: string, ledger = new Ledger(),
+    opts: { deadline?: number; maxAttempts?: number; verify?: (r: TranscriptionResult) => string | null } = {},
+  ): Promise<TranscriptionResult> {
     const mime = audio.type.split(";")[0]!.toLowerCase();
     const traceStart = ledger.trace.length;
     const start = ledger.attempts;
-    const out = await this.run<TranscriptionResult>(ledger, {
-      links: this.links.filter((l) => l.canTranscribe),
-      // Transcription keeps its own budget (two full requests), separate from the analysis deadline.
-      deadline: opts.deadline ?? this.now() + 2 * REQUEST_TIMEOUT_MS + 2_000,
-      maxAttempts: opts.maxAttempts ?? DEFAULT_MAX_ATTEMPTS,
-      rounds: 3,
-      schemaRetries: 1,
-      audio: true,
-      eligible: (link) => link.transcribes(mime),
-      attempt: async (link, _retry, timeoutMs) => {
-        const r = await link.transcribe(audio, fileName, timeoutMs);
-        if (r.usage === undefined && r.seconds) ledger.addAudioSeconds(r.model, r.seconds);
-        return { value: r, usage: r.usage ?? { input_tokens: 0, output_tokens: 0 } };
-      },
+    const refused: TranscriptionResult[] = [];
+    const finish = (r: TranscriptionResult, fallback: boolean): TranscriptionResult => ({
+      ...r, attempts: ledger.attempts - start, fallback, trace: ledger.trace.slice(traceStart),
+      ...(refused.length ? { refused: refused.map(({ refused: _r, trace: _t, ...x }) => x) } : {}),
     });
-    return { ...out.value, attempts: ledger.attempts - start, fallback: out.fallback, trace: ledger.trace.slice(traceStart) };
+    let out: { value: TranscriptionResult; fallback: boolean };
+    try {
+      out = await this.run<TranscriptionResult>(ledger, {
+        links: this.links.filter((l) => l.canTranscribe),
+        // Transcription keeps its own budget (two full requests), separate from the analysis deadline.
+        deadline: opts.deadline ?? this.now() + 2 * REQUEST_TIMEOUT_MS + 2_000,
+        maxAttempts: opts.maxAttempts ?? DEFAULT_MAX_ATTEMPTS,
+        rounds: 3,
+        schemaRetries: 1,
+        audio: true,
+        eligible: (link) => link.transcribes(mime),
+        attempt: async (link, _retry, timeoutMs) => {
+          const r = await link.transcribe(audio, fileName, timeoutMs);
+          if (r.usage === undefined && r.seconds) ledger.addAudioSeconds(r.model, r.seconds);
+          const usage = r.usage ?? { input_tokens: 0, output_tokens: 0 };
+          const why = opts.verify?.(r) ?? null;
+          if (why) {
+            refused.push({ ...r, refused_reason: why });
+            throw new Refused(why, usage);
+          }
+          return { value: r, usage };
+        },
+      });
+    } catch (e) {
+      // No link gave a believable answer: the latest refused one is the caller's evidence, flagged, never a transcript.
+      if (refused.length) return finish(refused.at(-1)!, refused.length > 1);
+      throw e;
+    }
+    return finish(out.value, out.fallback);
   }
 
   private async run<R>(ledger: Ledger, o: RunOptions<R>): Promise<{ value: R; usage: TokenUsage; link: ProviderAdapter; fallback: boolean }> {
@@ -203,6 +238,12 @@ export class ProviderChain {
             }
             return { ...r, link, fallback };
           } catch (e) {
+            if (e instanceof Refused) {
+              // Answered and billed, but not believable (empty/unreliable while speech may be present): next link.
+              ledger.record({ provider: link.provider, model: link.model, ok: false, failure: e.reason, duration_ms: this.now() - t0 }, e.usage, { audio: o.audio });
+              excluded.add(key);
+              break;
+            }
             if (e instanceof Rejected) {
               ledger.record({ provider: link.provider, model: link.model, ok: false, failure: "rejected", duration_ms: this.now() - t0 }, e.usage, { audio: o.audio });
               throw e.original;
