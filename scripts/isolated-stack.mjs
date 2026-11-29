@@ -25,11 +25,13 @@ const iso = join(root, ".iso");
 const dst = join(iso, "supabase");
 const cmd = process.argv[2] ?? "start";
 
-function sync() {
+// D250: `test` syncs without the functions (pgTAP does not need them), so it can never rewrite the functions env and
+// silently drop the deterministic test provider or the real-AI mode chosen at start/reset.
+function sync(withFunctions = true) {
   if (!existsSync(join(src, "config.toml")))
     throw new Error("run from the repository root");
   mkdirSync(dst, { recursive: true });
-  for (const d of ["migrations", "tests", "functions"]) {
+  for (const d of withFunctions ? ["migrations", "tests", "functions"] : ["migrations", "tests"]) {
     rmSync(join(dst, d), { recursive: true, force: true });
     cpSync(join(src, d), join(dst, d), { recursive: true });
   }
@@ -95,7 +97,7 @@ function isoEnv() {
 if (cmd === "sync") sync();
 else if (cmd === "start") (sync(), supa("start"));
 else if (cmd === "reset") (sync(), supa("db", "reset", "--local"));
-else if (cmd === "test") (sync(), supa("test", "db"));
+else if (cmd === "test") (sync(false), supa("test", "db"));
 else if (cmd === "stop") supa("stop");
 else if (cmd === "env") console.log(isoEnv().API_URL);
 else if (cmd === "run") {
