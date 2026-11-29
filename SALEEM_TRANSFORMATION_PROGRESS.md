@@ -23,13 +23,13 @@
 |---|---|
 | 0 Baseline and preservation | **done** (see below) |
 | 1 Product and UX direction | **done**: contracts and design direction in CONTRACTS.md (D229–D232) |
-| 2 Core reliability (AI chain, OpenAI fallback, metering, evidence, security) | wave 1: in progress |
-| 3 Product transformation (public site, rulebooks, workspaces, reports) | wave 1 (rulebooks, public site), then wave 2 |
-| 4 Business model (subscriptions, pricing, simulated billing) | wave 1 (DB + pricing page), then wave 2 (account pages) |
-| 5 Regulatory improvement (lifecycle, advisory tier, coverage) | wave 1 (DB + engine + rulebook) |
-| 6 Performance and cleanup | pending |
-| 7 Final QA | pending |
-| 8 Release preparation and documents | pending |
+| 2 Core reliability (AI chain, OpenAI fallback, metering, evidence, security) | **done** |
+| 3 Product transformation (public site, rulebooks, workspaces, reports) | **done** (dashboards kept + fixed; see final report §4) |
+| 4 Business model (subscriptions, pricing, simulated billing) | **done** |
+| 5 Regulatory improvement (lifecycle, advisory tier, coverage) | **done** (legal review pending) |
+| 6 Performance and cleanup | **done** |
+| 7 Final QA | **done** (e2e 51/54; see report §30) |
+| 8 Release preparation and documents | **done** |
 
 ## Phase 0: baseline (2026-11-29)
 
@@ -89,26 +89,25 @@
 
 ## Current task
 
-- 2026-11-29: the session crashed (Windows uv_spawn error during subagent Bash). Per the owner: **no subagents**; the
-  work continues sequentially in the main agent, with a checkpoint commit after each task.
-- **Done:**
-  - AI stream: `0ed0c2c`, see notes/ai.md;
-  - DB stream: `e40763f`, see notes/db.md;
-  - backend 22 files / 235 tests, pgTAP 31 / 283, DB integration 31 passed.
-- **Done since:**
-  - RB rulebooks (3c88546);
-  - WEB public site and pricing (eb0cc3e, 1abc1bd);
-  - /billing subscriptions with simulated checkout (1f94196);
-  - report outcomes and advisory/evidence badges, error codes, server-enforced enabled roles, upload honesty, audit page and dashboard scoping (d234c92).
-- **Next:**
-  - 9-role demo check;
-  - role-aware dashboards review;
-  - performance pass (caching, duplicate requests) and after-measurement;
-  - cleanup (paid eval scripts on the v1 API, OverridesCard, untyped casts);
-  - full gate + e2e;
-  - documents (AI architecture, business model, performance, final report, investor guide, DECISIONS D229–D241).
-- **Isolated stack:** always use  with start/reset (sync rewrites the functions env); seed
-  with  after a reset.
+**All phases complete (2026-11-29).** Final report: SALEEM_FINAL_TRANSFORMATION_REPORT.md (verdict: CONDITIONAL GO
+for an owner-led prototype demonstration).
+
+Documents:
+
+- SALEEM_AI_ARCHITECTURE.md
+- SALEEM_BUSINESS_MODEL.md
+- SALEEM_PERFORMANCE_REPORT.md
+- SALEEM_INVESTOR_DEMO_GUIDE.md
+- docs/DECISIONS.md D229–D243
+
+Next steps are owner actions (report §32–§33). Nothing is pushed or deployed.
+
+**Environment notes:**
+
+- Free commit memory on this machine is often below 1.5 GB. Run builds with `RAYON_NUM_THREADS=2`, run vitest with
+  `--maxWorkers=1`, and stop every dev or preview server you start (orphans survive session crashes).
+- Always use `ISO_TEST_PROVIDER=1` with isolated-stack start or reset.
+- Seed with `DEMO_ANALYZE=1` after a reset.
 
 ## Known blockers
 
