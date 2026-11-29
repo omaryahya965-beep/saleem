@@ -58,4 +58,10 @@ Output: `docs/transformation/regsrc/financial.json` (contract §6). Research onl
 
 ## Commits
 
-See `git log -- docs/transformation/regsrc/financial.json`.
+- `31eff11` sama-adv-rules-2023 (31 rules)
+- `4f11f68` sa:SAMA (33 rules)
+- final: sa:CMA (37 rules), so all 101 are done (`git log -- docs/transformation/regsrc/financial.json`)
+
+Totals: 101 rules. Every rule is `direct_article_verified` (article text read in the current official document). Action: 86
+corrected, 15 flagged. Advisory: 36 eligible / 9 flagged out of 45. Link status: CMA 37 `ok` but outdated file; sa:SAMA 33
+`bot_blocked`; sama-adv-rules-2023 31 `redirect` (to the same page).
