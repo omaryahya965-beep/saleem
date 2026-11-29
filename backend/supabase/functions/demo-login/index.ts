@@ -14,6 +14,14 @@ import { serviceClient } from "../_shared/clients.ts";
 import { clientIp, corsHeaders, json, log } from "../_shared/http.ts";
 import { eraseAccount } from "../_shared/erasure.ts";
 
+// PERF (D253): work that does not decide the answer (session logging, purging expired demo accounts) runs after the
+// response, like analyze's background job. Outside the edge runtime (tests) it still runs, just not awaited.
+declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
+function afterResponse(work: Promise<unknown>) {
+  const safe = work.catch((e) => log("demo_background_failed", { error: String(e).slice(0, 200) }));
+  if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(safe);
+}
+
 const env = (k: string) => Deno.env.get(k);
 export const DEMO_PERSONAS: Record<string, string> = {
   owner: "owner@demo.saleem.app",
@@ -56,19 +64,22 @@ Deno.serve(async (req) => {
   // D187: default matches the documented 20 sessions per IP and hour; production sets DEMO_RATE_PER_HOUR explicitly.
   const limit = Number(env("DEMO_RATE_PER_HOUR") ?? 20);
   const since = new Date(Date.now() - 3600_000).toISOString();
-  const { count } = await db.from("demo_sessions").select("id", { count: "exact", head: true }).eq("ip_hash", ipHash).gte("created_at", since);
-  if ((count ?? 0) >= limit) return json({ error: "rate_limited" }, 429);
+  const rateCheck = db.from("demo_sessions").select("id", { count: "exact", head: true }).eq("ip_hash", ipHash).gte("created_at", since);
 
   // D215: the individual demo is per session — a fresh personal workspace for every visitor.
-  if (persona === "individual") return await individualSession(db, ipHash);
+  if (persona === "individual") {
+    if (((await rateCheck).count ?? 0) >= limit) return json({ error: "rate_limited" }, 429);
+    return await individualSession(db, ipHash);
+  }
 
-  // The user must exist and be confined to sandbox organisations.
-  const user = await userByEmail(db, email);
+  // PERF (D253): the rate check, the persona lookup and the sandbox list are independent: one round trip, not three.
+  // The user must exist and be confined to sandbox organisations (unchanged checks).
+  const [{ count }, user, { data: sandboxes }] = await Promise.all([rateCheck, userByEmail(db, email), db.from("demo_sandbox_orgs").select("org_id")]);
+  if ((count ?? 0) >= limit) return json({ error: "rate_limited" }, 429);
   if (user === "error") return json({ error: "lookup_failed" }, 500);
   if (!user) return json({ error: "demo_not_seeded" }, 503);
-  const [{ data: members }, { data: sandboxes }, { data: platformAdmin }] = await Promise.all([
+  const [{ data: members }, { data: platformAdmin }] = await Promise.all([
     db.from("org_members").select("org_id").eq("user_id", user.id),
-    db.from("demo_sandbox_orgs").select("org_id"),
     db.from("user_roles").select("role").eq("user_id", user.id).eq("role", "admin"),
   ]);
   const sandbox = new Set((sandboxes ?? []).map((s) => s.org_id));
@@ -80,8 +91,10 @@ Deno.serve(async (req) => {
 
   const { data: link, error: linkErr } = await db.auth.admin.generateLink({ type: "magiclink", email });
   if (linkErr || !link?.properties?.hashed_token) return json({ error: "session_failed" }, 500);
-  await db.from("demo_sessions").insert({ persona, user_id: user.id, ip_hash: ipHash });
-  await db.from("audit_events").insert({ actor: user.id, action: "demo.session", target_table: "auth.users", target_id: user.id, meta: { persona } });
+  afterResponse(Promise.all([
+    db.from("demo_sessions").insert({ persona, user_id: user.id, ip_hash: ipHash }),
+    db.from("audit_events").insert({ actor: user.id, action: "demo.session", target_table: "auth.users", target_id: user.id, meta: { persona } }),
+  ]));
   log("demo_login", { persona });
   return json({ token_hash: link.properties.hashed_token, persona }, 200);
 });
@@ -125,19 +138,25 @@ async function purgeExpired(db: Db) {
 }
 
 async function individualSession(db: Db, ipHash: string): Promise<Response> {
-  await purgeExpired(db);
+  // PERF (D253): purging expired sessions (up to 10 account erasures) no longer delays the visitor: it runs after the
+  // response. Independent reads run together; the copies are written in bulk. Checks are unchanged.
+  afterResponse(purgeExpired(db));
   const now = new Date().toISOString();
-  const { count: active } = await db.from("personal_workspaces").select("user_id", { count: "exact", head: true })
-    .eq("is_demo", true).gt("expires_at", now);
+  const [{ count: active }, template] = await Promise.all([
+    db.from("personal_workspaces").select("user_id", { count: "exact", head: true }).eq("is_demo", true).gt("expires_at", now),
+    userByEmail(db, DEMO_PERSONAS.individual),
+  ]);
   if ((active ?? 0) >= Number(env("DEMO_MAX_PERSONAL_SESSIONS") ?? 200)) return json({ error: "rate_limited" }, 429);
 
   // The template account must exist and be a personal demo only (no organisation, not a platform admin).
-  const template = await userByEmail(db, DEMO_PERSONAS.individual);
   if (template === "error") return json({ error: "lookup_failed" }, 500);
   if (!template) return json({ error: "demo_not_seeded" }, 503);
-  const [{ data: tMembers }, { data: tWorkspace }] = await Promise.all([
+  const [{ data: tMembers }, { data: tWorkspace }, { data: ads }] = await Promise.all([
     db.from("org_members").select("org_id").eq("user_id", template.id),
     db.from("personal_workspaces").select("is_demo").eq("user_id", template.id).maybeSingle(),
+    db.from("promotions")
+      .select("title, sector, channels, communication_type, audience, is_paid, distribution, caption, current_version_id")
+      .eq("owner_id", template.id).is("org_id", null).neq("review_status", "archived").limit(5),
   ]);
   if ((tMembers ?? []).length || (tWorkspace as { is_demo?: boolean } | null)?.is_demo !== true) {
     log("demo_login_refused", { persona: "individual", reason: "template_not_confined" });
@@ -147,11 +166,18 @@ async function individualSession(db: Db, ipHash: string): Promise<Response> {
   const rand = Array.from(crypto.getRandomValues(new Uint8Array(9)), (b) => b.toString(16).padStart(2, "0")).join("");
   const email = `individual-${rand}@demo.saleem.app`;
   const password = Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, "0")).join("");
-  const { data: created, error: cErr } = await db.auth.admin.createUser({
-    email, password, email_confirm: true,
-    user_metadata: { display_name: "صانع محتوى (تجريبي)" },
-    app_metadata: { demo: true, ephemeral: true },
-  });
+  const templateAds = (ads ?? []) as Record<string, unknown>[];
+  const versionIds = templateAds.map((a) => a.current_version_id as string).filter(Boolean);
+  const [{ data: created, error: cErr }, { data: versions }] = await Promise.all([
+    db.auth.admin.createUser({
+      email, password, email_confirm: true,
+      user_metadata: { display_name: "صانع محتوى (تجريبي)" },
+      app_metadata: { demo: true, ephemeral: true },
+    }),
+    versionIds.length
+      ? db.from("submissions").select("id, kind, title, caption, text_content, platform, product_category, is_paid_ad, has_written_contract, ai_used").in("id", versionIds)
+      : Promise.resolve({ data: [] as Record<string, unknown>[] }),
+  ]);
   if (cErr || !created?.user) return json({ error: "session_failed" }, 500);
   const uid = created.user.id;
   const expires = new Date(Date.now() + SESSION_HOURS * 3600_000).toISOString();
@@ -160,37 +186,39 @@ async function individualSession(db: Db, ipHash: string): Promise<Response> {
     await db.auth.admin.deleteUser(uid);
     return json({ error: "session_failed" }, 500);
   }
+
+  // Copies of the template's text sample ads (own rows of the new session; media is never copied).
+  const byId = new Map(((versions ?? []) as Record<string, unknown>[]).map((v) => [v.id as string, v]));
+  const copies = templateAds.flatMap((ad) => {
+    const v = byId.get(ad.current_version_id as string);
+    if (!v || v.kind !== "text") return [];
+    const { id: _versionId, ...fields } = v;
+    const pid = crypto.randomUUID();
+    return [{
+      promotion: {
+        id: pid, owner_id: uid, org_id: null, title: ad.title, sector: ad.sector, channels: ad.channels,
+        communication_type: ad.communication_type, audience: ad.audience, is_paid: ad.is_paid, distribution: ad.distribution, caption: ad.caption,
+      },
+      submission: { ...fields, id: crypto.randomUUID(), user_id: uid, promotion_id: pid, sha256: rand },
+    }];
+  });
   // QA3-3 (D252): the session starts on the demo Creator plan with a live subscription row, exactly as the daily
   // demo_reset_subscriptions() sets it; without the row /billing showed Free as "your plan" beside a Creator hero.
-  await Promise.all([
+  const [, , promos, { data: link, error: linkErr }] = await Promise.all([
     db.from("subscriptions").insert({
       user_id: uid, plan_id: "creator", status: "active", interval: "month",
       current_period_start: new Date().toISOString(), current_period_end: new Date(Date.now() + 30 * 86400_000).toISOString(),
     }),
     db.from("profiles").update({ plan_id: "creator" }).eq("id", uid),
+    copies.length ? db.from("promotions").insert(copies.map((c) => c.promotion)) : Promise.resolve({ error: null }),
+    db.auth.admin.generateLink({ type: "magiclink", email }),
   ]);
-
-  // Copies of the template's text sample ads (own rows of the new session; media is never copied).
-  const { data: ads } = await db.from("promotions")
-    .select("title, sector, channels, communication_type, audience, is_paid, distribution, caption, current_version_id")
-    .eq("owner_id", template.id).is("org_id", null).neq("review_status", "archived").limit(5);
-  for (const ad of (ads ?? []) as Record<string, unknown>[]) {
-    const { data: v } = await db.from("submissions").select("kind, title, caption, text_content, platform, product_category, is_paid_ad, has_written_contract, ai_used")
-      .eq("id", ad.current_version_id as string).maybeSingle();
-    if (!v || (v as { kind: string }).kind !== "text") continue;
-    const pid = crypto.randomUUID();
-    const { error: pErr } = await db.from("promotions").insert({
-      id: pid, owner_id: uid, org_id: null, title: ad.title, sector: ad.sector, channels: ad.channels,
-      communication_type: ad.communication_type, audience: ad.audience, is_paid: ad.is_paid, distribution: ad.distribution, caption: ad.caption,
-    });
-    if (pErr) continue;
-    await db.from("submissions").insert({ ...(v as Record<string, unknown>), id: crypto.randomUUID(), user_id: uid, promotion_id: pid, sha256: rand });
-  }
-
-  const { data: link, error: linkErr } = await db.auth.admin.generateLink({ type: "magiclink", email });
   if (linkErr || !link?.properties?.hashed_token) return json({ error: "session_failed" }, 500);
-  await db.from("demo_sessions").insert({ persona: "individual", user_id: uid, ip_hash: ipHash });
-  await db.from("audit_events").insert({ actor: uid, action: "demo.session", target_table: "auth.users", target_id: uid, meta: { persona: "individual", ephemeral: true, expires_at: expires } });
+  if (copies.length && !promos.error) await db.from("submissions").insert(copies.map((c) => c.submission));
+  afterResponse(Promise.all([
+    db.from("demo_sessions").insert({ persona: "individual", user_id: uid, ip_hash: ipHash }),
+    db.from("audit_events").insert({ actor: uid, action: "demo.session", target_table: "auth.users", target_id: uid, meta: { persona: "individual", ephemeral: true, expires_at: expires } }),
+  ]));
   log("demo_login", { persona: "individual", ephemeral: true });
   return json({ token_hash: link.properties.hashed_token, persona: "individual" }, 200);
 }
