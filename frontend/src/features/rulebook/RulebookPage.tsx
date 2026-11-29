@@ -2,7 +2,7 @@
 // the public chrome; a signed-in personal workspace → the individual rulebook; an organisation workspace (the ACTIVE
 // one) → the organisation rulebook. All three share useRulebookData and the C3 status; only presentation and actions
 // differ. Each context works on direct URL access (`?q=` searches, `?rule=CODE` opens a rule).
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import { Button, Page, Skeleton } from "@/components/ui";
 import { useI18n } from "@/i18n";
@@ -42,14 +42,13 @@ export function RulebookPage() {
   const platformAdmin = useIsAdmin(user?.id).data === true;
   const [reviewing, setReviewing] = useState<string | null>(null);
 
-  const selected = search.rule ? (data.rules.find((r) => r.code === search.rule) ?? null) : null;
+  const params = useParams({ strict: false }) as { code?: string };
+  const openCode = params.code ?? search.rule;
+  const selected = openCode ? (data.rules.find((r) => r.code === openCode) ?? null) : null;
   const setRule = (code: string | undefined) =>
-    void navigate({
-      to: "/rules",
-      search: (prev) => ({ ...prev, rule: code }),
-      replace: true,
-      resetScroll: false,
-    });
+    void (code
+      ? navigate({ to: "/rules/$code", params: { code }, search: { q: search.q }, resetScroll: false })
+      : navigate({ to: "/rules", search: { q: search.q }, resetScroll: false }));
   const props: RulebookViewProps = {
     data,
     initialQuery: search.q ?? "",

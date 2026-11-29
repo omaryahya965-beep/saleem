@@ -50,6 +50,7 @@ import { Route as AppOrgIndexRouteImport } from './routes/_app/org/index'
 import { Route as AppPartnerTokenRouteImport } from './routes/_app/partner.$token'
 import { Route as AppPromotionsIndexRouteImport } from './routes/_app/promotions/index'
 import { Route as AppPromotionsIdRouteImport } from './routes/_app/promotions/$id'
+import { Route as AppRulesCodeRouteImport } from './routes/_app/rules.$code'
 import { Route as AppShareTokenRouteImport } from './routes/_app/share/$token'
 import { Route as AppVerifyIdRouteImport } from './routes/_app/verify/$id'
 import { Route as AppChecksIdLogRouteImport } from './routes/_app/checks_.$id.log'
@@ -262,6 +263,11 @@ const AppPromotionsIdRoute = AppPromotionsIdRouteImport.update({
   path: '/promotions/$id',
   getParentRoute: () => AppRoute,
 } as any)
+const AppRulesCodeRoute = AppRulesCodeRouteImport.update({
+  id: '/$code',
+  path: '/$code',
+  getParentRoute: () => AppRulesRoute,
+} as any)
 const AppShareTokenRoute = AppShareTokenRouteImport.update({
   id: '/share/$token',
   path: '/share/$token',
@@ -320,7 +326,7 @@ export interface FileRoutesByFullPath {
   '/queue': typeof AppQueueRoute
   '/reset-password': typeof AppResetPasswordRoute
   '/roles': typeof AppRolesRoute
-  '/rules': typeof AppRulesRoute
+  '/rules': typeof AppRulesRouteWithChildren
   '/sample': typeof AppSampleRoute
   '/settings': typeof AppSettingsRoute
   '/signup': typeof AppSignupRoute
@@ -336,6 +342,7 @@ export interface FileRoutesByFullPath {
   '/legal/$doc': typeof AppLegalDocRoute
   '/partner/$token': typeof AppPartnerTokenRoute
   '/promotions/$id': typeof AppPromotionsIdRoute
+  '/rules/$code': typeof AppRulesCodeRoute
   '/share/$token': typeof AppShareTokenRoute
   '/verify/$id': typeof AppVerifyIdRoute
   '/archive/': typeof AppArchiveIndexRoute
@@ -368,7 +375,7 @@ export interface FileRoutesByTo {
   '/queue': typeof AppQueueRoute
   '/reset-password': typeof AppResetPasswordRoute
   '/roles': typeof AppRolesRoute
-  '/rules': typeof AppRulesRoute
+  '/rules': typeof AppRulesRouteWithChildren
   '/sample': typeof AppSampleRoute
   '/settings': typeof AppSettingsRoute
   '/signup': typeof AppSignupRoute
@@ -385,6 +392,7 @@ export interface FileRoutesByTo {
   '/legal/$doc': typeof AppLegalDocRoute
   '/partner/$token': typeof AppPartnerTokenRoute
   '/promotions/$id': typeof AppPromotionsIdRoute
+  '/rules/$code': typeof AppRulesCodeRoute
   '/share/$token': typeof AppShareTokenRoute
   '/verify/$id': typeof AppVerifyIdRoute
   '/archive': typeof AppArchiveIndexRoute
@@ -419,7 +427,7 @@ export interface FileRoutesById {
   '/_app/queue': typeof AppQueueRoute
   '/_app/reset-password': typeof AppResetPasswordRoute
   '/_app/roles': typeof AppRolesRoute
-  '/_app/rules': typeof AppRulesRoute
+  '/_app/rules': typeof AppRulesRouteWithChildren
   '/_app/sample': typeof AppSampleRoute
   '/_app/settings': typeof AppSettingsRoute
   '/_app/signup': typeof AppSignupRoute
@@ -436,6 +444,7 @@ export interface FileRoutesById {
   '/_app/legal/$doc': typeof AppLegalDocRoute
   '/_app/partner/$token': typeof AppPartnerTokenRoute
   '/_app/promotions/$id': typeof AppPromotionsIdRoute
+  '/_app/rules/$code': typeof AppRulesCodeRoute
   '/_app/share/$token': typeof AppShareTokenRoute
   '/_app/verify/$id': typeof AppVerifyIdRoute
   '/_app/archive/': typeof AppArchiveIndexRoute
@@ -487,6 +496,7 @@ export interface FileRouteTypes {
     | '/legal/$doc'
     | '/partner/$token'
     | '/promotions/$id'
+    | '/rules/$code'
     | '/share/$token'
     | '/verify/$id'
     | '/archive/'
@@ -536,6 +546,7 @@ export interface FileRouteTypes {
     | '/legal/$doc'
     | '/partner/$token'
     | '/promotions/$id'
+    | '/rules/$code'
     | '/share/$token'
     | '/verify/$id'
     | '/archive'
@@ -586,6 +597,7 @@ export interface FileRouteTypes {
     | '/_app/legal/$doc'
     | '/_app/partner/$token'
     | '/_app/promotions/$id'
+    | '/_app/rules/$code'
     | '/_app/share/$token'
     | '/_app/verify/$id'
     | '/_app/archive/'
@@ -892,6 +904,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppPromotionsIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/rules/$code': {
+      id: '/_app/rules/$code'
+      path: '/$code'
+      fullPath: '/rules/$code'
+      preLoaderRoute: typeof AppRulesCodeRouteImport
+      parentRoute: typeof AppRulesRoute
+    }
     '/_app/share/$token': {
       id: '/_app/share/$token'
       path: '/share/$token'
@@ -944,6 +963,18 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AppRulesRouteChildren {
+  AppRulesCodeRoute: typeof AppRulesCodeRoute
+}
+
+const AppRulesRouteChildren: AppRulesRouteChildren = {
+  AppRulesCodeRoute: AppRulesCodeRoute,
+}
+
+const AppRulesRouteWithChildren = AppRulesRoute._addFileChildren(
+  AppRulesRouteChildren,
+)
+
 interface AppRouteChildren {
   AppAnalyticsRoute: typeof AppAnalyticsRoute
   AppAskRoute: typeof AppAskRoute
@@ -964,7 +995,7 @@ interface AppRouteChildren {
   AppQueueRoute: typeof AppQueueRoute
   AppResetPasswordRoute: typeof AppResetPasswordRoute
   AppRolesRoute: typeof AppRolesRoute
-  AppRulesRoute: typeof AppRulesRoute
+  AppRulesRoute: typeof AppRulesRouteWithChildren
   AppSampleRoute: typeof AppSampleRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppSignupRoute: typeof AppSignupRoute
@@ -1013,7 +1044,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppQueueRoute: AppQueueRoute,
   AppResetPasswordRoute: AppResetPasswordRoute,
   AppRolesRoute: AppRolesRoute,
-  AppRulesRoute: AppRulesRoute,
+  AppRulesRoute: AppRulesRouteWithChildren,
   AppSampleRoute: AppSampleRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppSignupRoute: AppSignupRoute,
