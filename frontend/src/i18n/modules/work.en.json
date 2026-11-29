@@ -175,6 +175,9 @@
         "companyRules": "Your company's own rules",
         "billing": "Plan and invoices"
       }
+    },
+    "queue": {
+      "ad": "Ad"
     }
   }
 }

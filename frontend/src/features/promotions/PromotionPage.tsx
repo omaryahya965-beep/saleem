@@ -66,11 +66,14 @@ import { VariationsCard } from "@/features/enterprise/VariationsCard";
 import { LifecyclePanel } from "@/features/enterprise/LifecyclePanel";
 import { ReadabilityPanel } from "@/features/enterprise/ReadabilityPanel";
 import { cn } from "@/lib/utils";
+import { usePageTitle } from "@/components/layout/pageMeta";
 import { PersonalAdPanel } from "@/features/personal/PersonalAdPanel";
 
 export function PromotionPage({ id, v, t: startAt }: { id: string; v?: number; t?: number }) {
   const { t } = useI18n();
   const promo = usePromotion(id);
+  // D249 shell: the browser tab names the advertisement (the top bar already links back to the list).
+  usePageTitle(promo.data?.promotion.title);
   if (promo.isPending)
     return (
       <Page wide className="flex flex-col gap-4">

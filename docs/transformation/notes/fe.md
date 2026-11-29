@@ -182,10 +182,34 @@ by the header switcher).
 The 2026-11-29 redesign (`notes/web.md`) is kept. This pass reviews it in the browser for repetition and technical
 copy. Fixes are recorded below.
 
-## 4. Changes needed in coordinator-owned files
+## 4. Changes needed in other streams' files
 
-(filled in as work progresses)
+- **CREATOR:** `me.nav.*` (i18n `me`) is no longer read by the shell (labels moved to `work.shell.nav.*`); delete
+  it when convenient. The sidebar's foot now shows the plan-and-usage card (plan name + checks this month, link to
+  `/billing`), so the personal home does not need its own compact plan card (a richer usage view is fine). Drop
+  any «back to my ads» link at the top of `/checks/$id` and `/promotions/$id/fix`: the top bar shows it.
+- **FLOW:** `/new` is the primary button of both sidebars and the raised centre button of the mobile bar; the page
+  needs no extra «back» link at the top. Results under `/checks/$id` get the top bar's «العودة إلى إعلاناتي».
+- **ENTRY:** `/billing` is reached from the creator plan card and from «الاشتراك والفوترة» (owner/admin). The
+  org home shows the plan, seats and checks this month (owner/admin) and links to `/billing`. Demo login test ids
+  (`demo-open`, `demo-enter-<role>`) are used by `scripts/check-demo-personas.mjs`; keep them or tell QA.
+- **REG:** the Rules page is «دليل القواعد» in both sidebars (`/rules`, icon book). Nothing else needed.
+- **Coordinator:** none so far.
 
-## 5. Done / files / commits / tests
+## 5. Done / files / commits / tests (D249 pass)
 
-(filled in as work progresses)
+| Surface | What changed (why) |
+|---|---|
+| Shell, both account types | Full-height sidebar with the logo and a **workspace card** (workspace + role; switching and one-click demo-role switching from it), the role's primary action on top, then the list; slim top bar over the content with an automatic **back link** for nested pages (deep links work) or the section name; tab title from the nav entry (`usePageTitle` for detail pages). **Two identities:** the creator shell is a light panel with a green «افحص إعلاناً», a flat list and a plan-and-usage card; the business shell is a forest panel (brand dark) with a gold «إعلان جديد», the daily work without a heading and foldable «المراجع», «المتابعة», «المؤسسة» groups. A live count beside «المراجعات» (reviewer: assigned open; legal: referrals; managers: unassigned). Mobile: top bar with the workspace pill, bottom bar with the primary action as a raised centre button, drawer = whole sidebar. |
+| Org home (9 roles) | Greeting + role chip + what the role does; the role's kinds of work as **counters that filter** the list; the prioritised «needs your attention» list (reason, status, submitted, deadline); a side column: **pipeline by stage** (server counts; each stage opens the filtered list), open cases per member with bars, and **plan + seats + checks this month** for owner/admin. Makers get their own pipeline and latest decisions; reviewers/legal the latest ads; external reviewer the read-only explanation. |
+| Team (`/org/$id`) | «الفريق»: one primary action «دعوة عضو» (dialog with role description, seats left, link + copy after creation), **«x من y مقاعد مستخدمة» card** from `my_subscription().entitlements` (members + open invitations; partners never), invite disabled when full (partner roles still allowed), members-by-role chips that filter, search when > 6 members, confirm before removing. Removed: the overview tab (the home has it), the pre-v2 checks list, the settings tab and the duplicate «فحص جديد» button. Campaign form collapsed behind «حملة جديدة». |
+| Org settings (`/features`) | «إعدادات المؤسسة»: one sectioned page (section list on the side): General (sector, brand names; moved from the team page), the feature groups, then related administration (team, roles, company policies, billing). Plan-gated toggles (risk acceptance, company policies) stay hidden when the plan lacks them (D247). |
+| Review queue (`/queue`) | A work inbox: underline tabs with counts, one row per ad **sorted by urgency** (overdue, nearest deadline, oldest), columns ad (product · campaign · version, resubmitted/escalated badges), submitted by, findings, deadline (overdue in red), assignee with inline assign for managers. Replaces the grid of eight-field cards. |
+| Ad workspace | Tab title is the ad's name. |
+
+Commits: `8890a77` (previous session's pending home edit), `899fc9d` (shell contract), `aa4e8c0` (shell + org home),
+`36528ef` (team + settings), then the queue commit.
+
+Tests: `src/test/nav-model.test.ts` 19/19 (updated deliberately: new group order «tracking», personal footer group,
+mobile model with the raised action, back-link sections), `src/test/org-pipeline.test.ts` 2/2. `tsc --noEmit` clean
+for FE files (remaining errors were in CREATOR's in-progress `features/fix/FixPage.tsx`).

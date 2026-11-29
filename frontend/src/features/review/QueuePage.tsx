@@ -1,6 +1,7 @@
-// /queue — review queue (V2 upgrade §12, D180): role-specific default view, counters per filter, cards with product,
-// campaign, creator, dates, version, workflow state, findings and urgency, and direct assignment for managers
-// (eligible reviewers only, never the uploader; the server re-checks with assign_reviewer).
+// /queue — review queue (V2 upgrade §12, D180; D249 redesign as a work inbox): role-specific default tab, counts per
+// tab, one row per advertisement sorted by urgency (overdue, nearest deadline, oldest), with product, campaign,
+// version, creator, findings, deadline and assignee, and direct assignment for managers (eligible reviewers only,
+// never the uploader; the server re-checks with assign_reviewer).
 import { Link } from "@tanstack/react-router";
 import { ApiErrorState } from "@/components/feedback/ApiErrorState";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -172,13 +173,28 @@ export function QueuePage() {
   const tabs: Tab[] = manager
     ? ["unassigned", "all", "mine", "escalation"]
     : ["mine", "escalation", "all"];
-  const items = filterQueue(all, current, user?.id ?? null);
   const d = details.data;
+  const now = new Date();
+  const overdueOf = (p: Promotion) => {
+    const s = sla.get(p.org_id ?? "");
+    return isOverdue(p, s?.review_sla_business_days ?? 3, now, s?.weekend_days ?? [5, 6]);
+  };
+  // Most urgent first: overdue, then the nearest deadline, then the oldest submission.
+  const items = [...filterQueue(all, current, user?.id ?? null)].sort(
+    (x, y) =>
+      Number(overdueOf(y)) - Number(overdueOf(x)) ||
+      (x.deadline_at ?? "9999").localeCompare(y.deadline_at ?? "9999") ||
+      (x.submitted_at ?? "").localeCompare(y.submitted_at ?? ""),
+  );
 
   return (
     <Page wide className="flex flex-col gap-5">
       <PageHeader title={t("review.queue.title")} description={t("review.queue.subtitle")} />
-      <div role="tablist" aria-label={t("review.queue.title")} className="flex flex-wrap gap-1.5">
+      <div
+        role="tablist"
+        aria-label={t("review.queue.title")}
+        className="-mb-1 flex gap-1 overflow-x-auto border-b border-border"
+      >
         {tabs.map((k) => (
           <button
             key={k}
@@ -187,15 +203,19 @@ export function QueuePage() {
             aria-selected={current === k}
             onClick={() => setTab(k)}
             className={cn(
-              "inline-flex min-h-10 items-center gap-2 rounded-full border px-4 text-sm",
+              "relative inline-flex h-11 shrink-0 items-center gap-2 px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-green",
+              "after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:rounded-full",
               current === k
-                ? "border-ink bg-ink text-white"
-                : "border-border bg-surface hover:bg-sunken",
+                ? "font-semibold text-fg after:bg-green"
+                : "text-fg-muted hover:text-fg",
             )}
           >
             {t(`review.queue.${k}` as TKey)}
             <span
-              className="tabular rounded-full bg-black/10 px-2 text-xs"
+              className={cn(
+                "tabular rounded-full px-2 py-0.5 text-xs",
+                current === k ? "bg-green text-white" : "bg-sunken",
+              )}
               data-testid={`count-${k}`}
             >
               {filterQueue(all, k, user?.id ?? null).length}
@@ -214,126 +234,139 @@ export function QueuePage() {
       ) : items.length === 0 ? (
         <EmptyState icon={<Inbox />} title={t("review.queue.empty")} />
       ) : (
-        <ul className="grid gap-3 xl:grid-cols-2" data-testid="queue-list">
-          {items.map((p) => {
-            const s = sla.get(p.org_id ?? "");
-            const overdue = isOverdue(
-              p,
-              s?.review_sla_business_days ?? 3,
-              new Date(),
-              s?.weekend_days ?? [5, 6],
-            );
-            const v = d?.versions.get(p.current_version_id ?? "");
-            const c = d?.counts.get(p.current_version_id ?? "");
-            const product = p.product_id ? d?.products.get(p.product_id) : null;
-            const resubmitted = (v?.version_no ?? 1) > 1 || Boolean(p.first_decision_at);
-            return (
-              <li
-                key={p.id}
-                className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4"
-                data-testid="queue-card"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <Link
-                    to="/promotions/$id"
-                    params={{ id: p.id }}
-                    className="text-lg font-bold text-fg underline-offset-4 hover:underline"
-                    dir="auto"
-                  >
-                    {p.title}
-                  </Link>
-                  <div className="flex flex-wrap gap-1.5">
-                    <StatusChip
-                      tone={p.review_status === "escalated" ? "warning" : "processing"}
-                      size="sm"
-                    >
-                      {t(`promo.reviewStatus.${p.review_status}` as TKey)}
-                    </StatusChip>
-                    {overdue && (
-                      <Badge variant="outline" className="text-red">
-                        {t("review.queue.overdue")}
-                      </Badge>
-                    )}
-                    <Badge variant="neutral">
-                      {resubmitted ? (
-                        <span className="inline-flex items-center gap-1">
-                          <Repeat2 aria-hidden="true" className="size-3.5" />
-                          {t("queue2.resubmitted")}
-                        </span>
-                      ) : (
-                        t("queue2.new")
+        <div className="overflow-hidden rounded-lg border border-border bg-surface">
+          <div
+            aria-hidden="true"
+            className="hidden grid-cols-[minmax(0,2.4fr)_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.3fr)] gap-4 border-b border-border bg-sunken/60 px-5 py-2.5 text-xs font-medium text-fg-muted lg:grid"
+          >
+            <span>{t("work.queue.ad")}</span>
+            <span>{t("ws.header.creator")}</span>
+            <span>{t("queue2.findings")}</span>
+            <span>{t("review.queue.deadline")}</span>
+            <span>{t("ws.header.assignee")}</span>
+          </div>
+          <ul className="divide-y divide-border" data-testid="queue-list">
+            {items.map((p) => {
+              const overdue = overdueOf(p);
+              const v = d?.versions.get(p.current_version_id ?? "");
+              const c = d?.counts.get(p.current_version_id ?? "");
+              const product = p.product_id ? d?.products.get(p.product_id) : null;
+              const resubmitted = (v?.version_no ?? 1) > 1 || Boolean(p.first_decision_at);
+              const sub = [
+                product ? (lang === "en" && product.name_en) || product.name_ar : null,
+                p.campaign_id ? d?.campaigns.get(p.campaign_id) : null,
+                v?.version_no ? t("ws.header.version", { n: v.version_no }) : null,
+              ].filter(Boolean);
+              return (
+                <li
+                  key={p.id}
+                  className="grid gap-x-4 gap-y-2 px-5 py-4 lg:grid-cols-[minmax(0,2.4fr)_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.3fr)] lg:items-center"
+                  data-testid="queue-card"
+                >
+                  <div className="flex min-w-0 flex-col gap-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link
+                        to="/promotions/$id"
+                        params={{ id: p.id }}
+                        className="min-w-0 truncate font-semibold text-fg underline-offset-4 hover:text-green hover:underline"
+                        dir="auto"
+                      >
+                        {p.title}
+                      </Link>
+                      {p.review_status === "escalated" && (
+                        <StatusChip tone="warning" size="sm">
+                          {t("promo.reviewStatus.escalated")}
+                        </StatusChip>
                       )}
-                    </Badge>
-                  </div>
-                </div>
-                <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm sm:grid-cols-4">
-                  <Item label={t("ws.header.product")}>
-                    {product ? (lang === "en" && product.name_en) || product.name_ar : "—"}
-                  </Item>
-                  <Item label={t("ws.header.campaign")}>
-                    {(p.campaign_id && d?.campaigns.get(p.campaign_id)) || "—"}
-                  </Item>
-                  <Item label={t("ws.header.creator")}>
-                    {(v && d?.people.get(v.user_id)) || "—"}
-                  </Item>
-                  <Item label={t("queue2.version")}>
-                    {v?.version_no ? t("ws.header.version", { n: v.version_no }) : "—"}
-                  </Item>
-                  <Item label={t("review.queue.submittedAt")}>
-                    {p.submitted_at ? formatDate(p.submitted_at) : "—"}
-                  </Item>
-                  <Item label={t("review.queue.deadline")}>
-                    {p.deadline_at ? (
-                      <span className={cn("inline-flex items-center gap-1", overdue && "text-red")}>
-                        <CalendarClock aria-hidden="true" className="size-3.5" />
-                        {formatDate(p.deadline_at)}
-                      </span>
-                    ) : (
-                      "—"
+                      {resubmitted && (
+                        <Badge variant="neutral">
+                          <span className="inline-flex items-center gap-1">
+                            <Repeat2 aria-hidden="true" className="size-3.5" />
+                            {t("queue2.resubmitted")}
+                          </span>
+                        </Badge>
+                      )}
+                    </div>
+                    {sub.length > 0 && (
+                      <p className="truncate text-xs text-fg-muted" dir="auto">
+                        {sub.join(" · ")}
+                      </p>
                     )}
-                  </Item>
-                  <Item label={t("queue2.findings")}>
+                  </div>
+                  <Cell label={t("ws.header.creator")}>
+                    <span className="block truncate">{(v && d?.people.get(v.user_id)) || "—"}</span>
+                    {p.submitted_at && (
+                      <span className="block text-xs text-fg-muted">
+                        {t("review.queue.submittedAt")} {formatDate(p.submitted_at)}
+                      </span>
+                    )}
+                  </Cell>
+                  <Cell label={t("queue2.findings")}>
                     {c ? (
-                      <span className="tabular">
-                        <span className={c.v ? "font-bold text-red" : ""}>
+                      <span className="tabular flex flex-wrap gap-x-2">
+                        <span className={c.v ? "font-bold text-red" : "text-fg-muted"}>
                           {t("queue2.v", { n: c.v })}
-                        </span>{" "}
-                        ·{" "}
-                        <span className={c.w ? "text-amber-text" : ""}>
+                        </span>
+                        <span className={c.w ? "text-amber-text" : "text-fg-muted"}>
                           {t("queue2.w", { n: c.w })}
                         </span>
                       </span>
                     ) : (
                       "—"
                     )}
-                  </Item>
-                  <Item label={t("ws.header.assignee")}>
-                    {p.assigned_reviewer_id
-                      ? p.assigned_reviewer_id === user?.id
-                        ? t("review.queue.mine")
-                        : (d?.people.get(p.assigned_reviewer_id) ?? "—")
-                      : t("review.unassigned")}
-                  </Item>
-                </dl>
-                {manager && ["pending_review", "in_review"].includes(p.review_status) && (
-                  <QuickAssign promotion={p} />
-                )}
-              </li>
-            );
-          })}
-        </ul>
+                  </Cell>
+                  <Cell label={t("review.queue.deadline")}>
+                    {p.deadline_at ? (
+                      <span
+                        className={cn(
+                          "inline-flex items-center gap-1",
+                          overdue && "font-semibold text-red",
+                        )}
+                      >
+                        <CalendarClock aria-hidden="true" className="size-3.5" />
+                        {formatDate(p.deadline_at)}
+                      </span>
+                    ) : (
+                      "—"
+                    )}
+                    {overdue && (
+                      <span className="block text-xs font-semibold text-red">
+                        {t("review.queue.overdue")}
+                      </span>
+                    )}
+                  </Cell>
+                  <Cell label={t("ws.header.assignee")}>
+                    <span className="flex flex-wrap items-center justify-end gap-2 lg:justify-start">
+                      <span
+                        className={cn("truncate", !p.assigned_reviewer_id && "text-amber-text")}
+                      >
+                        {p.assigned_reviewer_id
+                          ? p.assigned_reviewer_id === user?.id
+                            ? t("review.queue.mine")
+                            : (d?.people.get(p.assigned_reviewer_id) ?? "—")
+                          : t("review.unassigned")}
+                      </span>
+                      {manager && ["pending_review", "in_review"].includes(p.review_status) && (
+                        <QuickAssign promotion={p} />
+                      )}
+                    </span>
+                  </Cell>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       )}
     </Page>
   );
 }
 
-function Item({ label, children }: { label: string; children: React.ReactNode }) {
+/** A list cell: its label shows on a phone, where the columns stack (the desktop header names them). */
+function Cell({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="min-w-0">
-      <dt className="text-xs text-fg-muted">{label}</dt>
-      <dd className="truncate font-medium" dir="auto">
-        {children}
-      </dd>
+    <div className="flex min-w-0 items-baseline justify-between gap-3 text-sm lg:block">
+      <span className="text-xs text-fg-muted lg:sr-only">{label}</span>
+      <div className="min-w-0 text-end lg:text-start">{children}</div>
     </div>
   );
 }
@@ -360,13 +393,7 @@ function QuickAssign({ promotion: p }: { promotion: Promotion }) {
   });
   if (!open)
     return (
-      <Button
-        size="sm"
-        variant="secondary"
-        icon={<UserPlus />}
-        className="self-start"
-        onClick={() => setOpen(true)}
-      >
+      <Button size="sm" variant="secondary" icon={<UserPlus />} onClick={() => setOpen(true)}>
         {p.assigned_reviewer_id ? t("queue2.reassign") : t("queue2.assign")}
       </Button>
     );
