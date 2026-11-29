@@ -87,7 +87,31 @@
 
 **Wave 3:** performance (before/after), cleanup, full QA (all 9 demo roles in a browser), documents.
 
-## Current task
+## Final polish (started 2026-11-29, parallel)
+
+Owner briefs: "Final Prototype Transformation, Regulatory Verification & Live AI Integration" and "Parallel
+multi-agent execution" (2026-11-29). D219/D221 superseded (redesign both authenticated experiences). Contract:
+[docs/transformation/POLISH_CONTRACTS.md](docs/transformation/POLISH_CONTRACTS.md).
+
+Checkpoints: `7c4eee2` (D244 pending work + D245 iso stack blanks the OpenAI key too), `ee303da` (contract).
+
+| Stream | Scope | Notes | Status |
+|---|---|---|---|
+| FE | individual + org redesign, role homes, nav, public site review, Fix/Studio/Ask UX, rendered review | `notes/fe.md` | running (wave 1) |
+| REG | non-financial rule verification, link-check script, source-verification schema + data migrations, deep links, rulebooks, verification report | `notes/reg.md`, `regsrc/general.json` | running (wave 1) |
+| REG-FIN | SAMA/CMA/SAMA-advisory rule sources (~101 rules) | `notes/reg-fin.md`, `regsrc/financial.json` | running (wave 1) |
+| AI | model verification, chain audit, failover speed, grounding, mocked tests, budget-capped live harness | `notes/ai.md` | running (wave 1); live calls wait for an owner budget |
+| BE | seat limits (concurrency-safe), entitlement audit, lifecycle, pricing/billing presentation | `notes/be.md` | running (wave 1) |
+| Coordinator | contract, iso stack, production read-only checks, integration, perf, QA, final reports | this file | running |
+
+Environment at start: C: 158 MB free (moved unused Playwright browser revisions to `D:\relocated-from-C\`, now
+~1.1 GB free); free commit memory 0.7–1.1 GB with the owner's dev server (3000) and dev stack up. Heavy operations
+go through the `.iso/heavy.lock` mutex with a 1.5 GB free-commit gate.
+
+Secrets: `OPENAI_API_KEY` added to the git-ignored `backend/supabase/functions/.env` (not tracked; verified with
+`git check-ignore`). The owner pasted the key in chat: rotate it after the live tests.
+
+## Current task (previous transformation)
 
 **All phases complete (2026-11-29).** Final report: SALEEM_FINAL_TRANSFORMATION_REPORT.md (verdict: CONDITIONAL GO
 for an owner-led prototype demonstration).
