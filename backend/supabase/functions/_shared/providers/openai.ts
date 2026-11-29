@@ -12,9 +12,16 @@ import {
 } from "./types.ts";
 
 export const OPENAI_API = "https://api.openai.com/v1";
-/** In cost.ts with a verified price, and the model of the only stored OpenAI evaluation (12 cases). */
-export const OPENAI_DEFAULT_MODEL = "gpt-6.1-sol";
-/** Returns segment timestamps and confidence (verbose_json); per-minute price in cost.ts. */
+/**
+ * GPT-6.2 Sol: OpenAI's current "balance intelligence and cost" model (models page, 2026-11-29): text + image input,
+ * structured outputs, Responses API, $2 / $10 per 1M tokens (same price as gpt-6.1-sol, newer knowledge cutoff).
+ */
+export const OPENAI_DEFAULT_MODEL = "gpt-6.2-sol";
+/**
+ * whisper-1 is the only transcription model whose API returns segment timestamps (verbose_json +
+ * timestamp_granularities) that the timed evidence checks need. OpenAI deprecated it (shutdown 2027-02-26); its
+ * replacement gpt-transcribe returns text without timestamps, so it cannot feed the evidence checks (see segmented).
+ */
 export const OPENAI_DEFAULT_TRANSCRIPTION_MODEL = "whisper-1";
 export const OPENAI_MODEL_RE = /^[a-z0-9][a-z0-9._-]{1,63}$/;
 /** Containers the transcriptions endpoint reads (QuickTime is not one of them). */
@@ -62,7 +69,11 @@ export function strictSchema(schema: unknown): unknown {
     const props: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(s.properties as Record<string, unknown>)) {
       const child = strictSchema(v) as Record<string, unknown>;
-      if (!required.has(k) && child && typeof child.type === "string") child.type = [child.type, "null"];
+      if (!required.has(k) && child && typeof child.type === "string") {
+        child.type = [child.type, "null"];
+        // An enum must list null too, or the "optional" property could never be left empty.
+        if (Array.isArray(child.enum) && !child.enum.includes(null)) child.enum = [...child.enum, null];
+      }
       props[k] = child;
     }
     s.properties = props;
@@ -114,7 +125,8 @@ export class OpenAIAdapter implements ProviderAdapter {
 
   private body(req: GenerateRequest<unknown>, parts: ContentPart[]) {
     const content = parts.map((p) => "media" in p
-      ? { type: "input_image", image_url: `data:${p.media.mime};base64,${p.media.data}`, detail: "low" }
+      // "high": frames are ≤ 768 px and carry small disclosure text that "low" (fit into 512 px) could make unreadable.
+      ? { type: "input_image", image_url: `data:${p.media.mime};base64,${p.media.data}`, detail: "high" }
       : { type: "input_text", text: p.text });
     return {
       model: this.model,
@@ -159,6 +171,7 @@ export class OpenAIAdapter implements ProviderAdapter {
       if (data.incomplete_details?.reason === "content_filter") throw safety("content_filter");
       const e = new SchemaError(`OpenAI response incomplete (${data.incomplete_details?.reason ?? "unknown"})`);
       e.usage = usage;
+      e.truncated = data.incomplete_details?.reason === "max_output_tokens";
       throw e;
     }
     let text = typeof data.output_text === "string" ? data.output_text : "";

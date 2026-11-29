@@ -43,6 +43,10 @@ declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
 const env = (k: string) => Deno.env.get(k);
 const MAX_FRAMES = 62; // 1/s up to 60 + first/last
 const CANCELLED = "cancelled_by_user";
+/** A worker whose heartbeat is older than this is presumed dead and may be replaced (resume). */
+const STALE_HEARTBEAT_MS = 45_000;
+/** Heartbeat interval while the pipeline runs (well under STALE_HEARTBEAT_MS). */
+const HEARTBEAT_EVERY_MS = 15_000;
 
 type Db = SupabaseClient;
 
@@ -550,6 +554,9 @@ async function runPipeline(db: Db, sub: SubV2, runId: string, engine: AnalysisEn
   // PDF: text layer per page, else the model's OCR of that page, else unreadable (coverage, case 10).
   const pdfLayer = sub.kind === "pdf" ? await loadPdfText(db, folder) : [];
   const pdfPageTexts: { page: number; text: string }[] = [];
+  // Pages read only by the model (no text layer) are the model's own OCR, not independent text: grounding treats a
+  // quote found only there as a model reading of that page (model_visual), never as a verified quote.
+  const pdfOcrPages: OnScreenText[] = [];
   const pdfStats = { total: frames.length, textLayer: 0, ocrOnly: 0, unreadable: 0 };
   if (sub.kind === "pdf") {
     for (const f of frames) {
@@ -558,7 +565,8 @@ async function runPipeline(db: Db, sub: SubV2, runId: string, engine: AnalysisEn
       if (layer) pdfStats.textLayer++;
       else if (ocr) pdfStats.ocrOnly++;
       else pdfStats.unreadable++;
-      if (layer || ocr) pdfPageTexts.push({ page: f.t, text: layer || ocr });
+      if (layer) pdfPageTexts.push({ page: f.t, text: layer });
+      else if (ocr) pdfOcrPages.push({ t: f.t, text: ocr });
       await db.from("frames").update({ ocr_text: layer || ocr || null, text_source: layer ? "text_layer" : ocr ? "model_ocr" : null })
         .eq("submission_id", sub.id).eq("page_no", f.t);
     }
@@ -570,7 +578,7 @@ async function runPipeline(db: Db, sub: SubV2, runId: string, engine: AnalysisEn
     evaluate({
       ctx,
       rules: ruleRows,
-      texts: extractTexts(sub, segments, sub.kind === "pdf" ? [] : onScreen, pdfPageTexts),
+      texts: extractTexts(sub, segments, sub.kind === "pdf" ? pdfOcrPages : onScreen, pdfPageTexts),
       legacy: { submission: sub, segments, onScreen, audioMode },
       model: modelOutput,
       modelStatus,
@@ -807,8 +815,9 @@ Deno.serve(async (req: Request) => {
     return json({ status: "failed", error: "code:provider_not_configured" }, 503);
   }
 
-  // Another worker is active if the heartbeat is fresh (idempotent re-invocation).
-  const fresh = sub.heartbeat_at && Date.now() - new Date(sub.heartbeat_at).getTime() < 45_000;
+  // Another worker is active if the heartbeat is fresh (idempotent re-invocation). Cheap pre-check only: the atomic
+  // claim below is what actually prevents two workers.
+  const fresh = sub.heartbeat_at && Date.now() - new Date(sub.heartbeat_at).getTime() < STALE_HEARTBEAT_MS;
   if (fresh && !["queued", "failed"].includes(sub.status)) return json({ status: "running" }, 202);
 
   // C1: one reservation per submission (ref = submission id). A resume or a browser retry reuses it, so it is
@@ -819,6 +828,21 @@ Deno.serve(async (req: Request) => {
     await failSubmission(reserved.code);
     return json({ status: "failed", error: reserved.code }, reserved.status);
   }
+
+  // Atomic claim (no duplicate provider calls): two invocations that both read a queued/failed/stale submission (a
+  // double click, two tabs, a browser resume racing a retry) cannot both start a worker. The conditional UPDATE lets
+  // exactly one of them move the submission to «transcribing» with a fresh heartbeat; the other sees no row and
+  // answers «running». The winner shares the same reservation (ref = submission id), so nothing is charged twice.
+  const staleBefore = new Date(Date.now() - STALE_HEARTBEAT_MS).toISOString();
+  const { data: claimed, error: claimErr } = await db.from("submissions")
+    .update({ status: "transcribing", error_message: null, attempts: (sub.attempts ?? 0) + 1, heartbeat_at: new Date().toISOString() })
+    .eq("id", sub.id)
+    .neq("status", "done")
+    .or(`status.in.(queued,failed),heartbeat_at.is.null,heartbeat_at.lt."${staleBefore}"`)
+    .select("id")
+    .maybeSingle();
+  if (claimErr) return json({ error: "lookup failed" }, 500);
+  if (!claimed) return json({ status: "running" }, 202);
 
   const [{ data: version }, latestRun] = await Promise.all([
     db.from("rulebook_versions").select("id, version_label").eq("is_active", true).limit(1).maybeSingle(),
@@ -847,6 +871,7 @@ Deno.serve(async (req: Request) => {
       .single();
     if (created.error) {
       await settle(db, env, reserved.reservation, { status: "failed", failure: "run_create_failed" });
+      await failSubmission("code:pipeline_unexpected");
       return json({ error: "could not create run" }, 500);
     }
     run = created.data;
@@ -854,14 +879,16 @@ Deno.serve(async (req: Request) => {
     await db.from("analysis_runs").update({ status: "running", error: null }).eq("id", run.id);
   }
 
-  await db
-    .from("submissions")
-    .update({ status: "transcribing", error_message: null, attempts: (sub.attempts ?? 0) + 1, heartbeat_at: new Date().toISOString() })
-    .eq("id", sub.id);
   log("pipeline_start", { submission_id: sub.id, user_id: userId, run_id: run.id, attempt: (sub.attempts ?? 0) + 1, kind: sub.kind, reused_reservation: reserved.reservation.reused });
 
   const ledger = new Ledger();
-  const work = runPipeline(db, sub, run.id, engine, ledger).then(
+  // Keep the heartbeat fresh while a long provider call runs (transcription and analysis can each take minutes), so a
+  // re-invocation never mistakes this live worker for a dead one and starts a second, duplicate set of provider calls.
+  const beat = setInterval(() => {
+    db.from("submissions").update({ heartbeat_at: new Date().toISOString() }).eq("id", sub.id).in("status", ["transcribing", "analyzing"])
+      .then(({ error }) => { if (error) log("heartbeat_failed", { submission_id: sub.id, error: error.message.slice(0, 200) }); });
+  }, HEARTBEAT_EVERY_MS);
+  const work = runPipeline(db, sub, run.id, engine, ledger).finally(() => clearInterval(beat)).then(
     () => settle(db, env, reserved.reservation, { status: "succeeded", ledger }),
     async (e) => {
       await settle(db, env, reserved.reservation, { status: "failed", ledger, failure: e instanceof Cancelled ? "cancelled" : e instanceof ProviderError ? e.info?.code ?? "provider" : "pipeline" });

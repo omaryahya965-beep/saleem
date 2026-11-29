@@ -2,7 +2,7 @@
 //   AI_PROVIDER_CHAIN          order of providers, default "gemini,openai" (unknown names are ignored)
 //   GEMINI_API_KEY             Gemini key; GEMINI_MODEL (default gemini-3.8-flash), GEMINI_FALLBACK_MODEL (optional),
 //                              GEMINI_THINKING_LEVEL (LOW | MEDIUM | HIGH)
-//   OPENAI_API_KEY             OpenAI key; OPENAI_MODEL (default gpt-6.1-sol), OPENAI_TRANSCRIPTION_MODEL (whisper-1)
+//   OPENAI_API_KEY             OpenAI key; OPENAI_MODEL (default gpt-6.2-sol), OPENAI_TRANSCRIPTION_MODEL (whisper-1)
 // A provider without a key is simply not in the chain. Legacy LLM_PROVIDER / TRANSCRIPTION_PROVIDER are not read.
 import { GeminiAdapter, GEMINI_DEFAULT_MODEL, GEMINI_MODEL_RE, thinkingLevel, type GeminiOptions } from "./gemini.ts";
 import { OpenAIAdapter, OpenAITranscriber, OPENAI_DEFAULT_MODEL, OPENAI_DEFAULT_TRANSCRIPTION_MODEL, OPENAI_MODEL_RE, type OpenAIOptions } from "./openai.ts";

@@ -21,6 +21,18 @@ export const DEFAULT_MAX_ATTEMPTS = 6;
 export const DEFAULT_DEADLINE_MS = 120_000;
 /** Per-request ceiling; the remaining deadline lowers it. */
 export const REQUEST_TIMEOUT_MS = 90_000;
+/**
+ * Time kept back for each later link of the chain that has not been tried yet, so a primary that hangs cannot eat
+ * the whole deadline and leave the fallbacks nothing (a hung Gemini call used to take 90 s of a 120 s analysis).
+ */
+export const FALLBACK_RESERVE_MS = 25_000;
+/** No attempt gets less than this (or the remaining deadline, if shorter): a real answer needs time. */
+export const MIN_ATTEMPT_MS = 30_000;
+
+/** Timeout of one attempt: the request ceiling, minus what the untried later links need, never below the floor. */
+export function attemptTimeout(remaining: number, laterLinks: number): number {
+  return Math.min(REQUEST_TIMEOUT_MS, remaining, Math.max(MIN_ATTEMPT_MS, remaining - laterLinks * FALLBACK_RESERVE_MS));
+}
 
 export interface ChainOptions {
   breaker?: CircuitBreaker;
@@ -176,8 +188,12 @@ export class ProviderChain {
           if (attempts >= o.maxAttempts || remaining <= 1_000) return this.fail(lastSchema, lastTransient ?? lastProvider, blockedCode, unsupported, true);
           attempts++;
           const t0 = this.now();
+          // Later links still usable in this pass (a later round has the whole remaining deadline to itself).
+          const later = round === 0
+            ? o.links.slice(index + 1).filter((l) => !excluded.has(linkKey(l)) && !skippedProviders.has(l.provider) && o.eligible(l) && !this.breaker.blocked(linkKey(l))).length
+            : 0;
           try {
-            const r = await o.attempt(link, retry, Math.min(REQUEST_TIMEOUT_MS, remaining));
+            const r = await o.attempt(link, retry, attemptTimeout(remaining, later));
             this.breaker.success(key);
             ledger.record({ provider: link.provider, model: link.model, ok: true, failure: null, duration_ms: this.now() - t0 }, r.usage, { audio: o.audio });
             const fallback = index > 0;
@@ -194,7 +210,8 @@ export class ProviderChain {
             if (e instanceof SchemaError) {
               ledger.record({ provider: link.provider, model: link.model, ok: false, failure: "schema", duration_ms: this.now() - t0 }, e.usage, { audio: o.audio });
               lastSchema = e;
-              if (schemaLeft-- > 0) { retry = e; continue; }
+              // A cut-off answer is not re-prompted on the same model (it would be cut off again, and billed again).
+              if (!e.truncated && schemaLeft-- > 0) { retry = e; continue; }
               excluded.add(key);
               break;
             }

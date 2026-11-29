@@ -187,7 +187,7 @@ describe("provider chain failover", () => {
     const c = providerConfig(env);
     expect(JSON.stringify(c)).not.toMatch(/AIzaTEST|sk-test/);
     expect(aiChain(env)!.links.map((l) => `${l.provider}:${l.model}`)).toEqual([
-      "gemini:gemini-3.6-flash", "gemini:gemini-3.1-flash-lite", "openai:gpt-6.1-sol", "openai:whisper-1",
+      "gemini:gemini-3.6-flash", "gemini:gemini-3.1-flash-lite", "openai:gpt-6.2-sol", "openai:whisper-1",
     ]);
     expect(thinkingLevel("high")).toBe("HIGH");
     expect(thinkingLevel("max")).toBe("LOW");

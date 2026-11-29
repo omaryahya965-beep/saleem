@@ -115,7 +115,7 @@ export class GeminiAdapter implements ProviderAdapter {
     if (response.promptFeedback?.blockReason || SAFETY_FINISH.has(finish)) {
       throw new ProviderError("Gemini declined the content (safety)", false, undefined, { code: "safety_blocked", status: null, type: String(response.promptFeedback?.blockReason ?? finish), requestId: null, detail: "Gemini declined the content under its safety policy." });
     }
-    const invalid = (message: string): never => { const e = new SchemaError(message); e.usage = usage; throw e; };
+    const invalid = (message: string): never => { const e = new SchemaError(message); e.usage = usage; e.truncated = finish === "MAX_TOKENS"; throw e; };
     if (finish !== "STOP") invalid(`Gemini response missing or incomplete (${finish || "no candidate"}); no compliance result produced`);
     const text = candidate!.content?.parts?.filter((p) => !p.thought && typeof p.text === "string").map((p) => p.text).join("") ?? "";
     if (text.length > 200_000) invalid("Gemini response too large");

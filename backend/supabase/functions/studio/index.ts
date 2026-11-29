@@ -12,7 +12,7 @@ import { aiChain } from "../_shared/providers/index.ts";
 import { Ledger } from "../_shared/providers/ledger.ts";
 import { ProviderError } from "../_shared/providers/types.ts";
 import { SchemaError } from "../_shared/pipeline/schema.ts";
-import { TEXT_PRICES } from "../_shared/pipeline/cost.ts";
+import { priceEnvName, priceOf } from "../_shared/pipeline/cost.ts";
 import { reserve, settle } from "../_shared/usage.ts";
 import {
   STUDIO_INSTRUCTIONS,
@@ -54,7 +54,9 @@ Deno.serve(async (req: Request) => {
   const brief = normalizeBrief(draft.brief);
   const chain = aiChain(env);
   const model = chain?.primary?.model ?? null;
-  const price = model && TEXT_PRICES[model] ? { input: TEXT_PRICES[model]!.input, output: TEXT_PRICES[model]!.output } : null;
+  // Today's price of the primary model (PRICE_<MODEL> override, dated price changes); null when unverified.
+  const listed = model ? priceOf(model, env(priceEnvName(model))) : null;
+  const price = listed ? { input: listed.input, output: listed.output } : null;
   const now = () => new Date().toISOString();
 
   if (action === "estimate") {

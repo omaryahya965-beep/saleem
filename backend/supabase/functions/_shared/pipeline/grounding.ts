@@ -72,9 +72,15 @@ export function groundFinding(f: DraftFinding, src: GroundingSources): EvidenceS
   const hits = src.texts.filter((x) => quoteFound(quote, x.text));
   const confirmed = hits.filter((x) => !x.uncertain);
   if (!confirmed.length) return "unverified"; // not found, or only in speech the transcriber was unsure of
-  if (t_start === null) return "verified";
-  // A timed quote must sit on a segment / frame that contains it; untimed sources (caption, post, PDF) do not care.
-  const timedOk = confirmed.some((x) =>
+  // On-screen text (OCR) is written by the same model run: a quote found only there is the model's own reading of a
+  // frame, not independent evidence. It is "model_visual" when that frame was actually sent, else unverified.
+  const independent = confirmed.filter((x) => x.modality !== "on_screen_text");
+  const timedOk = (xs: typeof confirmed) => t_start === null || xs.some((x) =>
     x.t_start === null || (t_start >= x.t_start - TIME_TOLERANCE_S && t_start <= (x.t_end ?? x.t_start) + TIME_TOLERANCE_S));
-  return timedOk ? "verified" : "unverified";
+  // A timed quote must sit on a segment / frame that contains it; untimed sources (caption, post, PDF) do not care.
+  if (independent.length && timedOk(independent)) return "verified";
+  const ocr = confirmed.filter((x) => x.modality === "on_screen_text");
+  const sentFrame = (t: number | null) => t !== null && src.frameTimes.some((ft) => Math.abs(ft - t) <= TIME_TOLERANCE_S);
+  if (ocr.length && timedOk(ocr) && (sentFrame(t_start) || ocr.some((x) => sentFrame(x.t_start)))) return "model_visual";
+  return "unverified";
 }

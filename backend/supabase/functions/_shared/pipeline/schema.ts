@@ -7,6 +7,8 @@ export const PROMPT_VERSION = "v5-2026-11";
 /** An answer that does not match the expected structure. `usage` = tokens the provider still consumed. */
 export class SchemaError extends Error {
   usage?: TokenUsage;
+  /** The answer was cut off at the output-token limit: re-prompting the same model would pay for the same cut. */
+  truncated?: boolean;
 }
 
 /** Parses model text into JSON, tolerating code fences. */
