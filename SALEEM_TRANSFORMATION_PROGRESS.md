@@ -99,10 +99,16 @@ Checkpoints: `7c4eee2` (D244 pending work + D245 iso stack blanks the OpenAI key
 |---|---|---|---|
 | FE | individual + org redesign, role homes, nav, public site review, Fix/Studio/Ask UX, rendered review | `notes/fe.md` | running (wave 1) |
 | REG | non-financial rule verification, link-check script, source-verification schema + data migrations, deep links, rulebooks, verification report | `notes/reg.md`, `regsrc/general.json` | running (wave 1) |
-| REG-FIN | SAMA/CMA/SAMA-advisory rule sources (~101 rules) | `notes/reg-fin.md`, `regsrc/financial.json` | running (wave 1) |
+| REG-FIN | SAMA/CMA/SAMA-advisory rule sources (~101 rules) | `notes/reg-fin.md`, `regsrc/financial.json` | **done** (31eff11, 4f11f68, f4ed1ad): 101/101 article-level, 86 corrected, 15 flagged; 9 advisory rules leave the tier (D246) |
 | AI | model verification, chain audit, failover speed, grounding, mocked tests, budget-capped live harness | `notes/ai.md` | running (wave 1); live calls wait for an owner budget |
-| BE | seat limits (concurrency-safe), entitlement audit, lifecycle, pricing/billing presentation | `notes/be.md` | running (wave 1) |
-| Coordinator | contract, iso stack, production read-only checks, integration, perf, QA, final reports | this file | running |
+| BE | seat limits (concurrency-safe), entitlement audit, lifecycle, pricing/billing presentation | `notes/be.md` | **done** (7098ced, 46857ca, 068fecd; integrated 10648b7): seats enforced + concurrency-safe, entitlement audit, 4 /billing bugs fixed; pgTAP 34 files / 286 PASS (D247) |
+| QA | 3 failed e2e tests, security/isolation checks, CSP, bug discovery (analysis, reports, Fix/Studio/Ask, workflows) | `notes/qa.md` | running (wave 1) |
+| PERF | bundle, i18n, prefetch, login/switching, rulebook, CLS; before/after | `notes/perf.md` | wave 3 (after FE lands) |
+| Coordinator | contract, iso stack, production read-only checks (done: `notes/prod.md`), integration, final reports | this file | running |
+
+Owner decisions (2026-11-29): live AI budget **US$5** (relayed to AI); dev server (3000) and dev stack stopped to
+free memory (`supabase stop` with backup; restart with `npm run db:start` and `npm run dev`). Isolated stack reset
+to all migrations and demo-seeded; review preview on `http://localhost:3200`.
 
 Environment at start: C: 158 MB free (moved unused Playwright browser revisions to `D:\relocated-from-C\`, now
 ~1.1 GB free); free commit memory 0.7–1.1 GB with the owner's dev server (3000) and dev stack up. Heavy operations
