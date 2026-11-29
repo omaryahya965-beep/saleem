@@ -1,0 +1,193 @@
+{
+  "my_subscription": {
+    "plan": {
+      "id": "business",
+      "seats": 20,
+      "name_ar": "أعمال",
+      "name_en": "Business",
+      "audience": "business",
+      "price_yearly_sar": 24900,
+      "price_monthly_sar": 2490
+    },
+    "usage": {
+      "ask": {
+        "used": 0,
+        "limit": 1500
+      },
+      "voice": {
+        "used": 0,
+        "limit": 300
+      },
+      "script": {
+        "used": 0,
+        "limit": 300
+      },
+      "analysis": {
+        "used": 6,
+        "limit": 1000
+      },
+      "rule_test": {
+        "used": 0,
+        "limit": 300
+      },
+      "correction": {
+        "used": 0,
+        "limit": 300
+      },
+      "rule_draft": {
+        "used": 0,
+        "limit": 100
+      }
+    },
+    "can_manage": true,
+    "entitlements": {
+      "seats": 20,
+      "limits": {
+        "ask": 1500,
+        "image": 0,
+        "video": 0,
+        "voice": 300,
+        "script": 300,
+        "analysis": 1000,
+        "rule_test": 300,
+        "correction": 300,
+        "rule_draft": 100
+      },
+      "features": {
+        "api": true,
+        "fix": true,
+        "sla": false,
+        "checks": [
+          "text",
+          "image",
+          "video",
+          "pdf"
+        ],
+        "studio": true,
+        "reports": true,
+        "priority": false,
+        "webhooks": true,
+        "analytics": true,
+        "audit_export": true,
+        "full_history": true,
+        "company_rules": true,
+        "partner_links": null,
+        "review_workflow": true,
+        "risk_acceptance": true,
+        "dedicated_rule_packs": false,
+        "version_compare_export": true
+      },
+      "seat_limit": 20,
+      "seats_used": 7,
+      "seats_reserved": 0
+    },
+    "subscription": {
+      "id": "0a1b7f7b-d802-4c93-8577-942872ee77c8",
+      "status": "active",
+      "interval": "month",
+      "simulated": true,
+      "trial_ends_at": null,
+      "scheduled_plan": null,
+      "current_period_end": "2026-12-29T16:55:09.746793+00:00",
+      "scheduled_interval": null,
+      "cancel_at_period_end": false,
+      "current_period_start": "2026-11-29T16:55:09.746793+00:00"
+    }
+  },
+  "workspace_overview": {
+    "overdue": 0,
+    "versions": 6,
+    "workload": [
+      {
+        "name": "مالك المساحة",
+        "open": 0,
+        "role": "owner",
+        "user_id": "11111111-2222-4333-8444-555555555555"
+      },
+      {
+        "name": "مدير المنظمة",
+        "open": 0,
+        "role": "admin",
+        "user_id": "3c307a0e-7dd5-4668-a4ce-024830c7ea1d"
+      },
+      {
+        "name": "مراجع الالتزام",
+        "open": 0,
+        "role": "reviewer",
+        "user_id": "44d57503-3510-4c93-8bd7-338268e82067"
+      },
+      {
+        "name": "قائد الالتزام",
+        "open": 0,
+        "role": "compliance_lead",
+        "user_id": "57da6565-7e04-4e54-852b-b88b5b5cc9ab"
+      }
+    ],
+    "by_status": {
+      "draft": 2,
+      "approved": 2,
+      "pending_review": 1,
+      "changes_requested": 1
+    },
+    "campaigns": [],
+    "unassigned": 1,
+    "analysis_runs": 6,
+    "advertisements": 6,
+    "recent_decisions": [
+      {
+        "title": "سير عمل 1795971501885",
+        "decision": "approve",
+        "created_at": "2026-11-29T16:58:27.239+00:00",
+        "promotion_id": "09987c03-fbbb-43c0-9bd9-603c1d970fbb"
+      },
+      {
+        "title": "سير عمل 1795971501885",
+        "decision": "request_changes",
+        "created_at": "2026-11-29T16:58:25.513+00:00",
+        "promotion_id": "09987c03-fbbb-43c0-9bd9-603c1d970fbb"
+      },
+      {
+        "title": "تمويل سليم — إعلان مكتمل",
+        "decision": "approve",
+        "created_at": "2026-11-29T16:55:09.417+00:00",
+        "promotion_id": "d782d7e3-efef-435c-81f5-32e4af9be772"
+      },
+      {
+        "title": "تمويل سليم — عرض الصيف",
+        "decision": "request_changes",
+        "created_at": "2026-11-29T16:55:09.301+00:00",
+        "promotion_id": "661624db-3bd6-42e3-8d1a-8cbfd706c7c2"
+      }
+    ],
+    "partner_submissions": 1
+  },
+  "org_settings": {
+    "org_id": "bbbbbbbb-0000-4000-8000-000000000001",
+    "sector": "banking",
+    "brand_aliases": [],
+    "review_sla_business_days": 3,
+    "weekend_days": [
+      5,
+      6
+    ],
+    "require_uploader_responses": true,
+    "require_reviewer_responses": true,
+    "media_retention": {
+      "approved": "retain",
+      "submitted": "retain",
+      "unsubmitted_hours": 24
+    },
+    "hide_comments_from_external": false,
+    "features": {
+      "partners": true,
+      "analytics": true,
+      "ask_saleem": true,
+      "internal_rules": true,
+      "risk_acceptance": true
+    },
+    "updated_by": "11111111-2222-4333-8444-555555555555",
+    "updated_at": "2026-11-29T16:54:53.896723+00:00",
+    "business_holidays": [],
+    "self_approval_blocked_packs": []
+  }
+}

@@ -8,12 +8,23 @@
 import { existsSync } from "node:fs";
 import { spawn } from "node:child_process";
 const url = process.env.SUPABASE_LOCAL_URL ?? "";
-if (process.env.SALEEM_ISO !== "1" || !/^http:\/\/(127\.0\.0\.1|localhost):544\d\d\/?$/.test(url)) {
-  console.error("e2e-iso: run through `node scripts/isolated-stack.mjs run -- node scripts/e2e-iso.mjs`");
+if (
+  process.env.SALEEM_ISO !== "1" ||
+  !/^http:\/\/(127\.0\.0\.1|localhost):544\d\d\/?$/.test(url)
+) {
+  console.error(
+    "e2e-iso: run through `node scripts/isolated-stack.mjs run -- node scripts/e2e-iso.mjs`",
+  );
   process.exit(2);
 }
-const args = process.argv.slice(2).filter((a) => !/^--workers(=|$)|^-j$/.test(a));
-const output = process.env.E2E_OUTPUT ?? (existsSync("D:\\") ? "D:\\saleem-shots\\qa2\\e2e-results" : "");
+const args = process.argv
+  .slice(2)
+  .filter((a) => !/^--workers(=|$)|^-j$/.test(a))
+  // spawn(shell: true) hands the line to cmd.exe: quote arguments with spaces or «|» (e.g. -g "a|b").
+  .map((a) => (/[\s|&<>^]/.test(a) ? `"${a}"` : a));
+const output =
+  process.env.E2E_OUTPUT ??
+  (existsSync("D:\\") ? "D:\\saleem-shots\\qa2\\e2e-results" : "");
 const extra = ["--workers=1", ...(output ? ["--output", output] : [])];
 if (process.env.E2E_BASE_URL) extra.push("-c", "playwright.dev.config.ts");
 const child = spawn("npx", ["playwright", "test", ...extra, ...args], {

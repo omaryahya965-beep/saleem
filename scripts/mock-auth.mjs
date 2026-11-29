@@ -298,6 +298,21 @@ export async function installMockAuth(context, { empty = false } = {}) {
   ];
   const orgSubs = MOCK_SUBMISSIONS.map((m, i) => ({ ...m, org_id: ORG, campaign_id: i < 3 ? CAMP : null, user_id: members[i % 3].user_id }));
   await context.route("**/rest/v1/rpc/my_usage**", (route) => json(route, { plan: "agency", plan_name_ar: "وكالة", plan_name_en: "Agency", monthly_checks: 1000, max_batch: 20, orgs_allowed: true, used: 37, period_start: iso(14 * 1440), period_end: iso(-17 * 1440) }));
+  // D249 shell + organisation home: subscription, workspace overview and settings, with the real response shapes
+  // captured from the isolated stack (scripts/qa-capture-fixtures.mjs → frontend/e2e/mock-org.json). Anonymous
+  // forwarding answered these with 401 and the redesigned shell never rendered its navigation.
+  const orgFixture = JSON.parse(fs.readFileSync(new URL("../frontend/e2e/mock-org.json", import.meta.url), "utf8"));
+  await context.route("**/rest/v1/rpc/my_subscription**", (route) => json(route, orgFixture.my_subscription));
+  await context.route("**/rest/v1/rpc/workspace_overview**", (route) => json(route, orgFixture.workspace_overview));
+  await context.route("**/rest/v1/org_settings**", (route) =>
+    json(route, route.request().headers()["accept"]?.includes("vnd.pgrst.object") ? orgFixture.org_settings : [orgFixture.org_settings]),
+  );
+  // This user has no personal workspace (an organisation member): «0 rows» for maybeSingle, [] for lists.
+  await context.route("**/rest/v1/personal_workspaces**", (route) =>
+    route.request().headers()["accept"]?.includes("vnd.pgrst.object")
+      ? route.fulfill({ status: 406, contentType: "application/json", body: JSON.stringify({ code: "PGRST116", details: "The result contains 0 rows", hint: null, message: "JSON object requested, multiple (or no) rows returned" }) })
+      : json(route, []),
+  );
   await context.route("**/rest/v1/notifications**", (route) =>
     json(route, [
       { id: "n1", user_id: MOCK_USER_ID, kind: "check_done", submission_id: MOCK_SUBMISSIONS[1].id, payload: { title: MOCK_SUBMISSIONS[1].title, overall_status: "needs_fixes" }, read_at: null, created_at: iso(3) },
