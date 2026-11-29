@@ -103,7 +103,7 @@ Checkpoints: `7c4eee2` (D244 pending work + D245 iso stack blanks the OpenAI key
 | AI | model verification, chain audit, failover speed, grounding, mocked tests, budget-capped live harness | `notes/ai.md` | **done** (dce39dd, a8e5b2f, 7f3fbe1, ba2e106): 16/16 mandatory cases verified (15 live, 1 injected-deterministic), 27 requests, US$0.173; 220 single-file vitest pass; deno check pass (D248). Pending: end-to-end `analyze` with real AI on the iso stack (coordinator) |
 | BE | seat limits (concurrency-safe), entitlement audit, lifecycle, pricing/billing presentation | `notes/be.md` | **done** (7098ced, 46857ca, 068fecd; integrated 10648b7): seats enforced + concurrency-safe, entitlement audit, 4 /billing bugs fixed; pgTAP 34 files / 286 PASS (D247) |
 | QA | 3 failed e2e tests, security/isolation checks, CSP, bug discovery (analysis, reports, Fix/Studio/Ask, workflows) | `notes/qa.md` | running (wave 1) |
-| PERF | bundle, i18n, prefetch, login/switching, rulebook, CLS; before/after | `notes/perf.md` | wave 3 (after FE lands) |
+| PERF | bundle, i18n, prefetch, login/switching, rulebook, CLS; before/after | `notes/perf.md` | running (started after AI finished; edits only non-FE files, proposes patches for FE/REG files) |
 | Coordinator | contract, iso stack, production read-only checks (done: `notes/prod.md`), integration, final reports | this file | running |
 
 Owner decisions (2026-11-29): live AI budget **US$5** (relayed to AI); dev server (3000) and dev stack stopped to
