@@ -40,7 +40,11 @@
       "rule_draft": "Company policy drafting",
       "rule_test": "Company policy tests",
       "seats": "Team members",
-      "seatsOf": "{used} of {limit}"
+      "seatsOf": "{used} of {limit}",
+      "seatsReserved": "{n} open invitation(s) holding a seat",
+      "seatsFull": "All seats on your plan are taken. To add someone: remove a member, revoke an open invitation or upgrade.",
+      "seatsOver": "You have {used} members on a {limit}-seat plan. Everyone stays, but no new members can be added.",
+      "seatsNote": "A seat is an active internal member. External partners do not take seats."
     },
     "includes": "What your plan includes",
     "change": {
@@ -48,7 +52,15 @@
       "body": "Upgrades apply immediately; downgrades apply at the end of the current period.",
       "currentTag": "Current plan",
       "choose": "Choose",
-      "contact": "By agreement"
+      "contact": "By agreement",
+      "kind": {
+        "upgrade": "Upgrade now",
+        "downgrade": "Downgrade at period end",
+        "checkout": "Subscribe",
+        "current": "Your current plan",
+        "contact": "By agreement"
+      },
+      "tooSmall": "Too small for your team ({used} members)"
     },
     "checkout": {
       "title": "Order summary",
@@ -62,7 +74,11 @@
       "confirm": "Confirm (simulated payment)",
       "cancel": "Back",
       "done": "Your subscription was updated. Simulated invoice number: {invoice}",
-      "doneScheduled": "The downgrade is scheduled for the end of the current period."
+      "doneScheduled": "The downgrade is scheduled for the end of the current period.",
+      "dueNow": "Due now",
+      "renewsAt": "then {total} incl. VAT at each renewal",
+      "seatsBlocked": "Your team has {used} members and this plan has {limit} seats. Remove {n} member(s) first, or choose a larger plan.",
+      "noProration": "The prototype does not prorate: an upgrade starts a new period today."
     },
     "history": {
       "title": "Billing history",
@@ -89,8 +105,58 @@
       "load": "The subscription could not be loaded.",
       "forbidden": "You cannot manage this organisation's subscription.",
       "demo": "In the demo, the sandbox organisation's subscription is reset every day.",
-      "generic": "The operation could not be completed. Please try again."
+      "generic": "The operation could not be completed. Please try again.",
+      "seat_limit": "All seats on the plan are taken. Remove a member, revoke an open invitation, or upgrade on the Plan and usage page.",
+      "seat_limit_detail": "All seats are taken: {used} members and {reserved} open invitations out of {limit}. Remove a member, revoke an invitation or upgrade.",
+      "seats_over_limit": "Your team is larger than this plan's seats. Remove members first or choose a larger plan.",
+      "already_on_plan": "You are already on this plan.",
+      "contact_sales": "This plan is by agreement and cannot be bought here.",
+      "plan_audience": "This plan does not fit this account type (individual or organisation).",
+      "plan_not_available": "This plan is not available.",
+      "nothing_to_resume": "There is no scheduled cancellation or downgrade.",
+      "already_canceled": "Renewal is already cancelled.",
+      "no_subscription": "There is no active subscription."
     },
-    "navLabel": "Plan"
+    "navLabel": "Plan",
+    "keepPlan": "Keep my current plan",
+    "kept": "The scheduled downgrade is cancelled; your current plan stays.",
+    "pricing": {
+      "perMonthEquiv": "about {n} SAR a month",
+      "inclVat": "{n} SAR including VAT",
+      "seatsNote": "A seat is an internal member of your team. Partners and agencies using partner links do not take seats.",
+      "agreement": {
+        "sla": "Service level agreement (by contract)",
+        "dedicated_rule_packs": "Rule packs for your organisation (by contract)"
+      },
+      "features": {
+        "audit_export": "Audit log export",
+        "risk_acceptance": "Documented risk acceptance by a designated person",
+        "api": "API and webhook notifications",
+        "analytics": "Compliance analytics dashboard"
+      },
+      "baselineTitle": "Every plan includes",
+      "baseline": {
+        "checks": "Text, image, video and PDF checks",
+        "reports": "A detailed report linking every finding to its regulatory reference",
+        "history": "Full history of your ads and versions, with version comparison",
+        "export": "A printable compliance log you can save as PDF",
+        "noOverage": "No surprise charges: at the limit, new requests stop until next month or an upgrade"
+      },
+      "faqTitle": "Questions",
+      "faq": {
+        "checkQ": "What counts as a check?",
+        "checkA": "Each ad or new version sent for analysis counts once, even if it is retried or moved to a fallback provider.",
+        "limitQ": "What happens at the monthly limit?",
+        "limitA": "New requests of that kind stop until the next month starts or you upgrade. There are no overage charges.",
+        "seatsQ": "Who takes a seat on business plans?",
+        "seatsA": "Every active internal member (owner, admin, reviewer, marketer, viewer…); an open invitation holds a seat. External partners take no seat and have their own partner-link limit.",
+        "trialQ": "How does the business trial work?",
+        "trialA": "Every new organisation starts a 14-day Team trial without a card. Without a subscription it then falls back to the free allowance; its data stays readable.",
+        "changeQ": "Can I change or cancel?",
+        "changeA": "Upgrades apply at once. Downgrades and cancellations apply at the end of the paid period and can be undone before then. You cannot downgrade to a plan with fewer seats than your team has members.",
+        "pricesQ": "Are these final prices?",
+        "pricesA": "These are proposed prices for this prototype. They have not been tested with customers and may change before a commercial launch. Payment inside the product is simulated."
+      }
+    }
   }
 }

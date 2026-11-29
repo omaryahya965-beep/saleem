@@ -121,7 +121,12 @@ export interface MySubscription {
     limits: PlanLimits;
     features: Record<string, unknown>;
     seats: number | null;
+    /** Active internal members (external partners never take a seat). */
     seats_used: number;
+    /** Open internal invitations; each reserves a seat (0 in demo sandboxes). Server ≥ 20261130110000. */
+    seats_reserved?: number;
+    /** Limit for NEW seats: the plan's, or the smaller scheduled plan's while a downgrade is pending; null = no cap. */
+    seat_limit?: number | null;
   };
   usage: Partial<Record<UsageCapability, { used: number; limit: number | null }>>;
   /** Owner/admin of the organisation, or the user for a personal workspace. */
@@ -144,8 +149,17 @@ export interface BillingEvent {
 async function client() {
   return (await import("@/lib/supabase")).supabase;
 }
-const fail = (e: { message: string } | null) => {
-  if (e) throw new Error(e.message);
+/** A billing RPC error with the server's code:… and its DETAIL (seat numbers), when present. */
+export class BillingError extends Error {
+  constructor(
+    message: string,
+    readonly details: string | null = null,
+  ) {
+    super(message);
+  }
+}
+const fail = (e: { message: string; details?: string | null } | null) => {
+  if (e) throw new BillingError(e.message, e.details ?? null);
 };
 
 export async function fetchMySubscription(org: string | null): Promise<MySubscription> {
@@ -218,4 +232,72 @@ export function useBillingHistory(org: string | null, enabled: boolean) {
 export function withVat(amount: number) {
   const vat = Math.round(amount * VAT_RATE * 100) / 100;
   return { amount, vat, total: Math.round((amount + vat) * 100) / 100 };
+}
+
+/** Monthly equivalent of a price (yearly ÷ 12, rounded to whole riyals), for "≈ N a month" hints. */
+export function monthlyEquivalent(plan: Plan, interval: PlanInterval): number | null {
+  const p = planPrice(plan, interval);
+  if (p === null) return null;
+  return interval === "year" ? Math.round(p / 12) : p;
+}
+
+/** What simulate_checkout will do with this choice (mirrors the server's rules, 20261130110000). */
+export type PlanChange = "current" | "checkout" | "upgrade" | "downgrade" | "contact";
+
+export function planChangeKind(
+  sub: MySubscription,
+  target: Plan,
+  interval: PlanInterval,
+): PlanChange {
+  if (target.contact_sales) return "contact";
+  const s = sub.subscription;
+  const live = s && (s.status === "active" || s.status === "trialing" || s.status === "past_due");
+  const curInterval = s?.interval ?? "month";
+  if (live && target.id === sub.plan.id && interval === curInterval && s!.status !== "trialing")
+    return "current";
+  const price = planPrice(target, interval) ?? 0;
+  // Free (nothing to pay): a scheduled downgrade from a paid plan; without a live subscription it is where you are.
+  if (price === 0) return live ? "downgrade" : "current";
+  if (!live || s!.status === "trialing") return "checkout";
+  const curMonthly = sub.plan.price_monthly_sar ?? 0;
+  const tgtMonthly = target.price_monthly_sar ?? 0;
+  if (tgtMonthly > curMonthly) return "upgrade";
+  if (tgtMonthly === curMonthly && interval === "year" && curInterval === "month") return "upgrade";
+  return "downgrade";
+}
+
+/** Amount due now for a change (SAR excl. VAT): downgrades are scheduled and cost nothing now. */
+export function amountDueNow(change: PlanChange, target: Plan, interval: PlanInterval): number {
+  return change === "checkout" || change === "upgrade" ? (planPrice(target, interval) ?? 0) : 0;
+}
+
+/** Members over a plan's seats (0 when it fits or the plan has no cap). Mirrors code:seats_over_limit. */
+export function seatsOver(seatsUsed: number, target: Pick<Plan, "seats">): number {
+  return target.seats === null ? 0 : Math.max(0, seatsUsed - target.seats);
+}
+
+/** The server's code:… of a billing / membership error, or "generic". */
+export function billingErrorCode(e: unknown): string {
+  const m = String((e as { message?: string })?.message ?? "");
+  const hit = /code:([a-z_]+)/.exec(m);
+  if (hit) return hit[1]!;
+  if (/forbidden|permission denied/.test(m)) return "forbidden";
+  return "generic";
+}
+
+/** Seat numbers from a code:seat_limit / code:seats_over_limit error DETAIL ({used, reserved?, limit}). */
+export function seatDetail(e: unknown): { used: number; reserved: number; limit: number } | null {
+  const d = (e as { details?: string | null })?.details;
+  if (!d) return null;
+  try {
+    const j = JSON.parse(d) as Record<string, unknown>;
+    if (typeof j["used"] !== "number" || typeof j["limit"] !== "number") return null;
+    return {
+      used: j["used"] as number,
+      reserved: Number(j["reserved"] ?? 0),
+      limit: j["limit"] as number,
+    };
+  } catch {
+    return null;
+  }
 }

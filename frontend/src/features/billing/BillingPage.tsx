@@ -3,6 +3,9 @@
 // numbers are the server's (the same entitlements ai_reserve enforces). Plan changes go through the simulated
 // checkout RPC: an order summary with 15% VAT, then simulate_checkout writes a «simulated_paid» invoice. No card data,
 // no payment provider. Organisation billing is managed by owner/admin only (the server checks too); others read.
+// Final polish (BE): the order summary mirrors simulate_checkout exactly (planChangeKind: interval switches, trials,
+// scheduled downgrades), seats are shown against the limit that applies to new members, a plan too small for the team
+// cannot be chosen (code:seats_over_limit), a scheduled downgrade can be undone, and server codes map to messages.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSearch } from "@tanstack/react-router";
 import { Check, FlaskConical } from "lucide-react";
@@ -24,8 +27,13 @@ import { useI18n, type TKey } from "@/i18n";
 import { useOrgPicker } from "@/features/libraries/orgPicker";
 import { planFeatureLines } from "@/features/pricing/PricingPage";
 import {
+  amountDueNow,
+  billingErrorCode,
   billingKey,
+  planChangeKind,
   planPrice,
+  seatDetail,
+  seatsOver,
   simulateCancel,
   simulateCheckout,
   simulateResume,
@@ -40,20 +48,41 @@ import {
 } from "@/lib/api/billing";
 import { cn } from "@/lib/utils";
 
+// "voice" is not listed: no server voice provider consumes that allowance (voice-overs are recorded or generated in
+// the browser), so a meter would suggest a metered AI feature that does not exist.
 const USAGE_ORDER: UsageCapability[] = [
   "analysis",
   "correction",
   "script",
   "ask",
-  "voice",
   "rule_draft",
   "rule_test",
 ];
 
-function errorKey(e: unknown): TKey {
-  const m = String((e as Error)?.message ?? "");
-  if (/forbidden/.test(m)) return "billing.errors.forbidden";
-  return "billing.errors.generic";
+const KNOWN_ERRORS = [
+  "forbidden",
+  "seat_limit",
+  "seats_over_limit",
+  "already_on_plan",
+  "contact_sales",
+  "plan_audience",
+  "plan_not_available",
+  "nothing_to_resume",
+  "already_canceled",
+  "no_subscription",
+] as const;
+
+/** The message for a billing/membership error (server code:…), with seat numbers when the server sent them. */
+export function billingErrorMessage(
+  e: unknown,
+  t: (k: TKey, p?: Record<string, string | number>) => string,
+): string {
+  const code = billingErrorCode(e);
+  const seats = code === "seat_limit" ? seatDetail(e) : null;
+  if (seats) return t("billing.errors.seat_limit_detail", seats);
+  return (KNOWN_ERRORS as readonly string[]).includes(code)
+    ? t(`billing.errors.${code as (typeof KNOWN_ERRORS)[number]}`)
+    : t("billing.errors.generic");
 }
 
 function UsageMeter({ label, used, limit }: { label: string; used: number; limit: number | null }) {
@@ -94,7 +123,16 @@ function UsageMeter({ label, used, limit }: { label: string; used: number; limit
 function CurrentPlan({ sub, org }: { sub: MySubscription; org: string | null }) {
   const { t, lang, formatDate, formatNumber } = useI18n();
   const qc = useQueryClient();
+  const catalog = usePlanCatalog();
   const s = sub.subscription;
+  const scheduled = s?.scheduled_plan
+    ? (catalog.data ?? []).find((p) => p.id === s.scheduled_plan)
+    : undefined;
+  const scheduledName = scheduled
+    ? lang === "ar"
+      ? scheduled.name_ar
+      : scheduled.name_en
+    : s?.scheduled_plan;
   const name = lang === "ar" ? sub.plan.name_ar : sub.plan.name_en;
   const interval: PlanInterval = s?.interval ?? "month";
   const price = interval === "year" ? sub.plan.price_yearly_sar : sub.plan.price_monthly_sar;
@@ -105,15 +143,15 @@ function CurrentPlan({ sub, org }: { sub: MySubscription; org: string | null }) 
       toast.success(t("billing.cancelled"));
       void refresh();
     },
-    onError: (e) => toast.error(t(errorKey(e))),
+    onError: (e) => toast.error(billingErrorMessage(e, t)),
   });
   const resume = useMutation({
     mutationFn: () => simulateResume(org),
     onSuccess: () => {
-      toast.success(t("billing.resumed"));
+      toast.success(s?.cancel_at_period_end ? t("billing.resumed") : t("billing.kept"));
       void refresh();
     },
-    onError: (e) => toast.error(t(errorKey(e))),
+    onError: (e) => toast.error(billingErrorMessage(e, t)),
   });
   const status = s?.status ?? "none";
   const end = s?.current_period_end ? formatDate(s.current_period_end) : null;
@@ -159,7 +197,7 @@ function CurrentPlan({ sub, org }: { sub: MySubscription; org: string | null }) 
           </li>
         )}
         {s?.scheduled_plan && end && (
-          <li>{t("billing.scheduled", { plan: s.scheduled_plan, date: end })}</li>
+          <li>{t("billing.scheduled", { plan: scheduledName ?? s.scheduled_plan, date: end })}</li>
         )}
       </ul>
       {sub.can_manage &&
@@ -167,7 +205,17 @@ function CurrentPlan({ sub, org }: { sub: MySubscription; org: string | null }) 
         (s.status === "active" || s.status === "trialing") &&
         (price ?? 0) > 0 && (
           <div>
-            {s.cancel_at_period_end ? (
+            {s.scheduled_plan && !s.cancel_at_period_end ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => resume.mutate()}
+                disabled={resume.isPending}
+                data-testid="billing-keep-plan"
+              >
+                {t("billing.keepPlan")}
+              </Button>
+            ) : s.cancel_at_period_end ? (
               <Button
                 variant="secondary"
                 size="sm"
@@ -216,21 +264,55 @@ function Usage({ sub, org }: { sub: MySubscription; org: string | null }) {
             limit={r.u.limit === null ? null : Number(r.u.limit)}
           />
         ))}
-        {org && (
-          <div className="flex items-baseline justify-between gap-3 border-t border-border pt-4 text-sm">
-            <span className="font-medium text-fg">{t("billing.usage.seats")}</span>
-            <span className="tabular-nums text-fg-muted">
-              {seats.seats === null
-                ? formatNumber(seats.seats_used)
-                : t("billing.usage.seatsOf", {
-                    used: formatNumber(seats.seats_used),
-                    limit: formatNumber(seats.seats),
-                  })}
-            </span>
-          </div>
-        )}
+        {org && <Seats e={seats} />}
       </div>
     </Card>
+  );
+}
+
+/** Seats against the limit for NEW members (the smaller scheduled plan's while a downgrade is pending). */
+function Seats({ e }: { e: MySubscription["entitlements"] }) {
+  const { t, formatNumber } = useI18n();
+  const limit = e.seat_limit === undefined ? e.seats : e.seat_limit;
+  const reserved = e.seats_reserved ?? 0;
+  const over = limit !== null && e.seats_used > limit;
+  const full = limit !== null && !over && e.seats_used + reserved >= limit;
+  return (
+    <div
+      className="flex flex-col gap-1.5 border-t border-border pt-4 text-sm"
+      data-testid="billing-seats"
+    >
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="font-medium text-fg">{t("billing.usage.seats")}</span>
+        <span className="tabular-nums text-fg-muted">
+          {limit === null
+            ? formatNumber(e.seats_used)
+            : t("billing.usage.seatsOf", {
+                used: formatNumber(e.seats_used),
+                limit: formatNumber(limit),
+              })}
+        </span>
+      </div>
+      {reserved > 0 && (
+        <p className="text-xs text-fg-muted">
+          {t("billing.usage.seatsReserved", { n: formatNumber(reserved) })}
+        </p>
+      )}
+      {over && limit !== null && (
+        <p className="text-xs text-amber-text" data-testid="billing-seats-over">
+          {t("billing.usage.seatsOver", {
+            used: formatNumber(e.seats_used),
+            limit: formatNumber(limit),
+          })}
+        </p>
+      )}
+      {full && (
+        <p className="text-xs text-amber-text" data-testid="billing-seats-full">
+          {t("billing.usage.seatsFull")}
+        </p>
+      )}
+      <p className="text-xs text-fg-muted">{t("billing.usage.seatsNote")}</p>
+    </div>
   );
 }
 
@@ -238,22 +320,24 @@ function Checkout({
   plan,
   interval,
   org,
-  currentPrice,
+  sub,
   onClose,
 }: {
   plan: Plan | null;
   interval: PlanInterval;
   org: string | null;
-  currentPrice: number;
+  sub: MySubscription;
   onClose: () => void;
 }) {
   const { t, lang, formatNumber } = useI18n();
   const qc = useQueryClient();
   const price = plan ? (planPrice(plan, interval) ?? 0) : 0;
-  // Downgrade (cheaper per month): scheduled for the end of the period, nothing due now (mirrors simulate_checkout).
-  const monthly = plan ? (interval === "year" ? price / 10 : price) : 0;
-  const downgrade = monthly < currentPrice;
-  const money = withVat(downgrade ? 0 : price);
+  // Mirrors simulate_checkout: downgrades are scheduled for the period end (nothing due now); checkouts and upgrades
+  // are charged now and start a new period.
+  const change = plan ? planChangeKind(sub, plan, interval) : "current";
+  const downgrade = change === "downgrade";
+  const money = withVat(plan ? amountDueNow(change, plan, interval) : 0);
+  const over = plan && org ? seatsOver(sub.entitlements.seats_used, plan) : 0;
   const go = useMutation({
     mutationFn: () => simulateCheckout(plan!.id, interval, org),
     onSuccess: (r) => {
@@ -266,7 +350,7 @@ function Checkout({
       void qc.invalidateQueries({ queryKey: ["usage"] });
       onClose();
     },
-    onError: (e) => toast.error(t(errorKey(e))),
+    onError: (e) => toast.error(billingErrorMessage(e, t)),
   });
   const sar = (n: number) =>
     `${formatNumber(n, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${lang === "ar" ? "ر.س" : "SAR"}`;
@@ -282,7 +366,7 @@ function Checkout({
           </Button>
           <Button
             onClick={() => go.mutate()}
-            disabled={go.isPending}
+            disabled={go.isPending || over > 0 || change === "current" || change === "contact"}
             data-testid="checkout-confirm"
           >
             {t("billing.checkout.confirm")}
@@ -297,7 +381,7 @@ function Checkout({
             <dd className="font-medium">{lang === "ar" ? plan.name_ar : plan.name_en}</dd>
             <dt className="text-fg-muted">{t("billing.checkout.interval")}</dt>
             <dd>{t(`web.pricing.interval.${interval}`)}</dd>
-            <dt className="text-fg-muted">{t("billing.checkout.price")}</dt>
+            <dt className="text-fg-muted">{t("billing.checkout.dueNow")}</dt>
             <dd className="tabular-nums">{sar(money.amount)}</dd>
             <dt className="text-fg-muted">{t("billing.checkout.vat")}</dt>
             <dd className="tabular-nums">{sar(money.vat)}</dd>
@@ -309,8 +393,29 @@ function Checkout({
               {sar(money.total)}
             </dd>
           </dl>
+          {price > 0 && (
+            <p className="text-sm text-fg-muted" data-testid="checkout-renewal">
+              {t("billing.checkout.renewsAt", { total: sar(withVat(price).total) })}
+            </p>
+          )}
           {downgrade && (
             <p className="text-sm text-fg-muted">{t("billing.checkout.downgradeNote")}</p>
+          )}
+          {change === "upgrade" && (
+            <p className="text-sm text-fg-muted">{t("billing.checkout.noProration")}</p>
+          )}
+          {over > 0 && (
+            <p
+              role="alert"
+              className="rounded-md bg-red-bg px-3 py-2 text-sm text-red-text"
+              data-testid="checkout-seats-blocked"
+            >
+              {t("billing.checkout.seatsBlocked", {
+                used: formatNumber(sub.entitlements.seats_used),
+                limit: formatNumber(plan?.seats ?? 0),
+                n: formatNumber(over),
+              })}
+            </p>
           )}
           <p className="flex items-start gap-2 rounded-md bg-amber-bg px-3 py-2 text-sm text-amber-text">
             <FlaskConical aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
@@ -347,9 +452,9 @@ function ChangePlan({
     const p = catalog.data.find(
       (x) => x.id === initialPlan && x.audience === audience && !x.contact_sales,
     );
-    if (p && p.id !== sub.plan.id) setChosen(p);
-  }, [initialPlan, catalog.data, audience, sub.plan.id]);
-  const currentMonthly = sub.plan.price_monthly_sar ?? 0;
+    if (p && planChangeKind(sub, p, initialInterval ?? interval) !== "current") setChosen(p);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- opens once per ?plan= link
+  }, [initialPlan, catalog.data, audience]);
   return (
     <Card className="flex flex-col gap-5" data-testid="billing-change">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -390,8 +495,10 @@ function ChangePlan({
       ) : (
         <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {plans.map((p) => {
-            const current = p.id === sub.plan.id;
+            const kind = planChangeKind(sub, p, interval);
+            const current = kind === "current";
             const price = planPrice(p, interval);
+            const over = org ? seatsOver(sub.entitlements.seats_used, p) : 0;
             return (
               <li
                 key={p.id}
@@ -422,15 +529,30 @@ function ChangePlan({
                       </li>
                     ))}
                 </ul>
-                {sub.can_manage && !current && !p.contact_sales && (
-                  <Button
-                    size="sm"
-                    variant={price === 0 ? "secondary" : "primary"}
-                    className="mt-auto"
-                    onClick={() => setChosen(p)}
-                  >
-                    {t("billing.change.choose")}
-                  </Button>
+                {sub.can_manage && !current && !p.contact_sales && kind !== "contact" && (
+                  <div className="mt-auto flex flex-col gap-1.5">
+                    {over > 0 ? (
+                      <p
+                        className="text-xs text-amber-text"
+                        data-testid={`billing-too-small-${p.id}`}
+                      >
+                        {t("billing.change.tooSmall", {
+                          used: formatNumber(sub.entitlements.seats_used),
+                        })}
+                      </p>
+                    ) : (
+                      <p className="text-xs text-fg-muted">{t(`billing.change.kind.${kind}`)}</p>
+                    )}
+                    <Button
+                      size="sm"
+                      variant={price === 0 || kind === "downgrade" ? "secondary" : "primary"}
+                      onClick={() => setChosen(p)}
+                      disabled={over > 0}
+                      data-testid={`billing-choose-${p.id}`}
+                    >
+                      {t("billing.change.choose")}
+                    </Button>
+                  </div>
                 )}
                 {p.contact_sales && (
                   <p className="mt-auto text-xs text-fg-muted">{t("web.pricing.contactNote")}</p>
@@ -444,7 +566,7 @@ function ChangePlan({
         plan={chosen}
         interval={interval}
         org={org}
-        currentPrice={currentMonthly}
+        sub={sub}
         onClose={() => setChosen(null)}
       />
     </Card>

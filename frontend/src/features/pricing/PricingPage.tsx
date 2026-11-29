@@ -1,14 +1,19 @@
 // D238: public pricing (C4). Every number comes from plan_catalog(); nothing is hardcoded here. Prices are SAR excluding
 // 15% VAT; yearly = 10 × monthly. Checkout itself is the in-app simulated checkout (/billing): this page only explains
 // the plans and starts sign-up, the demo, or (signed in) the account's plan page.
+// Final polish (BE, entitlement audit): a plan card lists only what differs between plans AND is enforced or really
+// available; what every plan has is listed once («every plan includes»). No priority-processing claim (no such lane
+// exists); SLA and dedicated rule packs are marked as contract items. See SALEEM_BUSINESS_MODEL.md §3.
 import { Link, useSearch } from "@tanstack/react-router";
 import { Check } from "lucide-react";
 import { useState } from "react";
 import { useI18n, type TKey } from "@/i18n";
 import { useAuth } from "@/lib/api/auth";
 import {
+  monthlyEquivalent,
   planPrice,
   usePlanCatalog,
+  withVat,
   type Plan,
   type PlanAudience,
   type PlanInterval,
@@ -18,19 +23,12 @@ import { cta } from "@/features/public/cta";
 import { cn } from "@/lib/utils";
 
 const LIMIT_KEYS = ["analysis", "correction", "script", "ask"] as const;
-const BOOL_FEATURES = [
-  "review_workflow",
-  "company_rules",
-  "full_history",
-  "version_compare_export",
-  "priority",
-  "api",
-  "analytics",
-  "risk_acceptance",
-  "audit_export",
-  "sla",
-  "dedicated_rule_packs",
-] as const;
+// Plan differentiators that are enforced or really available (audit: SALEEM_BUSINESS_MODEL.md §3). History, version
+// comparison and export are on every plan (BASELINE); there is no priority lane, so it is never listed.
+const WEB_FEATURES = ["review_workflow", "company_rules"] as const;
+const BILLING_FEATURES = ["risk_acceptance", "audit_export", "api", "analytics"] as const;
+const CONTRACT_FEATURES = ["dedicated_rule_packs", "sla"] as const;
+const BASELINE = ["checks", "reports", "history", "export", "noOverage"] as const;
 
 /** Human feature lines of a plan, from its entitlements (C4 `plans.features`). */
 export function planFeatureLines(
@@ -43,8 +41,9 @@ export function planFeatureLines(
   else if (f["fix"] === true) lines.push(t("web.pricing.features.fix"));
   if (f["studio"] === "limited") lines.push(t("web.pricing.features.studioLimited"));
   else if (f["studio"] === true) lines.push(t("web.pricing.features.studio"));
-  for (const k of BOOL_FEATURES)
-    if (f[k] === true) lines.push(t(`web.pricing.features.${k}` as TKey));
+  for (const k of WEB_FEATURES) if (f[k] === true) lines.push(t(`web.pricing.features.${k}`));
+  for (const k of BILLING_FEATURES)
+    if (f[k] === true) lines.push(t(`billing.pricing.features.${k}`));
   if (plan.audience === "business" && "partner_links" in f) {
     const n = f["partner_links"];
     lines.push(
@@ -53,6 +52,8 @@ export function planFeatureLines(
         : t("web.pricing.features.partnerLinksUnlimited"),
     );
   }
+  for (const k of CONTRACT_FEATURES)
+    if (f[k] === true) lines.push(t(`billing.pricing.agreement.${k}`));
   return lines;
 }
 
@@ -154,6 +155,18 @@ export function PlanCard({
           </>
         )}
       </p>
+      {price !== null && price > 0 && (
+        <p
+          className={cn("-mt-4 text-xs", highlight ? "text-cream/70" : "text-forest/60")}
+          data-testid={`plan-hint-${plan.id}`}
+        >
+          {interval === "year" &&
+            `${t("billing.pricing.perMonthEquiv", { n: formatNumber(monthlyEquivalent(plan, interval) ?? 0) })} · `}
+          {t("billing.pricing.inclVat", {
+            n: formatNumber(withVat(price).total, { maximumFractionDigits: 2 }),
+          })}
+        </p>
+      )}
       <ul className="flex flex-col gap-2.5 text-sm">
         {lines.map((l) => (
           <li key={l} className="flex items-start gap-2">
@@ -306,9 +319,32 @@ export function PricingPage() {
             ))}
           </div>
         </div>
-        <div role="tabpanel">
+        <div role="tabpanel" className="flex flex-col gap-3">
           <PlanGrid audience={audience} interval={interval} />
+          {audience === "business" && (
+            <p className="text-sm text-forest/70">{t("billing.pricing.seatsNote")}</p>
+          )}
         </div>
+        <section
+          aria-labelledby="pricing-baseline"
+          className="flex flex-col gap-4 rounded-[24px] bg-white p-7 ring-1 ring-forest/10"
+          data-testid="pricing-baseline"
+        >
+          <h2
+            id="pricing-baseline"
+            className="font-display text-xl font-bold text-forest ltr:font-sans"
+          >
+            {t("billing.pricing.baselineTitle")}
+          </h2>
+          <ul className="grid gap-2.5 text-sm text-forest sm:grid-cols-2">
+            {BASELINE.map((k) => (
+              <li key={k} className="flex items-start gap-2">
+                <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-green" />
+                {t(`billing.pricing.baseline.${k}`)}
+              </li>
+            ))}
+          </ul>
+        </section>
         <div className="grid gap-6 rounded-[24px] bg-white p-7 ring-1 ring-forest/10 md:grid-cols-2">
           <div className="flex flex-col gap-2">
             <h2 className="font-display text-xl font-bold text-forest ltr:font-sans">
@@ -322,7 +358,36 @@ export function PricingPage() {
             <li data-testid="pricing-simulated">{t("web.pricing.simulated")}</li>
           </ul>
         </div>
+        <PricingFaq />
       </Container>
     </div>
+  );
+}
+
+const FAQ = ["check", "limit", "seats", "trial", "change", "prices"] as const;
+
+/** Plain answers to what buyers ask before choosing (all statements match the server's behaviour). */
+function PricingFaq() {
+  const { t } = useI18n();
+  return (
+    <section
+      aria-labelledby="pricing-faq"
+      className="flex flex-col gap-4"
+      data-testid="pricing-faq"
+    >
+      <h2 id="pricing-faq" className="font-display text-xl font-bold text-forest ltr:font-sans">
+        {t("billing.pricing.faqTitle")}
+      </h2>
+      <div className="grid gap-3 md:grid-cols-2">
+        {FAQ.map((k) => (
+          <details key={k} className="group rounded-2xl bg-white p-5 ring-1 ring-forest/10">
+            <summary className="cursor-pointer font-medium text-forest marker:text-forest/40">
+              {t(`billing.pricing.faq.${k}Q`)}
+            </summary>
+            <p className="mt-2 text-sm text-forest/75">{t(`billing.pricing.faq.${k}A`)}</p>
+          </details>
+        ))}
+      </div>
+    </section>
   );
 }
