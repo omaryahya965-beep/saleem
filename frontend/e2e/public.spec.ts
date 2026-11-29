@@ -105,7 +105,8 @@ test("demo report: summary, grouped findings, seek and transcript sync", async (
   );
   const groups = page.getByTestId("finding-group");
   await expect(groups.first()).toBeVisible();
-  const com = groups.filter({ hasText: "COM-01" }).first();
+  // D249: the rule code sits in the card's collapsed «details»; the visible rule link identifies the card.
+  const com = groups.filter({ has: page.locator('a[href^="/rules/COM-01"]') }).first();
   await com.getByRole("button", { name: /00:12/ }).click();
   await expect(page.getByRole("slider")).toHaveAttribute("aria-valuetext", "00:12");
   await expect(com).toHaveAttribute("aria-current", "true");
@@ -138,10 +139,15 @@ test("ready report: no findings, and what was fixed vs the previous check", asyn
   await expect(page.getByTestId("result-summary")).toContainText(
     tr(lang, "لم نجد ملاحظات آلية", "No automated findings"),
   );
-  await expect(
-    page.getByRole("heading", { name: tr(lang, "ما تم إصلاحه", "What you fixed") }),
-  ).toBeVisible();
-  await expect(page.getByText("MAW-01").first()).toBeVisible();
+  const fixedHeading = page.getByRole("heading", {
+    name: tr(lang, "ما تم إصلاحه", "What you fixed"),
+  });
+  await expect(fixedHeading).toBeVisible();
+  // Every finding of the previous version (3 violations + 3 warnings, MAW-01 among them) is listed as fixed, by rule
+  // title (D249: codes moved to the details), with the way back to the previous report.
+  const fixed = page.locator("section").filter({ has: fixedHeading }).last();
+  await expect(fixed.getByRole("listitem")).toHaveCount(6);
+  await expect(fixed.getByRole("link")).toHaveAttribute("href", `/checks/${DEMO}`);
 });
 
 test("compliance log and public verification", async ({ page, lang }) => {
