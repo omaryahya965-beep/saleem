@@ -78,3 +78,27 @@ Results (each line written right after its run):
   `vite optimize` (own cache on D:) pre-bundles `qrcode` (LogPage's only extra dep), so it is not a first-visit
   dependency discovery in today's code; (5) on the static production build both tests pass **30/30**
   (`--repeat-each=5` × 3 projects, 35 s). Not an application bug; never run verdict suites against a dev server.
+- **5. Security probe** (`QA_DIST=D:\saleem-shots\qa3\dist-iso isolated-stack run -- node scripts/qa-security-probe.mjs`):
+  **82/84 PASS, 0 inconclusive** (2 new probes this session: B cannot run `analyze` on A's ad → 404; a simulated
+  upgrade leaves the individual demo a capped, expiring demo workspace). Covered: anon (no non-demo submissions,
+  orgs, media listing, ai_usage, subscriptions, INT-* rules; 10 Edge Functions refuse the anon key; `api` needs an
+  `slm_` key; unknown demo persona refused); viewer read-only (no self-promotion, invite, ad/promotion/company-rule
+  creation, plan change, subscription write, webhook, account deletion, password/email change); owner (no ai_reserve /
+  ai_settle / ai_usage write, webhook SSRF guard refuses 10.x, 127.0.0.1, localhost, 169.254.169.254, [::1],
+  metadata.google.internal, userinfo, plain http; save_webhook_endpoint refuses private; seat limit blocks Team for
+  the 7-member sandbox; individual plan not buyable for an org; Enterprise not self-checkout); two individual demo
+  sessions fully isolated (media download/sign/list/overwrite, submissions, promotions, org data of the sandbox, plan
+  writes, business plan for personal workspace, other org's plan/subscription); finite allowance; bundle: 151 files,
+  no `sk-`, `AIza`, service-role JWT (only the anon JWT), `sb_secret_`, private key, Stripe secret, env assignments;
+  no source maps.
+  **FAIL ×2 (bug QA3-1, Medium):** a visitor in the shared *viewer* persona (same for every shared org persona) can
+  `auth.updateUser({data:{display_name}})` and `update profiles set display_name` on its own row: the name every
+  other demo visitor sees in members lists / review history can be defaced until the next re-seed (nothing resets
+  it; `demo_reset_subscriptions` only resets plans). Cause: `20261013000000_saleem_schema.sql:37` «own profile
+  update» + `20261014020000_product_features.sql:38` column grant include `display_name`, with no sandbox exception;
+  `demo-login` (`functions/demo-login/index.ts:64-86`) never restores names. Fix (coordinator/BE): a `before update`
+  trigger on `profiles` refusing changes for members of `demo_sandbox_orgs`, or restore the seeded name in
+  `demo-login` per session; the UI should hide «edit name» for demo personas.
+  INFO (by design, v2_subscriptions §6): an individual demo may simulate checkout to Pro (40 → 120 checks/month);
+  bounded by the daily demo AI cap (`DEMO_AI_DAILY_LIMIT=30` on the iso stack) and reset to Creator daily. Note for
+  production: the simulated checkout lets any account take paid allowances for free until a payment provider exists.
