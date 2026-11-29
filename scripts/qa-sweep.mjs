@@ -1,5 +1,5 @@
 // QA bug sweep of the D249 redesigned screens — ISOLATED STACK ONLY, one browser, heavy-op lock held.
-//   node scripts/isolated-stack.mjs run -- node scripts/qa-sweep.mjs [--base http://127.0.0.1:4181] [--out D:\saleem-shots\qa2\sweep] [--only ar-d,en-m]
+//   node scripts/isolated-stack.mjs run -- node scripts/qa-sweep.mjs [--base http://127.0.0.1:4183] [--out D:\saleem-shots\qa3\sweep] [--only ar-d,en-m]
 // For each configuration (ar/en × desktop 1440×900 / mobile 390×844) it opens the redesigned screens as a visitor, the
 // individual demo, the organisation owner and a reviewer (sessions from the real demo-login broker, injected into the
 // app's storage) and records: page errors, console errors, API responses ≥ 400 (406 «0 rows» excepted), horizontal
@@ -18,7 +18,7 @@ if (process.env.SALEEM_ISO !== "1" || !/^http:\/\/(127\.0\.0\.1|localhost):544\d
 }
 const arg = (k, d) => (process.argv.includes(`--${k}`) ? process.argv[process.argv.indexOf(`--${k}`) + 1] : d);
 const base = arg("base", "http://127.0.0.1:4181");
-const out = arg("out", "D:\\saleem-shots\\qa2\\sweep");
+const out = arg("out", "D:\\saleem-shots\\qa3\\sweep");
 const only = (arg("only", "") ?? "").split(",").filter(Boolean);
 mkdirSync(out, { recursive: true });
 const storageKey = `sb-${new URL(apiUrl).hostname.split(".")[0]}-auth-token`;
@@ -106,7 +106,7 @@ try {
         const path = new URL(page.url()).pathname + new URL(page.url()).search;
         const want = route.split("#")[0];
         if (who !== "visitor" && path.startsWith("/login")) flag(cfg.id, who, route, "redirect", `signed-in user sent to ${path}`);
-        else if (!path.startsWith(want.split("?")[0]) && !(route === "/checks/" + orgPromo?.current_version_id || route === "/checks/" + myPromo?.current_version_id))
+        else if (!path.startsWith(want.split("?")[0]) && !(route.startsWith("/checks/") && path.startsWith("/promotions/"))) // v2: a check is a version of a promotion
           flag(cfg.id, who, route, "redirect", `ended on ${path}`);
         const dir = await page.locator("html").getAttribute("dir");
         if (dir !== (cfg.lang === "ar" ? "rtl" : "ltr")) flag(cfg.id, who, route, "dir", `html dir=${dir}`);

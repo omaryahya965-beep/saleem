@@ -133,3 +133,25 @@ Results (each line written right after its run):
     `subscription=null`, and `planChangeKind` (`frontend/src/lib/api/billing.ts:262`) calls a price-0 plan «current»
     whenever no subscription is live. Fix: insert the creator subscription in `individualSession` (as the reset
     does), and/or in `planChangeKind` treat `target.id === sub.plan.id` as current when nothing is live.
+- **7. Bug sweep** (`isolated-stack run -- node scripts/qa-sweep.mjs --base http://127.0.0.1:4183`; ar/en × 1440×900 /
+  390×844; visitor, individual, owner, reviewer; 39 routes each): **156 page loads, 0 automatic issues** (no page
+  error, console error, API ≥ 400, horizontal overflow, endless skeleton, empty main, error state, wrong redirect,
+  wrong `dir`, unknown internal link). Full-page screens in `D:\saleem-shots\qa3\sweep\` (the shell's sticky header /
+  fixed sidebar appear mid-page in full-page captures: capture artefact, not a bug). Visual review found:
+  - **QA3-4 (Medium, FLOW + coordinator seed):** the individual demo's two sample ads («كريم لمى — منشور سناب»,
+    «متجر ورد — خصم نهاية الأسبوع») are `queued` text versions never analysed (`backend/scripts/demo-seed.ts:100`,
+    copied per session by `demo-login`). Opening one (`/promotions/<id>` or `/checks/<id>`) shows «نفحص إعلانك
+    الآن» at 3 % with a running clock, and after 30 s «تعذّر بدء التحليل — لم يبدأ الفحص بعد. تحقق من اتصالك»
+    (`sweep\ar-d-individual-_promotions_1402…png`, `ar-m-individual-_checks_c4b2…png`): no analysis was ever
+    requested (no `ai_usage`, no run) because the report page never starts one (§6, `CheckPage.tsx:100` renders
+    `ProcessingView` for any non-done status; `model.ts:172-179` then calls it a start failure). The home's «افحصه
+    الآن» works (analyze 202, finished in place). Fix: a `queued` version with no heartbeat should show «not checked
+    yet → check it now» (same action as the home) instead of the progress view and a connection error; or seed the
+    samples already analysed.
+  - **QA3-5 (Low, REG):** rule reference line on `/rules/<code>` renders in the wrong order and splits «صفحة 3»
+    («صفحة · المادة: … الفقرة (أ)» then «3» on the next line at 390 px; `qa3\rule-ref-390.png`).
+    `features/rulebook/RuleDetail.tsx:355` puts `dir="auto"` on a `<p>` whose text is all inside `<bdi>`; `dir=auto`
+    skips `bdi` content, finds no strong character and resolves to **LTR** in the Arabic page. Fix: drop `dir="auto"`
+    there (inherit the page direction).
+  - Checked and fine: pricing summary dialogs, login (ar/en, mobile tabs), invalid share, owner home counts (6 ads =
+    2+1+0+1+2), org ad page tabs scroll horizontally inside their bar (no page overflow), New Ad 3 steps (en/ar).
