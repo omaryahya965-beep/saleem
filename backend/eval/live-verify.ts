@@ -815,7 +815,7 @@ await runCase("V11", "Gemini primary failure (injected 503) → Gemini alternati
 });
 
 await runCase("V12", "MOV upload, browser extraction failed: original sent to Gemini as video/mov (storage type octet-stream)", "LIVE", async (checks, info) => {
-  const r = await videoCase("saudi-mp4", [gPrimary(), whisperLink()], { wav: null, probe: null, original: { file: "saudi.mp4", type: "application/octet-stream", name: "original.mov" }, duration: 12 });
+  const r = await videoCase("saudi-mp4", fullChain(), { wav: null, probe: null, original: { file: "saudi.mp4", type: "application/octet-stream", name: "original.mov" }, duration: 12 });
   videoInfo(info, r);
   check(checks, "transcribed from the original container", r.out.source === "original" && SPEECH_STATES.includes(r.out.status), r.out.status);
   check(checks, "Gemini read the QuickTime container", r.out.provider === "gemini", info.provider);
