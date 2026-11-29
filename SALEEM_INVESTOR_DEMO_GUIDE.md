@@ -31,6 +31,36 @@ the deterministic checks. To show real Gemini analysis, use an environment with 
 `OPENAI_API_KEY` for the fallback), with an approved budget. The demo daily AI cap (`DEMO_AI_DAILY_LIMIT`) protects
 spend.
 
+### Local review guide (redesign pass D249)
+
+With the isolated stack and the preview running (`http://localhost:3200`). One-click demo: on `/login`, choose
+«أنا صانع محتوى أو فرد» (individual) or «أنا شركة أو فريق» (company, then a role).
+
+| What to review | URL / how |
+|---|---|
+| Home | http://localhost:3200/ |
+| Individuals / Business | http://localhost:3200/individuals · http://localhost:3200/business |
+| Pricing (individual and business plans, monthly/yearly) | http://localhost:3200/pricing · http://localhost:3200/pricing?audience=business |
+| Free vs paid CTA behaviour | on `/pricing`: «ابدأ مجاناً» → `/login?demo=individual`; «اشترك في …» → `/signup?plan=…` then `/billing?plan=…` |
+| Login (redesigned) | http://localhost:3200/login |
+| Individual demo entry | http://localhost:3200/login?demo=individual → «ادخل العرض الفردي» |
+| Company demo entry (9 roles) | http://localhost:3200/login?demo=organization → pick a role |
+| Rules page (public) | http://localhost:3200/rules |
+| A specific rule, opened directly | http://localhost:3200/rules/MAW-01 · http://localhost:3200/rules/SAMA-ADV-01 |
+| Individual and organisation rulebooks | `/rules` while signed in as the individual demo, then as a company role |
+| Individual dashboard | `/dashboard` as the individual demo |
+| New Ad flow (redesigned, 3 steps) | http://localhost:3200/new (signed in) |
+| Results page (redesigned) | as a company role: «الإعلانات» → «تمويل سليم — عرض الصيف»; as the individual: check an ad, then open it |
+| Sample report (public) | http://localhost:3200/sample |
+| Organisation dashboard and role homes | `/dashboard` as owner, compliance lead, reviewer, legal, marketer, partner, external reviewer, viewer |
+| Team (seats x / y, invite) | «الفريق» in the business sidebar (owner/admin) |
+| Review queue | http://localhost:3200/queue (reviewer, compliance lead) |
+| Billing and simulated checkout | http://localhost:3200/billing (individual, or owner/admin) |
+
+**Test mode vs real AI:** the preview normally runs the deterministic test engine (no AI calls, no cost): findings
+come from SALEEM's deterministic checks only, and video speech is **not** transcribed in that mode. Real Gemini /
+OpenAI analysis needs the stack restarted with `ISO_ALLOW_REAL_AI=1` (see `SALEEM_LIVE_AI_VERIFICATION.md`).
+
 **Rehearse once:**
 
 - log in as the individual demo and as the owner;
@@ -104,9 +134,12 @@ Log out → "جرّب العرض" → **Companies and organisations** → **Owne
 
 On `/pricing`:
 
-- **Individuals:** Free, Creator 89 SAR/month, Pro 229 SAR/month.
-- **Businesses:** Team 1,190 SAR/month (5 seats, workflow), Business 3,490 SAR/month (20 seats, API, analytics),
-  Enterprise by contract.
+- **Individuals:** Free, Creator **59** SAR/month, Pro 149 SAR/month (yearly: 590 / 1,490).
+- **Businesses:** Team 799 SAR/month (5 seats, review workflow, company policies), Business 2,490 SAR/month
+  (20 seats, API and webhooks, analytics), Enterprise by contract.
+- **Buttons behave by plan type:** Free → the login / individual demo entry; paid plans → sign-up keeping the plan,
+  then the order summary and the simulated checkout on `/billing` (signed in: straight to the order summary);
+  Enterprise → the contract panel.
 - **Margins:** AI cost is a small share of price (SALEEM_BUSINESS_MODEL.md §4). These are **assumptions** to be
   validated with pilot customers.
 
