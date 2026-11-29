@@ -1,7 +1,34 @@
 import type { Session, User } from "@supabase/supabase-js";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+type Client = (typeof import("@/lib/supabase"))["supabase"];
 // Loaded lazily so the first paint never waits for the Supabase client bundle.
-const sb = () => import("@/lib/supabase").then((m) => m.supabase);
+let clientPromise: Promise<Client> | null = null;
+let clientLoaded: (c: Client) => void = () => {};
+/** Resolves when the client has been loaded by anyone (the provider subscribes to auth changes then). */
+const clientReady = new Promise<Client>((r) => (clientLoaded = r));
+const sb = () =>
+  (clientPromise ??= import("@/lib/supabase").then((m) => {
+    clientLoaded(m.supabase);
+    return m.supabase;
+  }));
+
+/**
+ * PERF: whether this browser may hold a Supabase session, or is coming back from an auth link (tokens or a code in the
+ * URL). When it cannot, "signed out" is known without downloading the Supabase client (≈ 53 KB gzip), so /login and
+ * the public pages render without it. Unknown (storage blocked): assume it may, and load the client as before.
+ */
+function mayHaveSession(): boolean {
+  try {
+    const { hash, search } = window.location;
+    if (/access_token|refresh_token|token_hash|error_description|[?&]code=/.test(search + hash))
+      return true;
+    for (let i = 0; i < localStorage.length; i++)
+      if (/^sb-.+-auth-token/.test(localStorage.key(i) ?? "")) return true;
+    return false;
+  } catch {
+    return true;
+  }
+}
 
 /**
  * One-click demo (all nine roles). No credential is in the client: the `demo-login` edge function (enabled only by
@@ -59,28 +86,51 @@ const AuthContext = createContext<AuthState>({ session: null, user: null, ready:
 
 /** Resolves once the persisted session is known — used by route guards. */
 export async function getSession(): Promise<Session | null> {
+  if (!clientPromise && !mayHaveSession()) return null;
   const { data } = await (await sb()).auth.getSession();
   return data.session;
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<AuthState>({ session: null, user: null, ready: false });
+  const [state, setState] = useState<AuthState>(() =>
+    // Signed out for sure (no stored session): ready at once, without waiting for the client.
+    mayHaveSession()
+      ? { session: null, user: null, ready: false }
+      : { session: null, user: null, ready: true },
+  );
   useEffect(() => {
     let unsubscribe = () => {};
     let alive = true;
-    void sb().then((client) => {
+    // Same session (e.g. still signed out once the client arrives): keep the state object, so nothing re-renders.
+    const apply = (session: Session | null) =>
+      setState((prev) =>
+        prev.ready && prev.session === session
+          ? prev
+          : { session, user: session?.user ?? null, ready: true },
+      );
+    // Subscribe as soon as the client is loaded, by this provider or by a sign-in (which loads it first).
+    void clientReady.then((client) => {
       if (!alive) return;
       void client.auth.getSession().then(({ data }) => {
-        if (alive)
-          setState({ session: data.session, user: data.session?.user ?? null, ready: true });
+        if (alive) apply(data.session);
       });
-      const { data } = client.auth.onAuthStateChange((_event, session) =>
-        setState({ session, user: session?.user ?? null, ready: true }),
-      );
+      const { data } = client.auth.onAuthStateChange((_event, session) => apply(session));
       unsubscribe = () => data.subscription.unsubscribe();
     });
+    // A possible session: load the client now. Signed out: load it when the browser is idle (sign-in is then
+    // instant), off the first paint's critical path.
+    let cancelIdle = () => {};
+    if (mayHaveSession()) void sb();
+    else if (typeof requestIdleCallback === "function") {
+      const h = requestIdleCallback(() => void sb(), { timeout: 3000 });
+      cancelIdle = () => cancelIdleCallback(h);
+    } else {
+      const h = window.setTimeout(() => void sb(), 1500);
+      cancelIdle = () => window.clearTimeout(h);
+    }
     return () => {
       alive = false;
+      cancelIdle();
       unsubscribe();
     };
   }, []);

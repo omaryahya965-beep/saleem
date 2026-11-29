@@ -2,7 +2,20 @@ import { QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
 import { classifyError } from "@/lib/api/errors";
 import { RoutePending } from "@/components/feedback/RoutePending";
+import { dictionaryReadyFor } from "@/i18n";
 import { routeTree } from "./routeTree.gen";
+
+// PERF: a signed-in page never renders before the app part of the Arabic dictionary is there (public pages need only
+// the eager part, see i18n/split.ts). A root loader runs on every navigation in parallel with the route's own code and
+// data, and the new page commits only when all of them are done; it waits only on the first visit to an app page,
+// and only if the idle prefetch has not finished yet. An existing root loader keeps running and returns its data.
+type RootLoader = (ctx: { location: { pathname: string } }) => unknown;
+const rootOptions = routeTree.options as { loader?: RootLoader };
+const rootLoader = rootOptions.loader;
+rootOptions.loader = async (ctx) => {
+  const [, data] = await Promise.all([dictionaryReadyFor(ctx.location.pathname), rootLoader?.(ctx)]);
+  return data;
+};
 
 export const getRouter = () => {
   const queryClient = new QueryClient({

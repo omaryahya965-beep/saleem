@@ -50,20 +50,34 @@ function fail(error: { message: string; code?: string } | null, fallback = "unkn
  * empty result stays empty: there is no fallback catalogue, so no screen shows rules the engine does not have.
  */
 export async function fetchRulebook(): Promise<{ version: RulebookVersion | null; rules: Rule[] }> {
-  const { data: versions, error: vErr } = await supabase
-    .from("rulebook_versions")
-    .select("*")
-    .eq("is_active", true)
-    .limit(1);
-  if (vErr) fail(vErr);
-  const version = versions?.[0] ?? null;
+  // PERF: the active version and its rules are read in parallel (one round trip instead of two): the rules query
+  // filters on the active version through the embedded relation, then is narrowed to the version read alongside.
+  const [vRes, rRes] = await Promise.all([
+    supabase.from("rulebook_versions").select("*").eq("is_active", true).limit(1),
+    supabase
+      .from("rules")
+      .select("*, rulebook_versions!inner(is_active)")
+      .eq("rulebook_versions.is_active", true)
+      .order("code"),
+  ]);
+  if (vRes.error) fail(vRes.error);
+  const version = vRes.data?.[0] ?? null;
   // Only the active release's rules: an archived version keeps its rows (same codes) for history
-  // (from PR #1, ahmad daghra).
-  let rulesQuery = supabase.from("rules").select("*");
-  if (version) rulesQuery = rulesQuery.eq("rulebook_version_id", version.id);
-  const { data: rules, error: rErr } = await rulesQuery.order("code");
-  if (rErr) fail(rErr);
-  return { version, rules: rules ?? [] };
+  // (from PR #1, ahmad daghra). Without an active release every rule is listed, as before.
+  if (!version) {
+    const { data: rules, error: rErr } = await supabase.from("rules").select("*").order("code");
+    if (rErr) fail(rErr);
+    return { version, rules: rules ?? [] };
+  }
+  if (rRes.error) fail(rRes.error);
+  const rules = (rRes.data ?? [])
+    .filter((r) => r.rulebook_version_id === version.id)
+    .map((r) => {
+      const row: Partial<typeof r> = { ...r };
+      delete row.rulebook_versions;
+      return row as Rule;
+    });
+  return { version, rules };
 }
 
 // ---------------------------------------------------------------------------
@@ -182,7 +196,18 @@ async function latestRunWithFindings(submissionId: string) {
   return { run, findings: findings ?? [] };
 }
 
-export async function fetchReport(id: string): Promise<ReportBundle> {
+/**
+ * Reference data a report can take from the caller's query cache instead of downloading it again (PERF: the active
+ * rulebook is ~1 MB of rows). Omitted: fetched here, as before.
+ */
+export interface ReportShared {
+  rulebook?: Promise<Awaited<ReturnType<typeof fetchRulebook>>>;
+  sources?: Promise<Tables["regulatory_sources"]["Row"][]>;
+  /** The submission row, e.g. shared with a status poll already in flight for it. */
+  submission?: Promise<Submission>;
+}
+
+export async function fetchReport(id: string, shared: ReportShared = {}): Promise<ReportBundle> {
   // One parallel round: Supabase RTT dominates, so nothing here waits on the submission row.
   const [
     submission,
@@ -194,10 +219,10 @@ export async function fetchReport(id: string): Promise<ReportBundle> {
     checksRes,
     sourcesRes,
   ] = await Promise.all([
-    fetchSubmission(id),
+    shared.submission ?? fetchSubmission(id),
     latestRunWithFindings(id),
     supabase.from("transcripts").select("*").eq("submission_id", id).maybeSingle(),
-    fetchRulebook(),
+    shared.rulebook ?? fetchRulebook(),
     supabase.from("compliance_logs").select("*").eq("submission_id", id).maybeSingle(),
     supabase
       .from("frames")
@@ -206,7 +231,12 @@ export async function fetchReport(id: string): Promise<ReportBundle> {
       // Only server-blurred copies are ever shown (frames may show people, including minors).
       .eq("blurred", true),
     supabase.from("rule_checks").select("*").eq("submission_id", id),
-    supabase.from("regulatory_sources").select("*"),
+    shared.sources
+      ? shared.sources.then(
+          (data) => ({ data }),
+          () => ({ data: null }),
+        )
+      : supabase.from("regulatory_sources").select("*"),
   ]);
 
   // A historical finding must cite the rulebook used by its own analysis, not today's rules

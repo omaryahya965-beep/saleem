@@ -545,9 +545,21 @@ export async function updateOrgSettings(
 
 // ---------------------------------------------------------------- hooks
 
+/**
+ * PERF: filters that select nothing (empty strings, false, a blank search) are left out of the cache key, so `{}` and
+ * the list page's empty filter form share one entry (they ran the same three requests twice). The query itself is
+ * unchanged: listPromotions ignores those values too.
+ */
+const filterKey = (f: PromotionFilters) =>
+  Object.fromEntries(
+    Object.entries({ ...f, q: f.q?.trim() }).filter(
+      ([, v]) => v !== "" && v !== undefined && v !== false,
+    ),
+  );
+
 export const pk = {
   promotion: (id: string) => ["promotion", id] as const,
-  promotions: (f: PromotionFilters) => ["promotions", f] as const,
+  promotions: (f: PromotionFilters) => ["promotions", filterKey(f)] as const,
   products: (orgId: string) => ["products", orgId] as const,
   orgSettings: (orgId: string) => ["org-settings", orgId] as const,
 };

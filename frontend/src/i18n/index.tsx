@@ -8,11 +8,54 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import arBase from "./ar.json";
-import { arModules, loadEnModules, type ArModules } from "./modules";
+import type arBase from "./ar.json";
+import arEager from "./ar-eager";
+import {
+  arEagerModules,
+  arModules,
+  loadArAppModules,
+  loadEnModules,
+  type ArModules,
+} from "./modules";
+import { APP_NAMESPACES, isPublicPath } from "./split";
 
-/** The Arabic dictionary: ar.json plus the feature modules (see ./modules.ts). */
-const ar = { ...arBase, ...arModules } as typeof arBase & ArModules;
+/**
+ * The Arabic dictionary: ar.json plus the feature modules (see ./modules.ts). PERF: it arrives in two parts (./split.ts):
+ * the eager part is in the main bundle; the app part (signed-in-only wording) is merged in by `loadAppDictionary`.
+ * Types always cover the whole dictionary.
+ */
+const ar = {
+  ...arEager,
+  // vitest has no build plugin and must see every module synchronously (dead code in a production build).
+  ...(import.meta.env.MODE === "test" ? arModules : arEagerModules),
+} as unknown as typeof arBase & ArModules;
+
+let appLoad: Promise<void> | null = null;
+// Without the build plugin (vitest, tools) the "eager" import is the whole file: nothing left to load.
+let appReady = [...APP_NAMESPACES, "me", "engine", "flow"].every((ns) => ns in ar);
+const appListeners = new Set<() => void>();
+/** Loads the app part of the Arabic dictionary once (idempotent; retried after a failed chunk load). */
+export function loadAppDictionary(): Promise<void> {
+  appLoad ??= Promise.all([import("./ar-app"), loadArAppModules()])
+    .then(([m, mods]) => {
+      Object.assign(ar, m.default, mods);
+      appReady = true;
+      appListeners.forEach((f) => f());
+    })
+    .catch((e: unknown) => {
+      appLoad = null;
+      throw e;
+    });
+  return appLoad;
+}
+/**
+ * For the router: resolves once a page at `pathname` can render with every word it needs (public pages: at once;
+ * anything else: after the app part arrives). Returns undefined when nothing has to be awaited.
+ */
+export function dictionaryReadyFor(pathname: string): Promise<void> | undefined {
+  if (appReady || isPublicPath(pathname)) return undefined;
+  return loadAppDictionary();
+}
 
 export type Lang = "ar" | "en";
 export type Dir = "rtl" | "ltr";
@@ -52,9 +95,20 @@ function lookup(dict: unknown, key: string): string | undefined {
   return typeof node === "string" ? node : undefined;
 }
 
+/** A key missing before the app part arrived: fetch it (the provider re-renders) and note it for perf checks. */
+function earlyMiss(key: string): undefined {
+  if (!appReady) {
+    void loadAppDictionary().catch(() => {});
+    const g = globalThis as { __saleemI18nEarly?: string[] };
+    (g.__saleemI18nEarly ??= []).push(key);
+  }
+  return undefined;
+}
+
 /** Translate outside React (e.g. in tests or plain utilities). */
 export function translate(lang: Lang, key: TKey, params?: TParams): string {
-  const raw = lookup(dictionaries[lang], key) ?? lookup(dictionaries.ar, key) ?? key;
+  const raw =
+    lookup(dictionaries[lang], key) ?? lookup(dictionaries.ar, key) ?? earlyMiss(key) ?? key;
   if (!params) return raw;
   return raw.replace(/\{(\w+)\}/g, (m, name: string) =>
     name in params ? String(params[name]) : m,
@@ -114,6 +168,23 @@ export function I18nProvider({
   }, [lang]);
   const ready = isLoaded(lang);
 
+  // PERF: the app part of the Arabic dictionary is fetched when the browser is idle after the first paint, so the
+  // next click into the app finds it; the tree re-renders when it lands (covers a key needed earlier than expected).
+  const [appVersion, setAppVersion] = useState(() => (appReady ? 1 : 0));
+  useEffect(() => {
+    if (appReady) return;
+    const on = () => setAppVersion(1);
+    appListeners.add(on);
+    const start = () => void loadAppDictionary().catch(() => {});
+    const idle = typeof requestIdleCallback === "function" ? requestIdleCallback : null;
+    const handle = idle ? idle(start, { timeout: 2000 }) : window.setTimeout(start, 1200);
+    return () => {
+      appListeners.delete(on);
+      if (idle) cancelIdleCallback(handle);
+      else window.clearTimeout(handle);
+    };
+  }, []);
+
   useEffect(() => {
     document.documentElement.lang = lang;
     document.documentElement.dir = dir;
@@ -162,9 +233,10 @@ export function I18nProvider({
         return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(n)} ${unit}`;
       },
     };
-    // `ready` is a dependency so the functions are rebuilt (and consumers re-render) once English arrives.
+    // `ready` / `appVersion` are dependencies so the functions are rebuilt (and consumers re-render) once English or
+    // the app part of the Arabic dictionary arrives.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lang, dir, setLang, ready]);
+  }, [lang, dir, setLang, ready, appVersion]);
 
   // While English loads (a fraction of a second, first use only) nothing is rendered rather than a mixed language.
   if (!ready) return null;

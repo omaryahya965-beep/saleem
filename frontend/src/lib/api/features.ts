@@ -117,13 +117,28 @@ export async function fetchMyOrgs(): Promise<(Organization & { org_members: OrgM
 export async function fetchMyMemberships(): Promise<
   { org_id: string; role: string; access_status: string }[]
 > {
-  const { data: u } = await supabase.auth.getUser();
-  if (!u.user) return [];
+  // PERF: the user id comes from the local session (getUser() costs an /auth/v1/user round trip on every call). The
+  // id only narrows the query; the server still checks the token and RLS limits rows to what the caller may read.
+  const { data: s } = await supabase.auth.getSession();
+  const uid = s.session?.user.id;
+  if (!uid) return [];
+  return check(
+    await supabase.from("org_members").select("org_id, role, access_status").eq("user_id", uid),
+  );
+}
+
+/**
+ * PERF: an organisation's campaigns alone, for screens that need nothing else from `fetchOrg` (five queries, up to 200
+ * submissions). Use the key `["org", id, "campaigns"]` so every `invalidateQueries({ queryKey: ["org", id] })` still
+ * refreshes it.
+ */
+export async function fetchOrgCampaigns(id: string): Promise<Campaign[]> {
   return check(
     await supabase
-      .from("org_members")
-      .select("org_id, role, access_status")
-      .eq("user_id", u.user.id),
+      .from("campaigns")
+      .select("*")
+      .eq("org_id", id)
+      .order("created_at", { ascending: false }),
   );
 }
 

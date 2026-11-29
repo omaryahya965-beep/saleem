@@ -1,0 +1,106 @@
+// PERF (after D249): the Arabic dictionary is shipped in two parts so the public pages and /login do not download the
+// signed-in app's wording. The JSON files are unchanged; the build (vite.config.ts, `saleem-i18n-split`) turns
+// ./ar-eager.ts into ar.json minus the namespaces below and ./ar-app.ts into only these. Without the plugin (vitest,
+// tools) both modules are the whole file, so tests always see the full dictionary.
+//
+// Rule: a namespace is listed here only when no public page (home, individuals, business, pricing, sample, rulebook,
+// rule page, legal, login, signup, password pages, the site shell) uses it. New namespaces default to eager, so
+// forgetting this list never breaks a page. The app part is loaded before any non-public route renders (router.tsx)
+// and on idle after the first paint of a public page; a miss still re-renders once it arrives (i18n/index.tsx).
+export const APP_NAMESPACES: readonly string[] = [
+  "aiProvider",
+  "analytics",
+  "archive",
+  "ask",
+  "audioMode",
+  "authority",
+  "calibration",
+  "categories",
+  "claims",
+  "comments",
+  "comments2",
+  "companyRules",
+  "compare",
+  "count",
+  "coverageRun",
+  "dash2",
+  "dash3",
+  "disclaimers",
+  "dropzone",
+  "feat2",
+  "findingType",
+  "fix",
+  "fix2",
+  "fix3",
+  "flags",
+  "flows",
+  "history2",
+  "info2",
+  "integrations",
+  "internalRules",
+  "kinds",
+  "land2",
+  "landing",
+  "library",
+  "license",
+  "lifecycle",
+  "log",
+  "metrics",
+  "newCheck",
+  "orgSettings",
+  "overrides",
+  "partner",
+  "partner2",
+  "partner3",
+  "personalAd",
+  "personalAsk",
+  "personalCheck",
+  "personalSettings",
+  "pipelineErrors",
+  "platforms",
+  "processing",
+  "prod2",
+  "queue2",
+  "quota",
+  "readability",
+  "report",
+  "report2",
+  "review",
+  "risk",
+  "roleHome",
+  "roles2",
+  "rolesConfig",
+  "ruleCategories",
+  "rules2",
+  "selfApproval",
+  "studio",
+  "styleguide",
+  "summary",
+  "team",
+  "variations",
+  "verify",
+  "views",
+  "welcome",
+  "wiz",
+];
+
+/** Paths whose pages render with the eager dictionary alone (see the rule above). */
+export function isPublicPath(pathname: string): boolean {
+  const p = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  return (
+    [
+      "/",
+      "/individuals",
+      "/business",
+      "/pricing",
+      "/sample",
+      "/login",
+      "/signup",
+      "/forgot-password",
+      "/reset-password",
+      "/rules",
+    ].includes(p) ||
+    p.startsWith("/rules/") ||
+    p.startsWith("/legal/")
+  );
+}

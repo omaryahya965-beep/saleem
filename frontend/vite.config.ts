@@ -5,6 +5,28 @@ import tailwindcss from "@tailwindcss/vite";
 import path from "node:path";
 import fs from "node:fs";
 import type { Plugin } from "vite";
+import { APP_NAMESPACES } from "./src/i18n/split";
+
+/** PERF: src/i18n/ar-eager.ts / ar-app.ts are the two halves of the Arabic dictionary (src/i18n/split.ts), so public
+ *  pages and /login do not carry the signed-in app's wording. The JSON stays one file; only packaging changes (the
+ *  two modules re-export the whole file wherever this plugin does not run, e.g. vitest). */
+function i18nSplit(): Plugin {
+  const app = new Set(APP_NAMESPACES);
+  return {
+    name: "saleem-i18n-split",
+    enforce: "pre",
+    load(id) {
+      const m = /[\\/]src[\\/]i18n[\\/]ar-(eager|app)\.ts$/.exec(id);
+      if (!m) return null;
+      const file = path.join(path.dirname(id), "ar.json");
+      this.addWatchFile(file);
+      const dict = JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, unknown>;
+      const keep = Object.entries(dict).filter(([k]) => app.has(k) === (m[1] === "app"));
+      // JSON.parse of a string literal starts faster than an object literal of this size.
+      return `export default JSON.parse(${JSON.stringify(JSON.stringify(Object.fromEntries(keep)))});`;
+    },
+  };
+}
 
 /** Public pages are prerendered (scripts/prerender.mjs), so app JS no longer gates first paint:
  *  load it at low priority and let the browser prioritise HTML, CSS and fonts. */
@@ -66,7 +88,7 @@ function bundleReport(): Plugin {
               bytes: m.renderedLength,
             }))
             .sort((a, b) => b.bytes - a.bytes)
-            .slice(0, 40),
+            .slice(0, Number(process.env["SALEEM_BUNDLE_REPORT_MODULES"] ?? 400)),
         }));
       fs.writeFileSync(out, JSON.stringify(chunks, null, 1));
     },
@@ -82,6 +104,7 @@ export default defineConfig({
       autoCodeSplitting: true,
       generatedRouteTree: "./src/routeTree.gen.ts",
     }),
+    i18nSplit(),
     react(),
     tailwindcss(),
     lowPriorityAppScripts(),
@@ -107,6 +130,9 @@ export default defineConfig({
             },
             { name: "vendor-router", test: /node_modules[\\/]@tanstack[\\/]/, priority: 25 },
             { name: "vendor-supabase", test: /node_modules[\\/]@supabase[\\/]/, priority: 25 },
+            // PERF: icons shared by several chunks otherwise become one tiny chunk each (67 files, ~35 requests on
+            // every public page); one icon chunk (~60 KB raw) is cached once for the whole app.
+            { name: "vendor-icons", test: /node_modules[\\/]lucide-react[\\/]/, priority: 20 },
           ],
         },
       },
