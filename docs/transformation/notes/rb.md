@@ -1,6 +1,6 @@
 # RB stream notes (rulebooks)
 
-Status: in progress (updated as work proceeds).
+Status: **done** (2026-11-29). Verified by the coordinator: frontend tsc clean, lint 0 errors, 36 test files / 183 tests pass.
 
 ## What changed, in one paragraph
 

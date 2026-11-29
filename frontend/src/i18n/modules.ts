@@ -10,7 +10,12 @@ import billing from "./modules/billing.ar.json";
 import engine from "./modules/engine.ar.json";
 
 export const arModules = { ...web, ...rb, ...me, ...work, ...billing, ...engine };
-export type ArModules = typeof web & typeof rb & typeof me & typeof work & typeof billing & typeof engine;
+export type ArModules = typeof web &
+  typeof rb &
+  typeof me &
+  typeof work &
+  typeof billing &
+  typeof engine;
 
 export async function loadEnModules(): Promise<Record<string, unknown>> {
   const parts = await Promise.all([
