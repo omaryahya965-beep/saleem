@@ -1,5 +1,63 @@
 # AI stream notes
 
+## Final polish (D245+, 2026-11-29): status **done**
+
+Commits: `dce39dd`, `a8e5b2f`, `7f3fbe1`, plus the docs commit (all `ai:`).
+
+### Models (verified 2026-11-29: official docs + free list endpoints + live calls)
+
+| Role | Model | Price (USD per 1M tokens) | Note |
+|---|---|---|---|
+| Gemini primary | `gemini-3.6-flash` (owner env); code default `gemini-3.8-flash` | 0.75 / 0.075 / 3.75 | both stable, same price; doubles on 2027-01-01 |
+| Gemini alternative | `gemini-3.1-flash-lite` | 0.25 (audio 0.50) / 0.025 / 1.50 | stable |
+| OpenAI | `gpt-6.2-sol` (new code default; was `gpt-6.1-sol`, same price, still served) | 2.00 / 0.10 / 10.00 | text + image input, strict structured output |
+| OpenAI speech | `whisper-1` | 0.006 per minute | deprecated, **shutdown 2027-02-26**; only OpenAI model with segment timestamps |
+
+Sources: aistudio.google.com/docs/models, /docs/pricing; developers.openai.com/api/docs/models, /pricing,
+/deprecations, /guides/speech-to-text, /guides/structured-outputs, /guides/images-vision, /guides/pdf-files.
+The functions `.env` was not changed: the code defaults cover `OPENAI_MODEL` and `OPENAI_TRANSCRIPTION_MODEL`.
+
+### Changes
+
+| Area | Files | Change |
+|---|---|---|
+| Prices | `pipeline/cost.ts` | corrected `gemini-3.5-flash-lite` (was 4× too low) and `gemini-2.5-flash`; added `gemini-2.5-flash-lite`, `gemini-3-flash-preview`, `gpt-6.2-astra`, `gpt-6.1-terra`, `gpt-6-sol`; `priceOf()` (override and dated prices) used by the Fix and Studio estimates |
+| Failover speed | `providers/chain.ts` | the per-attempt timeout keeps 25 s for each untried later link (a hung primary no longer starves the fallbacks); truncated answers are not re-prompted |
+| OpenAI | `providers/openai.ts` | default `gpt-6.2-sol`; images `detail: "high"`; null added to optional enums in the strict schema; `temperature` sent only to non-reasoning models (it caused a wasted HTTP 400 per call, seen live) |
+| Duplicate calls | `analyze/index.ts` | atomic conditional claim of the submission + 15 s heartbeat while running. No migration (`20261130120000` unused) |
+| Grounding | `pipeline/grounding.ts`, `analyze` | a quote found only in the model's own OCR (or a PDF page without a text layer) is `model_visual` / `unverified`, never `verified` |
+| Accuracy | `pipeline/evaluate.ts` | a model "missing" claim that SALEEM's own check contradicts is a review warning, never a violation (seen live) |
+| Eval set | `backend/eval/synthetic-ar.json` | synthetic Arabic grounding (16), citation (6) and live (4) cases |
+| Live harness | `backend/eval/live-verify.ts` | the single budget controller (§7); results in `backend/eval/results/live/` (git-ignored) |
+| Docs | `SALEEM_AI_ARCHITECTURE.md`, `SALEEM_LIVE_AI_VERIFICATION.md`, `.env.example` | — |
+
+### Tests run (actual results)
+
+| Command | Result |
+|---|---|
+| vitest `--maxWorkers=1`: ai-chain, ai-failover, ai-grounding-eval, rules-v2, phase8-engine, upgrade-engine, pipeline, claims, fix, studio, internal-rules, mawthooq-applicability, personal-authorities | **13 files, 220 passed** |
+| `npm --workspace backend run eval -- --deterministic-only` | recall 0.82, precision 1.00, 0 false alarms (unchanged) |
+| `npx deno@2 check` analyze, ask, fix, studio, internal-rules-draft, diagnostics | pass |
+| Live: `cd backend && npx tsx eval/live-verify.ts --max-usd=5 --max-requests=60`, then a re-run of L12/E2/E3 | **21/21 verified**; US$0.173 in 27 requests (budget US$5) |
+
+### Needs the coordinator
+
+- **End-to-end on the isolated stack:** run the real `analyze` function against real providers (`ISO_ALLOW_REAL_AI=1`,
+  lock held) on one synthetic video, to verify the atomic claim and heartbeat in the deployed code path. Expected
+  cost under US$0.05.
+- **Full vitest suite** (lock): only single files were run here.
+- **Frontend (FE stream):** the new review note texts are appended to finding explanations server-side; nothing new
+  is needed. `model_visual` now also appears for OCR-only quotes.
+- **REG:** when the source-verification columns land (`20261130100000`), tell AI which fields to add to the finding
+  citation (`evaluate.ts`).
+- **Before 2027-02-26:** decide the speech fallback after Whisper's shutdown (see `SALEEM_AI_ARCHITECTURE.md` §3).
+- **Owner:** rotate the OpenAI key (it was pasted in chat); re-running the harness after rotation costs about US$0.15.
+- Optional: switch `GEMINI_MODEL` to `gemini-3.8-flash` (same price, newer) after a short comparison.
+
+---
+
+## Earlier work (D233–D235)
+
 **Status: done** (2026-11-29). The AI stream agent started the work; the coordinator finished it sequentially after
 the agent runs were stopped.
 

@@ -70,17 +70,46 @@ failed ones), `attempts`, `fallback` and `trace`.
 | Adapter | Transport | Structured output | Media |
 |---|---|---|---|
 | `GeminiAdapter` | `npm:@google/genai@3.3.0` (SDK retry disabled) | `responseJsonSchema` | images; audio/video containers (≤ 8 MiB inline) |
-| `OpenAIAdapter` | `fetch` → `/v1/responses` | `json_schema`, strict (every object closed, optional properties made nullable) | images as data URLs; **no** inline audio/video |
+| `OpenAIAdapter` | `fetch` → `/v1/responses` | `json_schema`, strict (every object closed, optional properties made nullable, null added to optional enums) | images as `input_image` data URLs, `detail: "high"` (frames carry small disclosure text); **no** inline audio/video |
 | `OpenAITranscriber` | `fetch` → `/v1/audio/transcriptions` (`verbose_json`, segments) | — | wav, mp3, m4a, ogg, webm (≤ 25 MB) |
 
 ## 3. Provider selection and failover (`providers/chain.ts`, `providers/errors.ts`)
 
 The default chain is `AI_PROVIDER_CHAIN=gemini,openai`:
 
-1. `GEMINI_MODEL` (default `gemini-3.8-flash`)
-2. `GEMINI_FALLBACK_MODEL` (optional, e.g. `gemini-3.1-flash-lite`)
-3. `OPENAI_MODEL` (default `gpt-6.1-sol`) for generation, and `OPENAI_TRANSCRIPTION_MODEL` (default `whisper-1`) for
+1. `GEMINI_MODEL` (default `gemini-3.8-flash`; the owner's environment sets `gemini-3.6-flash`)
+2. `GEMINI_FALLBACK_MODEL` (optional; the owner's environment sets `gemini-3.1-flash-lite`)
+3. `OPENAI_MODEL` (default `gpt-6.2-sol`) for generation, and `OPENAI_TRANSCRIPTION_MODEL` (default `whisper-1`) for
    speech
+
+### Verified model choice (2026-11-29)
+
+Sources: Google [models](https://aistudio.google.com/docs/models) and [pricing](https://aistudio.google.com/docs/pricing);
+OpenAI [models](https://developers.openai.com/api/docs/models), [pricing](https://developers.openai.com/api/docs/pricing),
+[deprecations](https://developers.openai.com/api/docs/deprecations),
+[speech to text](https://developers.openai.com/api/docs/guides/speech-to-text),
+[structured outputs](https://developers.openai.com/api/docs/guides/structured-outputs),
+[images](https://developers.openai.com/api/docs/guides/images-vision), [PDF files](https://developers.openai.com/api/docs/guides/pdf-files).
+Every ID below was also confirmed for the project's keys with the free list endpoints (OpenAI `GET /v1/models`,
+Gemini `models.list`) and live calls (see `SALEEM_LIVE_AI_VERIFICATION.md`).
+
+| Role | Model | Status | Input | Structured output | Price (USD / 1M tokens, standard) | Why |
+|---|---|---|---|---|---|---|
+| Gemini primary | `gemini-3.6-flash` (env) / `gemini-3.8-flash` (code default) | stable; 3.8 is the newest Flash | text, image, video, audio, PDF; 1,048,576 in / 65,536 out | yes | 0.75 in · 0.075 cached · 3.75 out (thinking included); **doubles on 2027-01-01** (1.50 / 0.15 / 7.50) | multimodal (frames + Arabic audio in one model), structured output, low latency; both cost the same, 3.8 is newer |
+| Gemini alternative | `gemini-3.1-flash-lite` | stable | same | yes | 0.25 in (audio 0.50) · 0.025 cached · 1.50 out | a different model family, so a 3.x Flash overload does not take both links down; cheapest |
+| OpenAI generation | `gpt-6.2-sol` | current ("balance intelligence and cost") | text, image (no audio/video input); 1.05M context, 128K out | yes (strict `json_schema`) | 2.00 in · 0.10 cached · 10.00 out (> 272K input: 2× / 1.5×) | same price as `gpt-6.1-sol` (still served, not deprecated), newer; `gpt-6-luna` is cheaper but weaker for Arabic legal nuance |
+| OpenAI speech | `whisper-1` | **deprecated, shutdown 2027-02-26** | wav, mp3, m4a, ogg, webm, mp4 ≤ 25 MB | `verbose_json` segments | 0.006 / min | the only OpenAI model whose API returns segment timestamps; `gpt-transcribe` (the replacement, 0.0045/min) returns text only, so it cannot feed the timed evidence checks |
+
+**Before 2027-02-26** the Whisper fallback must be replaced (options: `gpt-4o-transcribe-diarize` has the same
+shutdown date; `gpt-transcribe` without timestamps would need a different evidence-timing approach; or rely on
+Gemini transcription alone). Recommendation: set `GEMINI_MODEL=gemini-3.8-flash` (same price as 3.6, newer) after a
+short live comparison on the eval set; the live verification ran on the owner's configured `gemini-3.6-flash`.
+
+**OpenAI input formats (verified):** images go as `input_image` with a base64 data URL (`detail` low / high /
+original / auto); PDFs could go as `input_file` (`file_data` data URL + `filename`, ≤ 50 MB, text + page images),
+but SALEEM never sends raw PDFs: the browser renders pages to JPEG and extracts the text layer, and both providers
+receive those. Strict structured outputs need every property required and `additionalProperties: false`; SALEEM's
+schemas use no unsupported keyword (`allOf`, `not`, `if/then/else`).
 
 A provider without a key is not in the chain. With no provider at all, the job fails at once with
 `code:provider_not_configured`.
@@ -98,8 +127,19 @@ A provider without a key is not in the chain. With no provider at all, the job f
 
 - at most 6 attempts per call (all providers together);
 - a 120 s analysis deadline, or 2 × 90 s + 2 s for transcription;
-- a 90 s per-request ceiling;
-- rounds after a backoff of 3 / 8 / 15 s plus jitter, only when the deadline allows.
+- a 90 s per-request ceiling, lowered so that **each untried later link keeps 25 s** (never below 30 s or above the
+  remaining deadline): a hung primary is cut at 70 s of a 120 s analysis, leaving time for the alternative model and
+  OpenAI (before, a hang could take 90 s and starve the fallbacks);
+- permanent failures (invalid key, model not found, quota exhausted) move on **without any wait**; backoff rounds
+  (3 / 8 / 15 s plus jitter) only retry transient failures, only when the deadline allows;
+- an answer cut off at the output limit (Gemini `MAX_TOKENS`, OpenAI `incomplete: max_output_tokens`) is not
+  re-prompted on the same model (it would be cut and billed again): the next link is tried.
+
+**No duplicate provider calls for one analysis** (`analyze/index.ts`): the submission is claimed with one
+conditional UPDATE (`queued`/`failed`, or a heartbeat older than 45 s), so a double click, a second tab or a resume
+racing a retry cannot start a second worker; the loser answers `running`. While the pipeline runs, a 15 s heartbeat
+keeps the claim fresh, so a long provider call is never mistaken for a dead worker. Both share one reservation
+(ref = submission id), so nothing is counted twice. No migration was needed.
 
 **Circuit breaker** (`breaker.ts`):
 
@@ -123,8 +163,17 @@ A provider without a key is not in the chain. With no provider at all, the job f
 | try_rule, Ask, Fix, Studio script, rule drafting | structured output | structured output | each metered (§5) |
 | Diagnostics | free `models.get` probe | free `models/{id}` probe | platform totals for platform admins only |
 
-**No equivalent fallback for:** a video whose audio the browser could not decode. Only Gemini reads the original
-container; OpenAI can then transcribe only if a WAV exists. Audio-only ads are not a supported content type.
+**OpenAI limits (honest and safe):**
+
+- OpenAI generation never receives audio or video (the Responses API takes text and images only); an inline
+  `audio/*` part is `unsupported_capability` for that link, so the chain skips it rather than sending something
+  it cannot read.
+- Whisper transcribes the browser WAV or the original MP4/WebM container (≤ 25 MB); a QuickTime (`.mov`) container
+  whose audio the browser could not decode is readable by Gemini only. If Gemini is down for such a file, the
+  transcription is marked failed (coverage partial → human review) and the visuals are still analysed.
+- PDFs: both providers get the page JPEGs and the browser's text layer; a page without a text layer is read by
+  the model (OCR) and its text is treated as model-read evidence (§6), not as independent text.
+- Audio-only ads are not a supported content type.
 
 ## 5. Usage accounting (`_shared/usage.ts` + SQL `ai_reserve` / `ai_settle`)
 
@@ -193,6 +242,8 @@ sequenceDiagram
 | Control | Where | Behaviour |
 |---|---|---|
 | Evidence grounding | `pipeline/grounding.ts` | Each model quote must appear in the caption, post text, a transcript segment, OCR or PDF text. Matching tolerates diacritics, tatweel, alef/yaa/taa-marbuta forms, punctuation and one-letter prefixes, plus ≥ 80 % word overlap for quotes of 3+ words. Timestamps must fall inside the media and near the matching segment or frame (±1.5 s). Visual findings must reference a frame that was actually sent (`model_visual`). |
+| Model-read text is not independent evidence | `pipeline/grounding.ts`, `analyze` | on-screen text (OCR) and PDF pages without a text layer are written by the model itself: a quote found **only** there is `model_visual` when that frame/page was sent, otherwise `unverified`, never `verified` |
+| Contradicted "missing" claims | `evaluate.ts` | a model `missing_required` finding for a rule whose SALEEM check found the element (registry check passed; MAW-01 disclosure found) is an unverified warning for human review, never a violation (found by the live run) |
 | Unverified evidence | `evaluate.ts` | `evidence_status = unverified`: violation → warning, rule outcome `needs_human_review` |
 | Omitted rules | `evaluate.ts` | the model did not evaluate the rule → `not_evaluated` (never `passed`); "failed" without a finding → `needs_human_review` |
 | Uncertain speech | `transcript.ts`, `evaluate.ts` | uncertain segments never confirm evidence; flagged transcription → `needs_human_review` |
@@ -218,8 +269,15 @@ See `backend/supabase/functions/.env.example`. Keys are never exposed to the fro
 
 ## 8. Tests
 
-`backend/tests/ai-chain.test.ts`: 33 mocked tests. Every provider is mocked and no request leaves the machine. They
-cover the owner's §28F list:
+All mocked: no request leaves the machine.
+
+| File | Tests | What |
+|---|---|---|
+| `backend/tests/ai-chain.test.ts` | 33 | the owner's §28F list 1–20 (below), circuit breaker, config without secrets, OpenAI strict schema |
+| `backend/tests/ai-failover.test.ts` | 28 | invalid Gemini key (401 / `API_KEY_INVALID`) skips the provider without backoff and opens the circuit for 10 min; daily quota vs per-minute 429 (Gemini and OpenAI bodies); 503 on both Gemini models; model not found; per-attempt timeout budget (a hung primary cut at 70 s, fallbacks still run inside 120 s); bounded attempts; truncation not re-prompted (Gemini `MAX_TOKENS`, OpenAI `max_output_tokens`, tokens still recorded); schema-invalid on every link; both providers down; no provider; safety refusals final (Gemini SAFETY finish, prompt block, OpenAI refusal, content filter, HTTP 400 content policy; refused analysis batch never re-sent); provider/model reporting; ledger tokens and cost across failed attempts; unknown price → null, override; Whisper per minute and Flash-Lite audio price; current prices and the 2027 increase; one reservation and one settlement per job with fallback; OpenAI request format (`input_image`, `detail: high`, strict `json_schema`, `store: false`); no inline audio/video to OpenAI; optional enums nullable; Whisper vs `gpt-transcribe` |
+| `backend/tests/ai-grounding-eval.test.ts` | 25 | the synthetic Arabic set `backend/eval/synthetic-ar.json`: 16 grounding cases (exact, diacritics, ة/ه and prefixes, timed speech, wrong time, outside the clip, fabricated, uncertain speech only, wrong modality label, OCR-only on a sent frame → model_visual, OCR-only off-frame → unverified, visual frames, absences, negated sentences), 6 citation cases (Arabic, English, Arabic-Indic digits, rule without reference), and the MAW-01 contradiction guard found live |
+
+The owner's §28F list covered by `ai-chain.test.ts`:
 
 1. Gemini succeeds
 2. the primary model fails and the alternative model succeeds
@@ -242,23 +300,30 @@ cover the owner's §28F list:
 19. unsupported capability
 20. safety refusal (no fallback)
 
-They also cover the circuit breaker, config without secrets, and the OpenAI strict schema.
-
 Other checks:
 
+- **Live:** `backend/eval/live-verify.ts` (budget-controlled, 16 mandatory cases + 5 feature checks). Run on
+  2026-11-29 within the owner's US$5 budget: 21/21 verified, US$0.173 in 27 requests. See
+  `SALEEM_LIVE_AI_VERIFICATION.md`.
 - **Eval:** `npm --workspace backend run eval -- --deterministic-only`, on the production `evaluate()`, offline. 29
-  cases: recall 0.82, precision 1.00, 0 false alarms; 37/37 on the deterministic-capable rules. This measures the
+  cases: recall 0.82, precision 1.00, 0 false alarms; 36/36 on the deterministic-capable rules. This measures the
   regex engine on hand-written cases, **not** model accuracy.
 - **Integration:** a demo seed with `DEMO_ANALYZE=1 ISO_TEST_PROVIDER=1` runs the real `analyze` function, with
   metering, grounding and outcomes, on the deterministic test engine.
 
 ## 9. Known limitations
 
-- **No live provider call has been made in this work.** The OpenAI path is verified with mocked HTTP only.
-  - A live check needs `OPENAI_API_KEY` and an owner-approved budget: `npm --workspace backend run smoke`.
-  - A Gemini accuracy evaluation on real ads (`npm run clips`) needs the same approval.
-- The OpenAI default model IDs come from the repo's documented price table (checked 2026-10-14), not re-verified
-  online. Set `OPENAI_MODEL` explicitly before enabling the fallback.
+- The deployed `analyze` function has not been run end to end against real providers (isolated stack with
+  `ISO_ALLOW_REAL_AI=1`). The live harness calls the same chain, adapters and engine directly.
+- `whisper-1` (the only OpenAI transcription model with segment timestamps) shuts down on **2027-02-26**. Before
+  then the speech fallback must be replaced or dropped (§3).
+- Gemini 3.x Flash prices double on 2027-01-01 (already in `cost.ts`).
 - The circuit breaker is per isolate. A cold instance retries a failing provider once before tripping.
+- If a worker dies in the middle of the model step, the provider attempts of that step are not in the stored ledger
+  (it is saved per step). The resumed run records its own attempts; the lost ones are billed by the provider but
+  missing from `ai_usage`.
 - The worst-case analysis wall clock (≈ 182 s transcription + 120 s analysis) may exceed the hosted Edge limit. The
   run resumes on the next invocation, and resumes are idempotent for metering.
+- Citations show the rule's own `article_ref` only. The REG stream's source-verification fields (verified URL,
+  verification status) are not yet in the rule rows; once they are, they should be added to the finding citation
+  (`evaluate.ts`), so the report can tell "article verified" from "source unconfirmed".
