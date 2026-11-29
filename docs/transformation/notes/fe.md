@@ -1,9 +1,71 @@
 # FE stream notes (product design and frontend)
 
-**Status:** in progress (2026-11-29).
+**Status:** in progress (2026-11-29, D249 pass: FE = organisation account + app shell for both account types).
 
 The owner's mandate supersedes D219/D221: redesign both signed-in experiences so they are simple, direct and
 Arabic-first, and fast for a first-time visitor or investor. Logo, palette and fonts stay.
+
+## 0. Shell contract (D249 pass, for CREATOR, FLOW, ENTRY, REG): build pages to this
+
+The FE stream owns the signed-in frame for both account types (`components/layout/**`, `components/ui/**`).
+Pages never render their own chrome; they render content inside `<Page>`.
+
+### Frame
+
+| Viewport | Frame |
+|---|---|
+| Desktop (≥ 768 px) | A **full-height sidebar** on the start side holds, top to bottom: the logo, the **workspace card** (workspace name and your role; click to switch workspace or, in a demo, switch demo role in one click), the **primary action** button, the navigation, and a footer (personal: the plan-and-usage card plus settings). A **slim top bar** sits above the content only: on the start side a **back link** («→ إعلاناتي») whenever the path is deeper than its nav entry (`/promotions/$id`, `/checks/$id`, `/org/$id/…`), else the section name; on the end side the demo chip, language, notifications and the account menu. |
+| Mobile (< 768 px) | Top bar: logo mark, workspace pill, notifications, account. Bottom bar: four destinations with the **primary action as a raised centre button**, plus «القائمة», which opens a drawer holding the whole sidebar (workspace card, navigation, plan card). A page's sticky action goes in `<MobileActionBar>` (above the bottom bar). |
+
+### Navigation per account type
+
+**Personal workspace (creator shell; no enterprise concept anywhere):**
+
+| Slot | Entry | Route |
+|---|---|---|
+| primary button | افحص إعلاناً | `/new` |
+| nav | الرئيسية | `/dashboard` |
+| nav | إعلاناتي | `/promotions` (also active on `/checks/*`, `/archive`) |
+| nav | استوديو سَليم | `/studio` |
+| nav | اسأل سَليم | `/ask` |
+| nav | دليل القواعد | `/rules` |
+| footer | plan card: plan name + checks-this-month meter (real `my_subscription().usage.analysis`) | `/billing` |
+| footer | الإعدادات | `/settings` |
+
+Fix opens from a result (no nav entry). The shell's labels now live in i18n `work.shell.nav.*` (FE); `me.nav.*` is no
+longer read by the shell (CREATOR may delete it).
+
+**Organisation (business shell):** entries still come only from `PAGE_ROLES`/`canSeePage` (no permission change).
+
+| Group | Entries (shown only where the role may see them) |
+|---|---|
+| primary button | إعلان جديد (`create_promotion` roles: owner, admin, creator) |
+| work (no heading) | الرئيسية · الإعلانات · المراجعات (with a live count of what waits for you) |
+| المراجع | دليل القواعد · سياسات الشركة · الادعاءات المعتمدة · الإفصاحات · المنتجات · اسأل سَليم |
+| المتابعة | التحليلات · سجل التدقيق |
+| المؤسسة | الفريق · الأدوار والصلاحيات · الإعدادات (`/features`) · الاشتراك والفوترة (`/billing`) |
+
+Per role: owner/admin everything; compliance lead = work (no new) + references + tracking; reviewer = work +
+rules/claims/disclaimers/products/ask; legal = work + rules + ask; creator = work (with new) + references (no company
+policies); viewer = work (no new, no reviews) + references + tracking + team/roles (read-only); external uploader and
+external reviewer = home + ads only. Secondary groups fold; the one holding the current page always opens.
+
+### Page conventions
+
+1. Wrap content in `<Page>` (`@/components/ui`): default 1200 px, `narrow` 880 px (forms, settings, single
+   documents), `wide` 1600 px (review workspaces). Do not add your own outer padding.
+2. Start with **one** `<PageHeader title description? actions? eyebrow?>`; it renders the page's only `<h1>`. The
+   shell renders no h1.
+3. **Primary action:** one primary `Button` in `PageHeader.actions`; others `variant="secondary"`/`ghost`. If it must
+   stay reachable on a phone while scrolling, also put it in `<MobileActionBar>` (`@/components/layout/SiteShell`).
+   Do not repeat the sidebar's primary action («افحص إعلاناً» / «إعلان جديد») as a page button unless the page is
+   about starting one (e.g. an empty list).
+4. **Back navigation is the shell's:** do not render a «رجوع / العودة إلى…» link at the top of a page nested under a nav
+   entry; the top bar shows it, and it works from deep links. In-flow «previous step» buttons are fine.
+5. **Title:** the browser tab title comes from the active nav entry. A detail page may call `usePageTitle(title)`
+   (`@/components/layout/pageMeta`) to show e.g. the ad's name.
+6. Stable test ids: `app-sidebar`, `nav-<key>`, `nav-new`, `nav-menu`, `workspace-switcher`, `switch-demo-<persona>`,
+   `account-menu`, `account-menu-content`.
 
 ## 1. Evaluation of the current state (before)
 
