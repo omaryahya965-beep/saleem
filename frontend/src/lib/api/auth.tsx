@@ -53,9 +53,19 @@ export type DemoPersona = (typeof DEMO_PERSONAS)[number];
 /** D211: the individual / content-creator demo — a personal workspace only (no organisation, no role). */
 export const INDIVIDUAL_DEMO = "individual" as const;
 
+/**
+ * D253: run demo-login in the database's region. By default a function runs near the visitor, and each of its
+ * database calls then crosses the world (production: about 2 s per login from Saudi Arabia to the Sydney project,
+ * 0.6 s when pinned). Unset (local stacks): no region header, unchanged behaviour.
+ */
+const FUNCTIONS_REGION = import.meta.env.VITE_SUPABASE_FUNCTIONS_REGION?.trim() || undefined;
+
 export async function signInAsPersona(persona: DemoPersona | typeof INDIVIDUAL_DEMO) {
   const client = await sb();
-  const { data, error } = await client.functions.invoke("demo-login", { body: { persona } });
+  const { data, error } = await client.functions.invoke("demo-login", {
+    body: { persona },
+    ...(FUNCTIONS_REGION ? { region: FUNCTIONS_REGION as never } : {}),
+  });
   if (error || !data?.token_hash) {
     let errorCode: string | undefined = (data as { error?: string } | null)?.error;
     if (!errorCode && error && typeof error === "object" && "context" in error) {
