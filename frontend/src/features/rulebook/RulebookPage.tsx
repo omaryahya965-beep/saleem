@@ -58,7 +58,7 @@ export function RulebookPage() {
 
   if (!context)
     return (
-      <Page className="flex flex-col gap-4">
+      <Page className="flex min-h-[100dvh] flex-col gap-4">
         <Skeleton className="h-10 w-1/2" />
         <Skeleton className="h-24 w-full rounded-lg" />
         <Skeleton className="h-64 w-full rounded-lg" />

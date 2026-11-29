@@ -85,7 +85,12 @@ export function RulebookStates({ data, children }: { data: RulebookData; childre
     );
   if (data.isPending)
     return (
-      <div className="flex flex-col gap-3" aria-busy="true" aria-label={t("rb.state.loading")}>
+      // D242: the placeholder reserves the page height so the footer does not jump when the rules arrive (CLS).
+      <div
+        className="flex min-h-[100dvh] flex-col gap-3"
+        aria-busy="true"
+        aria-label={t("rb.state.loading")}
+      >
         {Array.from({ length: 4 }, (_, i) => (
           <Skeleton key={i} className="h-20 w-full rounded-lg" />
         ))}

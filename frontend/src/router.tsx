@@ -12,6 +12,10 @@ export const getRouter = () => {
         // (classified: only network and server errors are worth retrying; 4xx, RLS and schema errors are not).
         retry: (count, err) => ["network", "server"].includes(classifyError(err)) && count < 2,
         refetchOnWindowFocus: false,
+        // D242 (performance): data stays fresh for 30 s, so going back to a page is instant instead of refetching
+        // every query (the baseline refetched ~21 requests on each dashboard revisit). Mutations still invalidate
+        // what they change, live screens poll (refetchInterval), and the cache is cleared when the user changes.
+        staleTime: 30_000,
       },
     },
   });
