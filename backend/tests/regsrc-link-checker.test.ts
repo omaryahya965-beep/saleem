@@ -230,3 +230,36 @@ describe("collectUrls", () => {
     ]);
   });
 });
+
+describe("refinements from the first real run", () => {
+  it("treats a CMS access-denied page as a real 403, an edge block or support-ID page as bot-blocked", () => {
+    expect(lc.isBotBlocked(403, {}, "Access denied | SAMA Rulebook", "")).toBe(
+      false,
+    );
+    expect(lc.isBotBlocked(403, {}, "Access Denied", "")).toBe(true);
+    expect(
+      lc.isBotBlocked(
+        200,
+        {},
+        "Bank",
+        "Something went wrong in your request, please provide us with the request details by sending the following ID: 1",
+      ),
+    ).toBe(true);
+  });
+
+  it("classifies TLS chain errors and PDFs served as HTML", () => {
+    expect(
+      lc.classifyResult({
+        error:
+          "UNABLE_TO_VERIFY_LEAF_SIGNATURE unable to verify the first certificate",
+      }),
+    ).toBe("tls_error");
+    expect(
+      lc.classifyResult({
+        http_status: 200,
+        redirect_chain: [],
+        content_mismatch: true,
+      }),
+    ).toBe("soft_404");
+  });
+});

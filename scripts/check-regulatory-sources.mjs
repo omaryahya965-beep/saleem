@@ -3,6 +3,8 @@
 // inventory files; it only writes its own report files to the paths given on the command line.
 //
 // Usage:
+//   node scripts/check-regulatory-sources.mjs emit-migration [--out <file.sql>] [--input <file.json> ...]
+//     (generates backend/supabase/migrations/20261130130000_v2_rule_source_data.sql from the inventory; see below)
 //   node scripts/check-regulatory-sources.mjs --out <dir> [--input <file.json> ...] [--db-export <file.json> ...]
 //                                            [--concurrency 3] [--host-delay-ms 1500] [--timeout-ms 20000]
 //                                            [--max-redirects 5] [--limit N] [--dry-run]
@@ -279,7 +281,7 @@ export function isSoft404(title = "", bodySnippet = "") {
 const BOT_TITLE = [
   /just a moment/i,
   /attention required/i,
-  /access denied/i,
+  /^access denied$/i, // Akamai edge block (a CMS "Access denied | Site" page is a real 403)
   /request rejected/i,
   /captcha/i,
   /are you a robot/i,
@@ -315,6 +317,13 @@ export function isBotBlocked(
   )
     return true; // F5 ASM
   if (/_Incapsula_Resource|cf-chl-|challenge-platform/i.test(b)) return true;
+  // F5/WAF "support ID" pages served with HTTP 200 in place of the requested document
+  if (
+    /please provide us with the request details by sending the following ID|your support ID is/i.test(
+      b,
+    )
+  )
+    return true;
   return false;
 }
 
@@ -326,6 +335,9 @@ export function classifyResult(r) {
     if (/timeout|ETIMEDOUT|UND_ERR_CONNECT_TIMEOUT/i.test(r.error))
       return "timeout";
     if (/too_many_redirects/.test(r.error)) return "server_error";
+    // e.g. UNABLE_TO_VERIFY_LEAF_SIGNATURE: the server omits its intermediate certificate (browsers fetch it via
+    // AIA, Node does not). Not proof the document is gone; reported separately.
+    if (/CERT|SIGNATURE|SSL|TLS|self.signed/i.test(r.error)) return "tls_error";
     return "connection_error";
   }
   const s = r.http_status;
@@ -335,7 +347,7 @@ export function classifyResult(r) {
   if (s === 403 || s === 401) return "forbidden_403";
   if (s >= 500) return "server_error";
   if (s >= 200 && s < 300) {
-    if (r.soft_404) return "soft_404";
+    if (r.soft_404 || r.content_mismatch) return "soft_404";
     if (r.generic_homepage) return "generic_homepage";
     return r.redirect_chain && r.redirect_chain.length ? "redirect" : "ok";
   }
@@ -559,13 +571,22 @@ export async function checkUrl(
       redirect_chain: chain,
       content_type: res.content_type,
       title,
-      bot_blocked: isBotBlocked(res.status, res.headers, title, snippet),
+      bot_blocked: isBotBlocked(
+        res.status,
+        res.headers,
+        title,
+        /html|text/i.test(res.content_type) ? res.body : "",
+      ),
       soft_404:
         res.status >= 200 && res.status < 300 && /html/i.test(res.content_type)
           ? isSoft404(title, snippet)
           : false,
       generic_homepage:
         isGenericHomepage(current, title) || isGenericHomepage(raw),
+      // a .pdf URL answered with an HTML page (error/landing page in place of the document)
+      content_mismatch:
+        /.pdf$/i.test(new URL(current).pathname) &&
+        /html/i.test(res.content_type),
       redirected_to_homepage:
         chain.length > 0 &&
         !isGenericHomepage(raw) &&
@@ -772,7 +793,7 @@ async function main() {
         (r) => r.redirect_chain && r.redirect_chain.length,
       ).length,
       generic_homepage: results.filter((r) => r.generic_homepage).length,
-      soft_404: results.filter((r) => r.soft_404).length,
+      soft_404: results.filter((r) => r.link_status === "soft_404").length,
       bot_blocked: results.filter(
         (r) => r.bot_blocked || r.link_status === "bot_blocked",
       ).length,
@@ -793,11 +814,353 @@ async function main() {
   );
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// emit-migration: generate backend/supabase/migrations/20261130130000_v2_rule_source_data.sql from the inventory
+//   node scripts/check-regulatory-sources.mjs emit-migration [--out <file.sql>] [--input <file.json> ...]
+// The SQL embeds the inventory as one jsonb literal and applies it through an idempotent function, so seed.sql can
+// call it again after it publishes the seeded creator rules on a fresh install.
+// ---------------------------------------------------------------------------------------------------------------
+
+export const VERIFIED_ON = "2026-11-29";
+
+// Version / issue of each verified document, as recorded by the researchers who opened it (regsrc notes).
+export const SOURCE_VERSIONS = {
+  "https://www.sfda.gov.sa/sites/default/files/2024-03/FOODFEEDPISTCIDE.pdf": {
+    version: "الإصدار 5 (OPS-G-009-V5-240118)",
+  },
+  "https://www.sfda.gov.sa/sites/default/files/2026-11/DREG612026.pdf": {
+    version: "الإصدار 7.0 (2026-01-06)",
+  },
+  "https://www.sfda.gov.sa/sites/default/files/2026-11/SFDA-Cosmatic5.pdf": {
+    version: "الإصدار 5 (2024-12-15)",
+  },
+  "https://www.sfda.gov.sa/sites/default/files/2026-07/MDS-REQ%208_Ar_V4.pdf": {
+    version: "MDS-REQ 8، الإصدار 4.0 (2026-07-20)",
+  },
+  "https://cma.gov.sa/RulesRegulations/Regulations/Documents/the_Capital_Market_Institutions_Regulations-ar.pdf": {
+    version: "معدلة بقرار مجلس الهيئة 2-3-2026 وتاريخ 1447/07/18هـ (2026-01-07)",
+    source_date: "2026-01-07",
+  },
+  "https://rulebook.sama.gov.sa/ar/node/1727": {
+    version: "تعميم 44064343 وتاريخ 1444/08/13هـ (2023-03-05)، الإصدار 1",
+  },
+  "https://www.uqn.gov.sa/decisions-and-regulations/4001822": {
+    version: "معدلة بقرار وزير السياحة 1447/3825؛ نُشرت 2026-09-11",
+  },
+  "https://www.uqn.gov.sa/decisions-and-regulations/rules-and-regulations/4001839": {
+    version: "معدل بقرار 1448/856؛ نُشر 2026-09-14",
+  },
+  "https://www.uqn.gov.sa/decisions-and-regulations/4001816": {
+    version: "نُشرت 2026-09-11",
+  },
+  "https://www.uqn.gov.sa/decisions-and-regulations/authorities/4000857": {
+    version: "نُشرت 1447/11/14هـ (2026-05-01)",
+  },
+  "https://sdaia.gov.sa/en/MediaCenter/KnowledgeCenter/ResearchLibrary/AIPrinciplesMedia.pdf": {
+    version: "مبادئ الذكاء الاصطناعي في الإعلام (2026)؛ وإرشادات التزييف العميق SDAIA-P119 الإصدار 2 (مايو 2025)",
+  },
+};
+
+// D246 (coordinator): advisory rules REG-FIN found not judgeable from the ad alone go back to their pre-advisory
+// state (20261129130000 moved them from draft). Reasons from docs/transformation/notes/reg-fin.md.
+export const ADVISORY_WITHDRAWN = {
+  "SA-BANK-022": "مشروعية المنتج تتطلب سجلات من خارج الإعلان",
+  "SAMA-ADV-05-2": "حقوق الملكية الفكرية لا تظهر في محتوى الإعلان",
+  "SAMA-ADV-05-8": "استخدام صورة العملة يعتمد على خطاب عدم ممانعة",
+  "SAMA-ADV-09": "الموافقة الكتابية سجل خارج الإعلان",
+  "SAMA-ADV-10": "عدم الإرسال لمن هم دون 18 عاماً واجب استهداف لا يظهر في المحتوى",
+  "SAMA-ADV-13": "المادة لا تشترط إظهار رقم الترخيص في الإعلان",
+  "CMA-CMI-35-RETAIL": "القاعدة تُغفل استثناء الملاءمة وتعتمد على بيانات المتلقي",
+  "SA-CMA-008": "واجب يخص الاتصال المباشر لا الإعلان المعدّ مسبقاً",
+  "SA-CMA-015": "الحكم بعدم الصحة يتطلب وقائع من خارج الإعلان",
+};
+
+const FIELDS = [
+  "code",
+  "authority",
+  "original_url",
+  "verified_url",
+  "source_title",
+  "article_ref",
+  "document_page",
+  "effective_date",
+  "link_status",
+  "verification",
+  "legal_review",
+  "evidence",
+  "notes",
+  "action",
+  "advisory_eligible",
+];
+const VERIFICATIONS = new Set([
+  "direct_article_verified",
+  "official_document_article_unconfirmed",
+  "official_source_verified",
+  "relevant_incomplete",
+  "source_mismatch",
+  "source_unavailable",
+  "manual_review_required",
+  "outdated_superseded",
+  "broken_link",
+  "internal_system_check",
+]);
+const LINK_STATUSES = new Set([
+  "ok",
+  "redirect",
+  "broken_404",
+  "forbidden_403",
+  "gone_410",
+  "server_error",
+  "dns_failure",
+  "timeout",
+  "bot_blocked",
+  "soft_404",
+  "generic_homepage",
+  "not_checked",
+]);
+
+// Cited files that still answer but were superseded by the authority (REG-FIN: CMA's own regulations page links the
+// 2026-01-07 version, ending "-ar.pdf"; the "_ar.pdf" file is the 2025-09-01 text).
+export const SUPERSEDED_URLS = new Set([
+  "https://cma.gov.sa/RulesRegulations/Regulations/Documents/the_Capital_Market_Institutions_Regulations_ar.pdf",
+]);
+const UNUSABLE_LINK = new Set(["bot_blocked", "broken_404", "gone_410", "soft_404", "generic_homepage", "dns_failure"]);
+
+/**
+ * Whether the rule's displayed source_url becomes the verified URL: the researcher marked it `corrected`, or the cited
+ * link is unusable / superseded and the verified URL is an official document whose article was actually read (the
+ * action may be `flagged` for an unrelated reason, e.g. wording or advisory eligibility).
+ */
+export function shouldReplaceSourceUrl(r) {
+  if (!r.verified_url || r.verified_url === r.original_url) return false;
+  if (r.action === "corrected") return true;
+  return (
+    r.verification === "direct_article_verified" &&
+    (UNUSABLE_LINK.has(r.link_status) || SUPERSEDED_URLS.has(r.original_url))
+  );
+}
+
+/** Validate inventory rows (POLISH_CONTRACTS §6) and return the compact rows embedded in the migration. */
+export function buildMigrationRows(batches) {
+  const out = [];
+  const seen = new Set();
+  const errors = [];
+  for (const { batch, rows } of batches) {
+    for (const r of rows) {
+      const where = `${batch}:${r && r.code}`;
+      if (!r || typeof r.code !== "string" || !r.code) {
+        errors.push(`${where} missing code`);
+        continue;
+      }
+      if (seen.has(r.code)) errors.push(`${where} duplicate code`);
+      seen.add(r.code);
+      if (!VERIFICATIONS.has(r.verification)) errors.push(`${where} bad verification ${r.verification}`);
+      if (!LINK_STATUSES.has(r.link_status)) errors.push(`${where} bad link_status ${r.link_status}`);
+      if (!["kept", "corrected", "flagged"].includes(r.action)) errors.push(`${where} bad action ${r.action}`);
+      if (r.document_page != null && !(Number.isInteger(r.document_page) && r.document_page > 0))
+        errors.push(`${where} bad page`);
+      if (r.effective_date != null && !/^\d{4}-\d{2}-\d{2}$/.test(r.effective_date))
+        errors.push(`${where} bad effective_date`);
+      for (const k of ["original_url", "verified_url"])
+        if (r[k] != null && !/^https?:\/\//i.test(r[k])) errors.push(`${where} bad ${k}`);
+      if (r.action === "corrected" && !r.verified_url) errors.push(`${where} corrected without verified_url`);
+      const row = { batch };
+      for (const k of FIELDS) row[k] = r[k] ?? null;
+      row.replace_source_url = shouldReplaceSourceUrl(r);
+      const v = SOURCE_VERSIONS[r.verified_url] || null;
+      row.source_version = v ? v.version : null;
+      row.source_date = v && v.source_date ? v.source_date : null;
+      out.push(row);
+    }
+  }
+  if (errors.length) throw new Error(`inventory errors:\n${errors.join("\n")}`);
+  return out.sort((a, b) => a.code.localeCompare(b.code));
+}
+
+function sqlDollar(tag, text) {
+  if (text.includes(`$${tag}$`)) throw new Error("dollar tag collision");
+  return `$${tag}$${text}$${tag}$`;
+}
+
+const VERSION_FILTER =
+  "rulebook_version_id in (select id from public.rulebook_versions where status = 'published' or id = '22222222-2222-2222-2222-222222222222')";
+
+export function renderDataMigration(rows, inputs) {
+  const counts = {};
+  for (const r of rows) counts[r.batch] = (counts[r.batch] || 0) + 1;
+  const withdraw = Object.entries(ADVISORY_WITHDRAWN)
+    .map(([c, why]) => `      (${sqlDollar("q", c)}, ${sqlDollar("q", why)})`)
+    .join(",\n");
+  const batches = Object.entries(counts)
+    .map(([b, n]) => `${b} ${n}`)
+    .join(", ");
+  return `-- REG (D245+): rule source verification data. GENERATED by \`node scripts/check-regulatory-sources.mjs emit-migration\`
+-- from ${inputs.join(" + ")} (${batches} rules). Do not edit by hand: edit the inventory and regenerate.
+--
+-- For the rule rows of the published rulebook (and of the 2026.11-v2 release that seed.sql publishes on a fresh
+-- install; archived rulebook versions keep their historical citations untouched):
+--   * writes the verification metadata (verified URL, document title, page, verification state, link status, last
+--     verified date, effective date, version, evidence, notes, advisory-candidate proposal);
+--   * changes source_url ONLY where the inventory corrects it (\`corrected\`, or a bot-blocked / superseded / dead cited
+--     link whose article was read in the verified document); the original is kept in source_original_url and in the
+--     history; refines article_ref only where the article was read (\`direct_article_verified\`);
+--   * appends one history row per change to rule_source_verifications (history is never rewritten);
+--   * D246: moves the 9 advisory rules REG-FIN found not judgeable from the ad alone back to draft (their state before
+--     20261129130000), with change_reason and a history row. This only tightens: nothing is activated, review_state is
+--     never raised, no legal review is claimed;
+--   * replaces the outdated finance-companies citation (2013 regulation Art. 86, «غير ساري») with Art. 90 of the
+--     current implementing regulation 179/م ش ت (rulebook.sama.gov.sa/ar/node/10698, read by REG-FIN).
+-- Idempotent: a rule row already recorded by this migration is skipped. seed.sql must call
+-- public.reg_apply_rule_source_verification() after c3_fix_rule_metadata() (the seeded creator rules exist only then).
+-- Rollback: rollbacks/20261130130000_v2_rule_source_data.down.sql.
+
+-- ---- 1. Sources: the current finance-companies regulation; the old citation is superseded ------------------------
+insert into public.regulatory_sources (id, authority, title_ar, title_en, identifiers, url, status, verification, verified_at, verified_by, notes)
+values ('sama-fc-impl-art90', 'SAMA', $q$اللائحة التنفيذية لنظام مراقبة شركات التمويل — المادة 90$q$,
+  'Finance Companies Control Law Implementing Regulation, Art. 90', $q$179/م ش ت · 2026/1/11 (تعميم 472038006، 2025-12-22)$q$,
+  'https://rulebook.sama.gov.sa/ar/node/10698', 'in_force', 'official_text_opened', '${VERIFIED_ON}',
+  $q$REG-FIN (سَليم) — قراءة النص الرسمي، ليست مراجعة قانونية$q$,
+  $q$REG (2026-11-29): الحالة «نافذ» في دليل أنظمة البنك المركزي؛ المادة 90 تحيل إلى ضوابط الإعلان. تحل محل المادة 86 من لائحة 2013 غير السارية.$q$)
+on conflict (id) do nothing;
+update public.regulatory_sources set status = 'superseded',
+  notes = concat_ws(' ', notes, $q$REG (2026-11-29): لائحة 2013 «غير ساري» في دليل أنظمة البنك المركزي (rulebook.sama.gov.sa/ar/node/226)؛ الإعلان في اللائحة الحالية بالمادة 90 (sama-fc-impl-art90).$q$)
+where id = 'sama-fc-impl-art86' and status <> 'superseded';
+-- Source rows whose cited link was replaced by a verified official page (the same documents the rules below cite).
+update public.regulatory_sources set url = 'https://rulebook.sama.gov.sa/ar/node/1727',
+  notes = concat_ws(' ', notes, $q$REG (2026-11-29): ملف PDF على sama.gov.sa يعيد صفحة حجب (WAF)؛ النص نفسه في دليل أنظمة البنك المركزي.$q$)
+where id = 'sa:SAMA' and url ~* 'www\\.sama\\.gov\\.sa/.*\\.pdf$';
+update public.regulatory_sources set url = 'https://cma.gov.sa/RulesRegulations/Regulations/Documents/the_Capital_Market_Institutions_Regulations-ar.pdf',
+  identifiers = $q$معدلة بقرار مجلس الهيئة 2-3-2026 وتاريخ 1447/07/18هـ (2026-01-07)$q$,
+  notes = concat_ws(' ', notes, $q$REG (2026-11-29): الملف السابق (_ar.pdf) نسخة 2025-09-01 المستبدلة؛ صفحة أنظمة الهيئة تربط بهذه النسخة.$q$)
+where id = 'sa:CMA' and url like '%the_Capital_Market_Institutions_Regulations_ar.pdf';
+update public.regulatory_sources set url = 'https://sdaia.gov.sa/ar/MediaCenter/KnowledgeCenter/ResearchLibrary/GuidelinesOnDeepfakeEthics.pdf',
+  identifiers = $q$SDAIA-P119، الإصدار 2، مايو 2025$q$,
+  notes = concat_ws(' ', notes, $q$REG (2026-11-29): كان الرابط الصفحة الرئيسية لسدايا؛ هذه وثيقة إرشادات التزييف العميق نفسها (إرشادية، غير ملزمة).$q$)
+where id = 'sdaia-deepfakes' and url ~* '^https?://sdaia\\.gov\\.sa/?$';
+
+-- ---- 2. Rules: verification metadata, corrected links, history ------------------------------------------------------
+create or replace function public.reg_apply_rule_source_verification()
+returns integer language plpgsql security definer set search_path = '' as $fn$
+declare
+  _tag constant text := 'migration 20261130130000 (REG, D245+)';
+  _at constant timestamptz := '${VERIFIED_ON}T12:00:00Z';
+  _data constant jsonb := ${sqlDollar("regsrc", JSON.stringify(rows))}::jsonb;
+  e jsonb;
+  r public.rules;
+  _n integer := 0;
+  _url text;
+  _ref text;
+  _cit jsonb;
+  w record;
+begin
+  for e in select value from jsonb_array_elements(_data) loop
+    for r in select * from public.rules x where x.code = e->>'code' and x.${VERSION_FILTER} for update loop
+      continue when exists (select 1 from public.rule_source_verifications h where h.rule_id = r.id and h.recorded_by = _tag
+                            and h.change_kind in ('source_verification', 'url_correction'));
+      _url := case when (e->>'replace_source_url')::boolean and nullif(e->>'verified_url', '') is not null then e->>'verified_url' else r.source_url end;
+      _ref := case when e->>'verification' = 'direct_article_verified' and nullif(trim(e->>'article_ref'), '') is not null
+                   then e->>'article_ref' else r.article_ref end;
+      update public.rules set
+        source_original_url = case when _url is distinct from r.source_url then coalesce(r.source_original_url, r.source_url) else r.source_original_url end,
+        source_url = _url,
+        article_ref = _ref,
+        source_verified_url = nullif(e->>'verified_url', ''),
+        source_title = nullif(e->>'source_title', ''),
+        source_document_page = (e->>'document_page')::integer,
+        source_verification = e->>'verification',
+        source_link_status = e->>'link_status',
+        source_verified_at = _at,
+        source_effective_date = (e->>'effective_date')::date,
+        source_version = coalesce(nullif(e->>'source_version', ''), r.source_version),
+        source_date = coalesce(nullif(e->>'source_date', ''), r.source_date),
+        source_evidence = nullif(e->>'evidence', ''),
+        source_verification_notes = nullif(e->>'notes', ''),
+        source_advisory_candidate = coalesce((e->>'advisory_eligible')::boolean, false)
+      where id = r.id;
+      insert into public.rule_source_verifications (rule_id, rule_code, rulebook_version_id, recorded_at, recorded_by, batch, change_kind,
+        verification, link_status, legal_review, original_url, verified_url, previous_source_url, source_url, source_title, article_ref,
+        previous_article_ref, document_page, effective_date, source_version, previous_review_state, review_state, evidence, notes, action,
+        advisory_eligible)
+      values (r.id, r.code, r.rulebook_version_id, _at, _tag, e->>'batch',
+        case when _url is distinct from r.source_url then 'url_correction' else 'source_verification' end,
+        e->>'verification', e->>'link_status', e->>'legal_review', nullif(e->>'original_url', ''), nullif(e->>'verified_url', ''),
+        r.source_url, _url, nullif(e->>'source_title', ''), _ref, r.article_ref, (e->>'document_page')::integer, (e->>'effective_date')::date,
+        nullif(e->>'source_version', ''), r.review_state, r.review_state, nullif(e->>'evidence', ''), nullif(e->>'notes', ''), e->>'action',
+        coalesce((e->>'advisory_eligible')::boolean, false));
+      _n := _n + 1;
+    end loop;
+  end loop;
+
+  -- D246: advisory -> draft (never the other way). A rule that is no longer advisory is left alone.
+  for w in
+    select x.id, x.code, x.rulebook_version_id, v.why from public.rules x
+    join (values
+${withdraw}
+    ) as v(code, why) on v.code = x.code
+    where x.review_state = 'advisory' and x.${VERSION_FILTER}
+  loop
+    update public.rules set review_state = 'draft',
+      change_reason = 'D246 (2026-11-30): أُعيدت من «استشارية» إلى «مسودة» بعد التحقق من المصدر الرسمي: ' || w.why
+        || '. لا يمكن الحكم على المعيار من محتوى الإعلان وحده. ليست مراجعة قانونية.'
+    where id = w.id;
+    insert into public.rule_source_verifications (rule_id, rule_code, rulebook_version_id, recorded_at, recorded_by, batch, change_kind,
+      verification, legal_review, source_url, article_ref, previous_review_state, review_state, notes, action, advisory_eligible)
+    select w.id, w.code, w.rulebook_version_id, _at, _tag, 'financial', 'advisory_withdrawn', x.source_verification, 'pending',
+      x.source_url, x.article_ref, 'advisory', 'draft', 'D246: ' || w.why, 'flagged', false
+    from public.rules x where x.id = w.id;
+  end loop;
+
+  -- Outdated finance-companies citation (Art. 86 of the 2013 regulation) -> Art. 90 of the current regulation.
+  for r in select * from public.rules x
+      where x.additional_citations @> '[{"source_id": "sama-fc-impl-art86"}]'::jsonb and x.${VERSION_FILTER}
+        and exists (select 1 from public.regulatory_sources s where s.id = 'sama-fc-impl-art90')
+  loop
+    select coalesce(jsonb_agg(case when c->>'source_id' = 'sama-fc-impl-art86'
+                                   then c || jsonb_build_object('source_id', 'sama-fc-impl-art90', 'article_ref', '90') else c end), '[]'::jsonb)
+      into _cit from jsonb_array_elements(r.additional_citations) c;
+    update public.rules set additional_citations = _cit where id = r.id;
+    insert into public.rule_source_verifications (rule_id, rule_code, rulebook_version_id, recorded_at, recorded_by, batch, change_kind,
+      verification, legal_review, source_url, article_ref, previous_review_state, review_state, previous_additional_citations, notes, action)
+    values (r.id, r.code, r.rulebook_version_id, _at, _tag, 'financial', 'citation_superseded', 'outdated_superseded', 'pending',
+      'https://rulebook.sama.gov.sa/ar/node/10698', '90', r.review_state, r.review_state, r.additional_citations,
+      $q$الاستشهاد الإضافي بالمادة 86 من لائحة 2013 (غير سارية) استُبدل بالمادة 90 من اللائحة التنفيذية الحالية 179/م ش ت.$q$, 'corrected');
+  end loop;
+  return _n;
+end $fn$;
+revoke all on function public.reg_apply_rule_source_verification() from public, anon, authenticated;
+grant execute on function public.reg_apply_rule_source_verification() to service_role;
+
+select public.reg_apply_rule_source_verification();
+`;
+}
+
+async function emitMigration(argv) {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  let out = path.join(root, "backend/supabase/migrations/20261130130000_v2_rule_source_data.sql");
+  const inputs = [];
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === "--out") out = argv[++i];
+    else if (argv[i] === "--input") inputs.push(argv[++i]);
+    else throw new Error(`unknown argument ${argv[i]}`);
+  }
+  if (!inputs.length) {
+    const dir = path.join(root, "docs/transformation/regsrc");
+    for (const f of fs.readdirSync(dir).filter((x) => x.endsWith(".json")).sort()) inputs.push(path.join(dir, f));
+  }
+  const batches = inputs.map((f) => ({ batch: path.basename(f, ".json"), rows: JSON.parse(fs.readFileSync(f, "utf8")) }));
+  const rows = buildMigrationRows(batches);
+  const rel = inputs.map((f) => path.relative(root, path.resolve(f)).replace(/\\/g, "/"));
+  fs.writeFileSync(out, renderDataMigration(rows, rel));
+  console.error(`wrote ${out} (${rows.length} rules)`);
+}
+
 const invokedDirectly =
   process.argv[1] &&
   import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
 if (invokedDirectly) {
-  main().catch((e) => {
+  const run =
+    process.argv[2] === "emit-migration" ? emitMigration(process.argv.slice(3)) : main();
+  run.catch((e) => {
     console.error(e);
     process.exit(1);
   });
