@@ -62,7 +62,31 @@ Latest owner videos on iso (`35e89189…`, `95e9b937…`, `4a1a0dc1…`, `bf1797
 - live-verify.ts: cumulative prior spend (results/live/*.json, conservative) counts against the US$5 cap;
   V01–V13 video cases through `runTranscription` (dry run wired OK).
 
-## Next
+- Owner's stored videos inspected server-side, no AI (`e2e-video-iso.mjs --inspect`): 35e89189 WAV valid
+  15.1 s, peak -7.6 dBFS, MP4 has an audio stream; 4a1a0dc1 WAV 76.1 s, peak -7.6 dBFS, audio stream. Extraction
+  was fine; the audio was simply never transcribed (test engine).
+- Live V-cases (harness, results/live/live-verify-2026-11-29T19-29-26-387Z.json + …19-30-21-527Z.json):
+  V01–V11 + V12/V13 verified (V08 deterministic). Gemini 3.6 Flash was overloaded / out of quota all evening;
+  Gemini 3.1 Flash-Lite (alternative) answered every Gemini case; Whisper fallback (V10) and Whisper on MP4
+  (V13) OK; Gemini read the QuickTime container as video/mov (V12). Spend $0.00654 + $0.00215.
+- Iso E2E real AI (839af7e5, slimming-tea-ar.webm uploaded through /new): Gemini 3.6 overloaded → Flash-Lite
+  timed out → Whisper transcribed (3 timed segments, transcripts row `openai:whisper-1`); report: panel open,
+  RTL, 3 lines, seek to 8.2 s works, no «no speech»; COM-01 on the spoken claim at 8.2 s; coverage complete;
+  run cost $0.03179 (recorded in results/live/external-iso-e2e-2026-11-29T19-38Z.json).
+- Iso stack restored to test mode (keys blank, SALEEM_TEST_PROVIDER=deterministic); :3200 → 200. Test-mode
+  E2E (herbal clip): state not_performed_test_mode, coverage partial, status review, report shows the test-mode
+  banner + note, never «no speech», cost 0.
+- Full suites: backend 29 files / 400 passed (31 skipped); frontend 46 files / 264 passed; deno check all
+  functions clean; frontend tsc clean.
+- Cumulative live spend: $0.1730 (before) + $0.00869 (harness) + $0.03179 (iso E2E) = $0.2135 of $5.
 
-1. Live V-run results → notes. 2. Iso stack real-AI E2E (record its spend as results/live/external-*.json).
-3. Restore test mode, confirm :3200 loads.
+## Open items / limitations
+
+- Gemini inline limit 8 MiB: a MOV over 8 MiB whose audio the browser cannot decode has no reader (Whisper does
+  not take QuickTime) → `provider_failed`, honestly reported. Files API upload would close this.
+- The browser WAV/probe are uploader-produced; the server now checks them, but a forged loud WAV with different
+  speech than the video is still trusted (cross-check against the original would double the transcription cost).
+- Coverage chip label for every unassessed state is the existing «تعذّر تفريغ الكلام»; the precise state is in
+  the transcript note. Coordinator may add `report2.*` labels if wanted.
+- Non-video test-mode runs still show the deterministic engine's «passed» model rules, under the test-mode banner.
+- QA e2e expectations: videos in test mode are now `review` (coverage partial), not `ready`.
