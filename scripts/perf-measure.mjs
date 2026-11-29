@@ -5,7 +5,7 @@
 // --throttle adds a throttled pass (CDP: 150 ms RTT, 1.6 Mbit/s down, 750 kbit/s up, 4x CPU) for the public pages
 // and the owner demo login. All numbers are localhost numbers.
 import { chromium } from "@playwright/test";
-import { writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 
 const argv = process.argv.slice(2);
@@ -46,10 +46,11 @@ function tracker(page) {
   let inflight = 0;
   let last = Date.now();
   const log = [];
+  let t0 = Date.now();
   page.on("request", (r) => {
     inflight++;
     last = Date.now();
-    log.push({ url: r.url(), type: r.resourceType(), method: r.method(), body: r.method() === "GET" ? "" : (r.postData() ?? "") });
+    log.push({ url: r.url(), type: r.resourceType(), method: r.method(), body: r.method() === "GET" ? "" : (r.postData() ?? ""), at: Date.now() - t0 });
   });
   const done = () => {
     inflight = Math.max(0, inflight - 1);
@@ -59,7 +60,10 @@ function tracker(page) {
   page.on("requestfailed", done);
   return {
     log,
-    reset: () => log.splice(0),
+    reset: () => {
+      log.splice(0);
+      t0 = Date.now();
+    },
     /** Time of the last network activity once the page has been quiet for `quiet` ms (never before `since`). */
     async settled(quiet = 400, timeout = 20000, since = Date.now()) {
       const t0 = Date.now();
@@ -87,7 +91,7 @@ const apiPaths = (log) =>
       const u = new URL(r.url);
       const sel = u.searchParams.get("select");
       const filters = [...u.searchParams.keys()].filter((k) => !["select", "apikey", "order", "limit", "offset"].includes(k));
-      return `${r.method} ${u.pathname.replace(/^\/(rest|functions|auth|storage)\/v1/, "$1")}${filters.length ? `?${filters.join(",")}` : ""}${sel && sel.length < 60 ? ` [${sel}]` : ""}`;
+      return `+${r.at} ${r.method} ${u.pathname.replace(/^\/(rest|functions|auth|storage)\/v1/, "$1")}${filters.length ? `?${filters.join(",")}` : ""}${sel && sel.length < 60 ? ` [${sel}]` : ""}`;
     });
 
 const OBSERVERS = () => {
@@ -134,6 +138,8 @@ async function coldLoad(browser, path, { throttled = false, extra } = {}) {
   await page.goto(base + path, { waitUntil: "domcontentloaded", timeout: 60000 });
   let extraMs = {};
   if (extra) extraMs = await extra(page, t0);
+  // The SPA must have mounted (a settled network alone is not enough on a throttled CPU).
+  await page.waitForFunction(() => window.__mounted != null, null, { timeout: throttled ? 60000 : 20000 }).catch(() => {});
   const settledAt = await tr.settled(throttled ? 800 : 400, throttled ? 60000 : 20000);
   await page.waitForTimeout(300); // let late layout shifts land
   const m = await page.evaluate(() => {
@@ -147,9 +153,12 @@ async function coldLoad(browser, path, { throttled = false, extra } = {}) {
       app_mounted_ms: window.__mounted == null ? null : Math.round(window.__mounted),
       cls: Number(window.__cls.toFixed(4)),
       shifts: window.__shifts.sort((a, b) => b.v - a.v).slice(0, 5),
+      // i18n keys looked up before the app part of the dictionary arrived (PERF split; should stay 0 on public pages)
+      i18n_early: [...new Set(window.__saleemI18nEarly ?? [])],
     };
   });
-  const { shifts, ...metrics } = m;
+  const { shifts, i18n_early, ...metrics } = m;
+  metrics.i18n_early_keys = i18n_early.length;
   const res = {
     ...metrics,
     ...extraMs,
@@ -159,7 +168,7 @@ async function coldLoad(browser, path, { throttled = false, extra } = {}) {
     js_gzip_kb: Math.round(scripts.reduce((a, s) => a + s.gzip, 0) / 1024),
     requests: tr.log.length,
     ...apiStats(tr.log),
-    _diag: { shifts, scripts: scripts.map((s) => `${s.file} ${Math.round(s.raw / 1024)}K/${Math.round(s.gzip / 1024)}Kgz`), api: apiPaths(tr.log) },
+    _diag: { shifts, i18n_early, scripts: scripts.map((s) => `${s.file} ${Math.round(s.raw / 1024)}K/${Math.round(s.gzip / 1024)}Kgz`), api: apiPaths(tr.log) },
   };
   await ctx.close();
   return res;
@@ -171,6 +180,16 @@ const loginExtra = async (page, t0) => {
   return { demo_ready_ms: Date.now() - t0 };
 };
 
+/** The page's main content is rendered: no route-pending skeleton, no skeleton blocks, no aria-busy region. */
+const contentReady = (page, timeout = 15000) =>
+  page
+    .waitForFunction(() => {
+      const m = document.querySelector("main#main");
+      return Boolean(m) && m.textContent.trim().length > 40 && !m.querySelector("[aria-busy=true], [class*=skeleton-pulse], .animate-pulse, [data-testid=route-pending]");
+    }, null, { timeout, polling: 25 })
+    .then(() => true)
+    .catch(() => false);
+
 async function step(page, tr, name, act, { waitUrl = true, timeout = 20000 } = {}) {
   tr.reset();
   const before = page.url();
@@ -181,8 +200,10 @@ async function step(page, tr, name, act, { waitUrl = true, timeout = 20000 } = {
     await page.waitForFunction((x) => location.href !== x, before, { timeout: 10000 }).catch(() => {});
     u = Date.now();
   }
-  const s = await tr.settled(400, timeout, u ?? c0);
-  return { name, url_ms: u ? u - c0 : null, settle_ms: s - c0, ...apiStats(tr.log), _api: apiPaths(tr.log), _url: page.url().replace(base, "") };
+  const ok = await contentReady(page);
+  const r = Date.now();
+  const s = await tr.settled(500, timeout, r);
+  return { name, url_ms: u ? u - c0 : null, ready_ms: r - c0, ...(ok ? {} : { stuck: 1 }), settle_ms: s - c0, ...apiStats(tr.log), _api: apiPaths(tr.log), _url: page.url().replace(base, "") };
 }
 
 async function demoLogin(page, tr, persona) {
@@ -201,15 +222,10 @@ async function demoLogin(page, tr, persona) {
   await page.waitForURL(/\/(dashboard|welcome|promotions)/, { timeout: 30000 });
   const urlAt = Date.now();
   // "Home visible": the dashboard's main content rendered (not a skeleton / spinner).
-  await page
-    .waitForFunction(() => {
-      const m = document.querySelector("main#main");
-      return m && m.textContent.trim().length > 40 && !m.querySelector("[aria-busy=true], [class*=skeleton-pulse], .animate-pulse");
-    }, null, { timeout: 30000 })
-    .catch(() => {});
+  const ok = await contentReady(page);
   const homeAt = Date.now();
-  const settledAt = await tr.settled(400, 20000, urlAt);
-  return { login_to_url_ms: urlAt - t0, login_to_home_ms: homeAt - t0, login_to_usable_ms: settledAt - t0, ...apiStats(tr.log), _api: apiPaths(tr.log) };
+  const settledAt = await tr.settled(500, 20000, homeAt);
+  return { login_to_url_ms: urlAt - t0, login_to_home_ms: homeAt - t0, ...(ok ? {} : { stuck: 1 }), login_to_usable_ms: settledAt - t0, ...apiStats(tr.log), _api: apiPaths(tr.log) };
 }
 
 const NAV = {
@@ -249,7 +265,12 @@ async function journey(browser, persona, { throttled = false, short = false } = 
     // Ads list → a report.
     await clickNav(page, "promotions");
     await tr.settled();
-    const rep = page.locator('main a[href^="/checks/"]').first();
+    // The first advertisement / check opened from the list (its report).
+    const href = await page
+      .waitForFunction(() => [...document.querySelectorAll("main a[href]")].map((x) => x.getAttribute("href")).find((h) => /^[/](checks|promotions)[/][0-9a-f-]{36}/.test(h)) ?? null, null, { timeout: 8000 })
+      .then((h) => h.jsonValue())
+      .catch(() => null);
+    const rep = page.locator(`main a[href="${href}"]`).first();
     if (await rep.isVisible({ timeout: 5000 }).catch(() => false))
       steps["report-open"] = await step(page, tr, "report-open", () => rep.click(), { timeout: 30000 });
     else steps["report-open"] = { missing: true };
@@ -275,20 +296,21 @@ async function journey(browser, persona, { throttled = false, short = false } = 
         tr.reset();
         const c0 = Date.now();
         await target.click();
-        // Done once the shell shows the other persona's workspace and its home has content.
+        // Done once the shell shows the other persona's workspace and its home has content (15 s cap = stuck).
         await page
           .waitForFunction((l) => {
             const s = document.querySelector("[data-testid=workspace-switcher], [data-testid=workspace-pill]");
-            const m = document.querySelector("main#main");
-            return s && s.getAttribute("aria-label") !== l && m && m.textContent.trim().length > 40 && !m.querySelector("[aria-busy=true], [class*=skeleton-pulse], .animate-pulse");
-          }, label, { timeout: 30000 })
+            return s && s.getAttribute("aria-label") !== l;
+          }, label, { timeout: 15000 })
           .catch(() => {});
+        const ok = await contentReady(page, 15000);
         const homeAt = Date.now();
-        const s = await tr.settled(400, 20000, c0);
-        steps["account-switch"] = { name: `to ${SWITCH_TO[persona]}`, home_ms: homeAt - c0, settle_ms: s - c0, ...apiStats(tr.log), _api: apiPaths(tr.log), _url: page.url().replace(base, "") };
+        const s = await tr.settled(500, 20000, homeAt);
+        steps["account-switch"] = { name: `to ${SWITCH_TO[persona]}`, home_ms: homeAt - c0, ...(ok ? {} : { stuck: 1 }), settle_ms: s - c0, ...apiStats(tr.log), _api: apiPaths(tr.log), _url: page.url().replace(base, "") };
       } else steps["account-switch"] = { missing: true };
     }
   }
+  steps["i18n-early"] = { keys: await page.evaluate(() => [...new Set(window.__saleemI18nEarly ?? [])]).catch(() => []) };
   await ctx.close();
   return { login, steps };
 }
@@ -297,10 +319,17 @@ function summariseJourneys(rs) {
   const ok = rs.filter((r) => !r.error);
   const login = medianObj(ok.map((r) => r.login));
   login._api = ok[0]?.login._api;
+  login._runs = ok.map((r) => [r.login.login_to_home_ms, r.login.login_to_usable_ms, r.login.api_requests, r.login.duplicate_api_requests, r.login.stuck ? "stuck" : ""].join("/"));
   const steps = {};
   for (const k of Object.keys(ok[0]?.steps ?? {})) {
+    if (k === "i18n-early") {
+      steps[k] = { keys: [...new Set(ok.flatMap((r) => r.steps[k]?.keys ?? []))] };
+      continue;
+    }
     const xs = ok.map((r) => r.steps[k]).filter((x) => x && !x.missing);
-    steps[k] = xs.length ? { ...medianObj(xs), _api: xs[0]._api, _url: xs[0]._url } : { missing: true };
+    steps[k] = xs.length
+      ? { ...medianObj(xs), _runs: xs.map((x) => [x.ready_ms ?? x.home_ms ?? null, x.settle_ms, x.api_requests, x.duplicate_api_requests, x.stuck ? "stuck" : ""].join("/")), _api: xs[0]._api, _url: xs[0]._url }
+      : { missing: true };
   }
   return { login, steps, failures: rs.length - ok.length, errors: rs.filter((r) => r.error).map((r) => r.error) };
 }
@@ -349,5 +378,11 @@ if (THROTTLE && only.includes("throttled")) {
 }
 
 await browser.close();
-writeFileSync(out, JSON.stringify(result, null, 2));
+// --only=…: merge the measured sections into an existing result file (the others are kept).
+if (flags.some((x) => x.startsWith("--only=")) && existsSync(out)) {
+  const prev = JSON.parse(readFileSync(out, "utf8"));
+  for (const k of ["pages", "journeys", "throttled"]) if (Object.keys(result[k]).length) prev[k] = result[k];
+  prev.merged_at = result.at;
+  writeFileSync(out, JSON.stringify(prev, null, 2));
+} else writeFileSync(out, JSON.stringify(result, null, 2));
 console.log(`wrote ${out}`);
