@@ -1,20 +1,5 @@
 {
   "me": {
-    "nav": {
-      "dashboard": "Home",
-      "new": "Check an ad",
-      "promotions": "My ads & results",
-      "studio": "SALEEM Studio",
-      "ask": "Ask SALEEM",
-      "rules": "Rulebook",
-      "billing": "My plan & usage",
-      "settings": "Settings",
-      "group": {
-        "personal": "My space",
-        "personalTools": "SALEEM tools",
-        "personalAccount": "Account"
-      }
-    },
     "loop": {
       "label": "Your ad's journey in SALEEM",
       "check": "Check",
@@ -140,7 +125,8 @@
         "saveVideoBody": "The corrected video is saved as a new version and checked right away. The original video stays as it is.",
         "save": "Save and re-check",
         "saveVideo": "Save video and re-check"
-      }
+      },
+      "forAd": "Ad:"
     },
     "ask": {
       "subtitle": "Quick answers about Saudi advertising rules, each with its source.",
@@ -151,6 +137,50 @@
       "thinking": "SALEEM is searching the verified rules…",
       "sources": "Sources ({n})",
       "mark": "S"
+    },
+    "studio": {
+      "subtitle": "Build an ad from your product details step by step: a script split into scenes, a voice-over and a video from your photos. It is checked before it is saved.",
+      "stepOf": "Step {n} of {total}",
+      "out": {
+        "script": {
+          "title": "A script in scenes",
+          "body": "Written from your product's verified benefits, and yours to edit."
+        },
+        "voice": {
+          "title": "A voice-over",
+          "body": "An Arabic or English voice made on your device, or record your own."
+        },
+        "video": {
+          "title": "A ready-to-post video",
+          "body": "Scenes from your photos and logo, saved as an ad and checked automatically."
+        }
+      }
+    },
+    "settings": {
+      "body": "Your profile, plan and preferences in one place.",
+      "you": "Your profile",
+      "youBody": "Your name appears in your space and reports. A Mawthooq licence number is added to your checks automatically.",
+      "nameHint": "Shown only to you, in your space and reports.",
+      "planBody": "Your usage this month. Change plan or see invoices from the plan page.",
+      "account": "Your account",
+      "accountBody": "Password and a copy of your data."
+    },
+    "ad": {
+      "leadFix": "The check found issues to address before publishing",
+      "leadReady": "No findings in this ad's latest check",
+      "leadFailed": "The check could not finish. Try again.",
+      "leadRunning": "Your ad is being checked",
+      "fix": "Fix the ad"
+    },
+    "archive": {
+      "body": "Published clips before you knew the rules? Upload them in one batch and SALEEM shows which may need a second look, including anything that could affect your Mawthooq licence renewal.",
+      "drop": "Drag your clips here or choose them",
+      "dropHint": "Video only · up to {max} clips per batch",
+      "remove": "Remove",
+      "settings": "Clip settings",
+      "paid": "paid",
+      "startEmpty": "Add clips to start",
+      "emptyBody": "Every batch you check appears here, with how many clips need a second look."
     }
   }
 }

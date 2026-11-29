@@ -9,6 +9,8 @@ import { flagOn } from "@/lib/api/flows";
 import { useOrgSettings } from "@/lib/api/promotions";
 import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
+import { MobileActionBar } from "@/components/layout/SiteShell";
+import { useIsMobile } from "@/features/personal/creator";
 
 interface AskSource {
   kind: string;
@@ -77,6 +79,7 @@ function Cited({ text, turn, max }: { text: string; turn: number; max: number })
 export function AskPage() {
   const { t, lang } = useI18n();
   const picker = useOrgPicker();
+  const mobile = useIsMobile();
   const personal = picker.mode === "personal";
   const settings = useOrgSettings(picker.orgId || null);
   const [q, setQ] = useState("");
@@ -115,6 +118,51 @@ export function AskPage() {
   const display = lang === "ar" ? "font-display" : "tracking-tight";
   const last = turns[turns.length - 1];
 
+  const composer = (
+    <form
+      className={cn("flex flex-col gap-2", !mobile && "sticky bottom-3 z-10")}
+      onSubmit={(e) => {
+        e.preventDefault();
+        send();
+      }}
+    >
+      <div className="flex items-end gap-2 rounded-[22px] border border-border-strong bg-surface p-2 shadow-[0_16px_36px_-22px_rgb(7_33_26/0.45)] focus-within:border-green">
+        <label htmlFor="ask-input" className="sr-only">
+          {t("ask.question")}
+        </label>
+        <textarea
+          id="ask-input"
+          rows={1}
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              send();
+            }
+          }}
+          placeholder={t("me.ask.placeholder")}
+          dir="auto"
+          maxLength={500}
+          className="max-h-40 min-h-11 flex-1 resize-none bg-transparent px-3 py-2.5 text-base leading-relaxed text-fg outline-none placeholder:text-fg-muted [field-sizing:content]"
+        />
+        <button
+          type="submit"
+          disabled={q.trim().length < 3 || ask.isPending}
+          aria-label={t("ask.send")}
+          aria-busy={ask.isPending || undefined}
+          className="grid size-11 shrink-0 place-items-center rounded-full bg-green text-white transition-colors hover:bg-green-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green disabled:bg-line disabled:text-fg-muted"
+          data-testid="ask-send"
+        >
+          {ask.isPending ? (
+            <Spinner className="size-4" />
+          ) : (
+            <ArrowUp aria-hidden="true" className="size-5" />
+          )}
+        </button>
+      </div>
+    </form>
+  );
   return (
     <Page narrow className="flex min-h-[calc(100dvh-8rem)] flex-col gap-6">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -229,58 +277,16 @@ export function AskPage() {
             <div ref={endRef} />
           </div>
 
-          <form
-            className="sticky bottom-3 z-10 flex flex-col gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              send();
-            }}
-          >
-            <div className="flex items-end gap-2 rounded-[22px] border border-border-strong bg-surface p-2 shadow-[0_16px_36px_-22px_rgb(7_33_26/0.45)] focus-within:border-green">
-              <label htmlFor="ask-input" className="sr-only">
-                {t("ask.question")}
-              </label>
-              <textarea
-                id="ask-input"
-                rows={1}
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                    e.preventDefault();
-                    send();
-                  }
-                }}
-                placeholder={t("me.ask.placeholder")}
-                dir="auto"
-                maxLength={500}
-                className="max-h-40 min-h-11 flex-1 resize-none bg-transparent px-3 py-2.5 text-base leading-relaxed text-fg outline-none placeholder:text-fg-muted [field-sizing:content]"
-              />
-              <button
-                type="submit"
-                disabled={q.trim().length < 3 || ask.isPending}
-                aria-label={t("ask.send")}
-                aria-busy={ask.isPending || undefined}
-                className="grid size-11 shrink-0 place-items-center rounded-full bg-green text-white transition-colors hover:bg-green-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green disabled:bg-line disabled:text-fg-muted"
-                data-testid="ask-send"
-              >
-                {ask.isPending ? (
-                  <Spinner className="size-4" />
-                ) : (
-                  <ArrowUp aria-hidden="true" className="size-5" />
-                )}
-              </button>
-            </div>
-            {personal && (
-              <p
-                className="flex items-start gap-1.5 px-2 text-xs leading-relaxed text-fg-muted"
-                data-testid="ask-personal-scope"
-              >
-                <Info aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-                {t("personalAsk.scope")}
-              </p>
-            )}
-          </form>
+          {mobile ? <MobileActionBar>{composer}</MobileActionBar> : composer}
+          {personal && (
+            <p
+              className="flex items-start gap-1.5 px-2 text-xs leading-relaxed text-fg-muted"
+              data-testid="ask-personal-scope"
+            >
+              <Info aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+              {t("personalAsk.scope")}
+            </p>
+          )}
         </>
       )}
     </Page>

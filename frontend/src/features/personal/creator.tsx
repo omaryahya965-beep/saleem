@@ -14,7 +14,7 @@ import {
   Sparkles,
   Wand2,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Skeleton, StatusChip, toast } from "@/components/ui";
 import { useI18n, type TKey } from "@/i18n";
 import { retrySubmission, startAnalysis, triggerAnalysis } from "@/lib/api/data";
@@ -419,4 +419,19 @@ export function PlanSummary({ demo, className }: { demo?: boolean; className?: s
       ) : null}
     </section>
   );
+}
+
+/** True below the shell's desktop breakpoint (768 px), where a page's sticky action belongs in MobileActionBar. */
+export function useIsMobile() {
+  const query = "(max-width: 767px)";
+  const [mobile, setMobile] = useState(() =>
+    typeof window === "undefined" ? false : window.matchMedia(query).matches,
+  );
+  useEffect(() => {
+    const m = window.matchMedia(query);
+    const on = () => setMobile(m.matches);
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, []);
+  return mobile;
 }

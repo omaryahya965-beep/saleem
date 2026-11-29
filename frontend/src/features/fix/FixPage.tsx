@@ -48,7 +48,8 @@ import {
 } from "@/lib/api/fix";
 import { groupFindings, type FindingGroup } from "@/features/reports/grouping";
 import { usePreflightText } from "@/features/review/model";
-import { CreatorLoop } from "@/features/personal/creator";
+import { CreatorLoop, useIsMobile } from "@/features/personal/creator";
+import { MobileActionBar } from "@/components/layout/SiteShell";
 import { cn } from "@/lib/utils";
 import { MediaEditor, type RenderedMedia } from "./MediaEditor";
 
@@ -140,10 +141,10 @@ export function FixPage({ id }: { id: string }) {
         <Link
           to="/promotions/$id"
           params={{ id }}
-          className="inline-flex items-center gap-1.5 self-start rounded-sm text-sm text-fg-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-green"
+          className="inline-flex max-w-full items-center gap-1.5 self-start rounded-full bg-sunken px-3 py-1 text-sm text-fg-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-green"
         >
-          <ArrowLeft aria-hidden="true" className="size-4 ltr:rotate-180" />
-          <bdi className="max-w-[60vw] truncate">{p.title}</bdi>
+          {t("me.fix.forAd")}
+          <bdi className="truncate font-medium text-ink">{p.title}</bdi>
         </Link>
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div className="flex flex-col gap-1.5">
@@ -155,7 +156,7 @@ export function FixPage({ id }: { id: string }) {
             </h1>
             <p className="max-w-2xl text-fg-muted">{t(`me.fix.stage.${stage}` as TKey)}</p>
           </div>
-          <CreatorLoop at="fix" />
+          <CreatorLoop at="fix" className="max-sm:hidden" />
         </div>
       </header>
 
@@ -222,7 +223,7 @@ function IssueSummary({
   return (
     <Panel
       aria-labelledby="fix-issues-title"
-      className="lg:sticky lg:top-24"
+      className="max-lg:order-first lg:sticky lg:top-24"
       data-testid="fix-issues"
     >
       <div className="flex flex-col gap-1">
@@ -686,6 +687,7 @@ function Review({
   const { user } = useAuth();
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const mobile = useIsMobile();
   const errText = usePreflightText();
   const proposal = job.edited_proposal ?? job.proposal!;
   const [caption, setCaption] = useState(proposal.caption);
@@ -896,27 +898,47 @@ function Review({
         />
       )}
 
-      {/* Save bar: the corrected version is saved and checked again in one step. */}
-      <div className="sticky bottom-3 z-10 flex flex-col gap-3 rounded-[20px] border border-border bg-surface/95 p-4 shadow-[0_18px_40px_-20px_rgb(7_33_26/0.45)] backdrop-blur sm:flex-row sm:items-center sm:justify-between sm:px-5">
-        <p className="flex items-start gap-2 text-sm text-ink">
-          <RefreshCw aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-green" />
-          {media ? t("me.fix.review.saveVideoBody") : t("me.fix.review.saveBody")}
-        </p>
-        <div className="flex shrink-0 flex-wrap gap-2">
-          <Button variant="ghost" onClick={onCancel}>
-            {t("fix.review.discard")}
-          </Button>
-          <Button
-            icon={<CircleCheck />}
-            loading={accept.isPending}
-            disabled={job.status !== "ready" || !(caption.trim() || script.trim())}
-            onClick={() => accept.mutate()}
-            data-testid="fix-accept"
-          >
-            {media ? t("me.fix.review.saveVideo") : t("me.fix.review.save")}
-          </Button>
+      {/* Save bar: the corrected version is saved and checked again in one step (the shell's action bar on a phone). */}
+      {mobile ? (
+        <MobileActionBar>
+          <div className="flex items-center gap-2">
+            <Button variant="ghost" size="sm" onClick={onCancel}>
+              {t("fix.review.discard")}
+            </Button>
+            <Button
+              block
+              icon={<CircleCheck />}
+              loading={accept.isPending}
+              disabled={job.status !== "ready" || !(caption.trim() || script.trim())}
+              onClick={() => accept.mutate()}
+              data-testid="fix-accept"
+            >
+              {media ? t("me.fix.review.saveVideo") : t("me.fix.review.save")}
+            </Button>
+          </div>
+        </MobileActionBar>
+      ) : (
+        <div className="sticky bottom-3 z-10 flex flex-col gap-3 rounded-[20px] border border-border bg-surface/95 p-4 shadow-[0_18px_40px_-20px_rgb(7_33_26/0.45)] backdrop-blur sm:flex-row sm:items-center sm:justify-between sm:px-5">
+          <p className="flex items-start gap-2 text-sm text-ink">
+            <RefreshCw aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-green" />
+            {media ? t("me.fix.review.saveVideoBody") : t("me.fix.review.saveBody")}
+          </p>
+          <div className="flex shrink-0 flex-wrap gap-2">
+            <Button variant="ghost" onClick={onCancel}>
+              {t("fix.review.discard")}
+            </Button>
+            <Button
+              icon={<CircleCheck />}
+              loading={accept.isPending}
+              disabled={job.status !== "ready" || !(caption.trim() || script.trim())}
+              onClick={() => accept.mutate()}
+              data-testid="fix-accept"
+            >
+              {media ? t("me.fix.review.saveVideo") : t("me.fix.review.save")}
+            </Button>
+          </div>
         </div>
-      </div>
+      )}
       {job.model && (
         <p className="text-xs text-fg-muted">
           {t("fix.review.meta", {

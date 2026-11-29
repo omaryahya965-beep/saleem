@@ -5,13 +5,15 @@
 // review follow as usual and a generated ad is never approved automatically.
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { Sparkles, Wand2 } from "lucide-react";
+import { Check, Clapperboard, FileText, Mic, Sparkles, Wand2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Badge, Button, Card, Page, PageHeader, toast } from "@/components/ui";
+import { Button, Page, toast } from "@/components/ui";
 import { useI18n, type TKey } from "@/i18n";
 import { useAuth } from "@/lib/api/auth";
 import { cn } from "@/lib/utils";
 import { useOrgPicker } from "@/features/libraries/orgPicker";
+import { MobileActionBar } from "@/components/layout/SiteShell";
+import { useIsMobile } from "@/features/personal/creator";
 import { OrgSelect } from "@/features/libraries/OrgSelect";
 import { getPromotion, useProducts } from "@/lib/api/promotions";
 import {
@@ -39,11 +41,12 @@ const STUDIO_STEPS = [
 type StudioStep = (typeof STUDIO_STEPS)[number];
 
 export function StudioPage() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { user } = useAuth();
   const navigate = useNavigate();
   const search = useSearch({ strict: false }) as { draft?: string; from?: string };
   const picker = useOrgPicker();
+  const mobile = useIsMobile();
   const [draft, setDraft] = useState<StudioDraft | null>(null);
   const [step, setStep] = useState<StudioStep>("brief");
   const [media, setMedia] = useState<StudioMedia>({
@@ -140,26 +143,50 @@ export function StudioPage() {
   );
 
   if (!user) return null;
+  const fresh = !search.draft && !search.from && step === "brief";
+  const display = lang === "ar" ? "font-display" : "tracking-tight";
   return (
-    <Page>
+    <Page className="flex flex-col gap-6 pb-28">
       <div className="flex flex-col gap-6" data-testid="studio">
-        <PageHeader
-          title={t("studio.title")}
-          description={search.from ? t("studio.replacementIntro") : t("studio.subtitle")}
-          actions={
-            <Badge variant="outline">
-              <Sparkles aria-hidden="true" className="me-1 inline size-3.5" />
-              {t("studio.badge")}
-            </Badge>
-          }
-        />
+        <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div className="flex items-start gap-3">
+            <span className="grid size-11 shrink-0 place-items-center rounded-full bg-green-bg text-green">
+              <Sparkles aria-hidden="true" className="size-5" />
+            </span>
+            <div className="flex flex-col gap-1">
+              <h1 className={cn("text-2xl font-bold text-ink sm:text-3xl", display)}>
+                {t("studio.title")}
+              </h1>
+              <p className="max-w-2xl text-fg-muted">
+                {search.from ? t("studio.replacementIntro") : t("me.studio.subtitle")}
+              </p>
+            </div>
+          </div>
+          <span className="self-start rounded-full bg-sunken px-3 py-1.5 text-sm font-medium text-fg-muted tabular-nums sm:self-auto">
+            {t("me.studio.stepOf", { n: idx + 1, total: STUDIO_STEPS.length })}
+          </span>
+        </header>
         {!search.draft && !search.from && <OrgSelect picker={picker} />}
         {!canCreate ? (
-          <Card className="text-fg-muted">{t("studio.notAllowed")}</Card>
+          <div className="rounded-[20px] border border-border bg-surface p-6 text-fg-muted">
+            {t("studio.notAllowed")}
+          </div>
         ) : (
-          <div className="grid gap-6 lg:grid-cols-[15rem_minmax(0,1fr)]">
-            <nav aria-label={t("studio.stepsLabel")} className="lg:sticky lg:top-24 lg:self-start">
-              <ol className="flex gap-1 overflow-x-auto pb-1 lg:flex-col [scrollbar-width:none]">
+          <>
+            {/* Progress: every step at a glance; reachable steps can be revisited. */}
+            <nav aria-label={t("studio.stepsLabel")} className="flex flex-col gap-3">
+              <div className="flex gap-1" aria-hidden="true">
+                {STUDIO_STEPS.map((s, n) => (
+                  <span
+                    key={s}
+                    className={cn(
+                      "h-1.5 flex-1 rounded-full transition-colors",
+                      n < idx ? "bg-green" : n === idx ? "bg-green/60" : "bg-line",
+                    )}
+                  />
+                ))}
+              </div>
+              <ol className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0">
                 {STUDIO_STEPS.map((s, n) => {
                   const reachable = n <= idx || STUDIO_STEPS.slice(0, n).every((x) => ready[x]);
                   return (
@@ -170,19 +197,25 @@ export function StudioPage() {
                         aria-current={s === step ? "step" : undefined}
                         onClick={() => void go(s)}
                         className={cn(
-                          "flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-start text-sm",
+                          "inline-flex h-9 items-center gap-2 rounded-full px-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-green",
                           s === step
                             ? "bg-ink font-medium text-paper"
-                            : "text-fg hover:bg-sunken disabled:text-fg-muted disabled:hover:bg-transparent",
+                            : n < idx
+                              ? "bg-green-bg text-green hover:bg-green/15"
+                              : "text-fg hover:bg-sunken disabled:text-fg-muted/70 disabled:hover:bg-transparent",
                         )}
                       >
                         <span
                           className={cn(
-                            "tabular grid size-6 shrink-0 place-items-center rounded-full text-xs font-bold",
-                            s === step ? "bg-mint text-ink" : "bg-sunken",
+                            "grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-bold tabular-nums",
+                            s === step
+                              ? "bg-mint text-ink"
+                              : n < idx
+                                ? "bg-green text-white"
+                                : "bg-sunken",
                           )}
                         >
-                          {n + 1}
+                          {n < idx ? <Check aria-hidden="true" className="size-3" /> : n + 1}
                         </span>
                         {t(`studio.step.${s}` as TKey)}
                       </button>
@@ -192,8 +225,34 @@ export function StudioPage() {
               </ol>
             </nav>
 
-            <section aria-labelledby="studio-step-title" className="flex min-w-0 flex-col gap-5">
-              <h2 id="studio-step-title" className="text-2xl font-bold">
+            {fresh && (
+              <ul className="grid gap-2 sm:grid-cols-3" data-testid="studio-outputs">
+                {(["script", "voice", "video"] as const).map((k) => (
+                  <li
+                    key={k}
+                    className="flex items-start gap-3 rounded-[16px] border border-border bg-surface p-4"
+                  >
+                    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-green-bg text-green [&_svg]:size-4">
+                      {k === "script" ? <FileText /> : k === "voice" ? <Mic /> : <Clapperboard />}
+                    </span>
+                    <span className="flex flex-col gap-0.5">
+                      <span className="text-sm font-bold text-ink">
+                        {t(`me.studio.out.${k}.title` as TKey)}
+                      </span>
+                      <span className="text-xs leading-relaxed text-fg-muted">
+                        {t(`me.studio.out.${k}.body` as TKey)}
+                      </span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <section
+              aria-labelledby="studio-step-title"
+              className="mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-5"
+            >
+              <h2 id="studio-step-title" className={cn("text-2xl font-bold text-ink", display)}>
                 {t(`studio.step.${step}` as TKey)}
               </h2>
               {step === "brief" && (
@@ -238,10 +297,43 @@ export function StudioPage() {
                 <AcceptStep draft={{ ...draft, brief: local }} media={media} orgId={draft.org_id} />
               )}
               {step === "accept" && !media.rendered && (
-                <Card className="text-fg-muted">{t("studio.renderFirst")}</Card>
+                <div className="rounded-[20px] border border-border bg-surface p-6 text-fg-muted">
+                  {t("studio.renderFirst")}
+                </div>
               )}
+            </section>
 
-              <div className="flex items-center justify-between gap-3 border-t border-border pt-4">
+            {/* The back and the one next step: sticky under the content on desktop, in the shell's mobile action bar on a phone. */}
+            {mobile ? (
+              <MobileActionBar>
+                <div className="flex items-center justify-between gap-3">
+                  {idx > 0 ? (
+                    <Button variant="secondary" onClick={() => void go(STUDIO_STEPS[idx - 1]!)}>
+                      {t("studio.prev")}
+                    </Button>
+                  ) : (
+                    <Button asChild variant="ghost">
+                      <Link to="/new">{t("studio.backToNew")}</Link>
+                    </Button>
+                  )}
+                  {idx < STUDIO_STEPS.length - 1 && (
+                    <Button
+                      icon={idx === 2 ? <Wand2 /> : undefined}
+                      disabled={!ready[step]}
+                      loading={ensure.isPending}
+                      onClick={() => void go(STUDIO_STEPS[idx + 1]!)}
+                      data-testid="studio-next"
+                      className="min-w-0"
+                    >
+                      <span className="truncate">
+                        {t(`studio.next.${STUDIO_STEPS[idx + 1]!}` as TKey)}
+                      </span>
+                    </Button>
+                  )}
+                </div>
+              </MobileActionBar>
+            ) : (
+              <div className="sticky bottom-3 z-10 mx-auto flex w-full max-w-4xl items-center justify-between gap-3 rounded-[20px] border border-border bg-surface/95 p-3 shadow-[0_18px_40px_-22px_rgb(7_33_26/0.45)] backdrop-blur">
                 {idx > 0 ? (
                   <Button variant="secondary" onClick={() => void go(STUDIO_STEPS[idx - 1]!)}>
                     {t("studio.prev")}
@@ -258,13 +350,16 @@ export function StudioPage() {
                     loading={ensure.isPending}
                     onClick={() => void go(STUDIO_STEPS[idx + 1]!)}
                     data-testid="studio-next"
+                    className="min-w-0"
                   >
-                    {t(`studio.next.${STUDIO_STEPS[idx + 1]!}` as TKey)}
+                    <span className="truncate">
+                      {t(`studio.next.${STUDIO_STEPS[idx + 1]!}` as TKey)}
+                    </span>
                   </Button>
                 )}
               </div>
-            </section>
-          </div>
+            )}
+          </>
         )}
         <StudioUnloadGuard active={Boolean(media.rendered) && draft?.status !== "accepted"} />
       </div>

@@ -103,6 +103,9 @@ export function PersonalDashboard({ workspace }: { workspace: PersonalWorkspace 
   const promos = useQuery({
     queryKey: ["personal", "promotions"],
     queryFn: () => listPromotions({ personal: true }),
+    // Follow a running check until it finishes (an in-place re-check starts one).
+    refetchInterval: (q) =>
+      q.state.data?.some((p) => personalResult(p).key === "running") ? 5000 : false,
   });
   const drafts = useQuery({ queryKey: ["personal", "studio-drafts"], queryFn: listDrafts });
   const recheck = useRecheck();
@@ -111,7 +114,7 @@ export function PersonalDashboard({ workspace }: { workspace: PersonalWorkspace 
   const recent = list.slice(0, 5);
   const recentIds = recent.map((p) => p.current?.id).filter((x): x is string => Boolean(x));
   const cards = useQuery({
-    queryKey: ["personal", "version-cards", recentIds],
+    queryKey: ["personal", "version-cards", recentIds, recent.map((p) => p.current?.status)],
     queryFn: () => fetchVersionCards(recentIds),
     enabled: recentIds.length > 0,
   });
@@ -175,7 +178,7 @@ export function PersonalDashboard({ workspace }: { workspace: PersonalWorkspace 
             </div>
             <div className="flex flex-col gap-3 border-t border-white/10 pt-5">
               <p className="text-xs text-white/60">{t("me.home.formats")}</p>
-              <CreatorLoop tone="dark" />
+              <CreatorLoop tone="dark" className="max-sm:hidden" />
             </div>
           </div>
         </section>
@@ -305,11 +308,6 @@ export function PersonalDashboard({ workspace }: { workspace: PersonalWorkspace 
             </ul>
           )}
         </section>
-
-        <p className="flex items-start gap-2 px-1 text-xs leading-relaxed text-fg-muted">
-          <Info aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-          {t("personal.advisory")}
-        </p>
       </div>
 
       {/* Beside: the plan in one number, Studio drafts, and a door to Ask. */}
@@ -363,6 +361,11 @@ export function PersonalDashboard({ workspace }: { workspace: PersonalWorkspace 
           </span>
         </Link>
       </aside>
+
+      <p className="flex items-start gap-2 px-1 text-xs leading-relaxed text-fg-muted lg:col-span-2">
+        <Info aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+        {t("personal.advisory")}
+      </p>
     </Page>
   );
 }

@@ -47,6 +47,9 @@ export function PersonalLibrary() {
   const list = useQuery({
     queryKey: ["personal", "promotions"],
     queryFn: () => listPromotions({ personal: true }),
+    // Follow a running check until it finishes (an in-place re-check starts one).
+    refetchInterval: (q) =>
+      q.state.data?.some((p) => personalResult(p).key === "running") ? 5000 : false,
   });
   const archive = useMutation({
     mutationFn: (id: string) => archivePromotion(id, t("library.archiveReason")),
@@ -71,7 +74,7 @@ export function PersonalLibrary() {
     .map((p) => p.current?.id)
     .filter((x): x is string => Boolean(x));
   const cards = useQuery({
-    queryKey: ["personal", "version-cards", ids],
+    queryKey: ["personal", "version-cards", ids, shown.map((p) => p.current?.status)],
     queryFn: () => fetchVersionCards(ids),
     enabled: ids.length > 0,
   });
