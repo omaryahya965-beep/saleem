@@ -95,11 +95,18 @@
   - AI stream: `0ed0c2c`, see notes/ai.md;
   - DB stream: `e40763f`, see notes/db.md;
   - backend 22 files / 235 tests, pgTAP 31 / 283, DB integration 31 passed.
+- **Done since:**
+  - RB rulebooks (3c88546);
+  - WEB public site and pricing (eb0cc3e, 1abc1bd);
+  - /billing subscriptions with simulated checkout (1f94196);
+  - report outcomes and advisory/evidence badges, error codes, server-enforced enabled roles, upload honesty, audit page and dashboard scoping (d234c92).
 - **Next:**
-  - RB (rulebooks, mostly done; verify + finish);
-  - WEB (public site, pricing, auth screens; barely started);
-  - wave 2 (workspace navigation + role-aware dashboards + subscription pages, reports and analysis flow);
-  - wave 3 (performance, cleanup, QA, documents).
+  - 9-role demo check;
+  - role-aware dashboards review;
+  - performance pass (caching, duplicate requests) and after-measurement;
+  - cleanup (paid eval scripts on the v1 API, OverridesCard, untyped casts);
+  - full gate + e2e;
+  - documents (AI architecture, business model, performance, final report, investor guide, DECISIONS D229–D241).
 - **Isolated stack:** always use  with start/reset (sync rewrites the functions env); seed
   with  after a reset.
 
