@@ -36,3 +36,13 @@ Results (each line written right after its run):
   individual (right home, role chip, allowed/forbidden sidebar entries, every sidebar page opens without error
   state/HTTP ≥ 400/page error, demo chip, role in account menu, reload keeps session, sign-out ends it) and
   switching owner → reviewer → individual → owner from the workspace card. Logins 0.9–1.2 s. Screens in `qa3\personas`.
+- **2. Pricing CTAs** (`scripts/qa-pricing-cta.mjs http://127.0.0.1:4183`, real browser, throw-away `qa-cta-*`
+  users on the iso stack): **9/9 ✓** (first run 8/9: my script did not open «advanced» roles for the owner; fixed).
+  Free → `/login?demo=individual` (individual panel, entry → creator home). Creator monthly / Pro yearly → `/signup?plan=`
+  (plan kept, `entry-plan`) → `/welcome` → `/billing?plan=&interval=` summary → simulated checkout: totals incl. VAT
+  67.85 / 1,713.50 SAR, plan becomes «صانع محتوى» / «احترافي», invoice in history. Team / Business →
+  `intent=business` sign-up → organisation created on `/welcome` → summary 918.85 / 2,863.50 → checkout → «فريق» /
+  «أعمال». Enterprise → `/pricing?audience=business#enterprise`, contract panel in view. Signed in: individual paid
+  CTA → `/billing?plan=` summary, free → `/dashboard`, `/login?plan=` and `/signup?plan=` → order summary; demo owner
+  Team CTA → summary with the seat block (demo org exceeds 5 seats, correct); individual on a business plan →
+  mismatch notice. No HTTP ≥ 400 / page errors. Screens in `qa3\pricing`.
