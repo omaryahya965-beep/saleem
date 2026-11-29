@@ -419,7 +419,7 @@
     "trustAdvisory": "Advisory only",
     "trustAdvisoryBody": "SALEEM helps you comply; it never grants official approval. The final decision is yours.",
     "trustPrivacy": "No surveillance, no sharing",
-    "trustPrivacyBody": "We never send your content to anyone, and we delete media after 24 hours.",
+    "trustPrivacyBody": "Only what the analysis needs is sent to the AI provider, and media is deleted after 24 hours in individual accounts.",
     "trustSources": "Published sources",
     "trustSourcesBody": "Every issue links to a rule and its source, and the full rulebook is open.",
     "trustLimits": "Clear limits",
@@ -836,11 +836,11 @@
       },
       "s5": {
         "h": "Processors and transfers outside the Kingdom",
-        "p": "We use a database hosting provider and an AI model provider to analyze content; processing may occur outside the Kingdom. [List of processors, processing locations and safeguards]."
+        "p": "We use external providers to run the service, and processing may take place outside the Kingdom: Supabase hosts the database and files, Vercel hosts the website, Google (Gemini) is the primary AI provider for content analysis, and OpenAI is the fallback provider when Gemini is unavailable. Only what the analysis needs is sent to them (text, extracted frames and audio). This is a prototype draft; processing locations and contractual safeguards will be completed before a commercial launch."
       },
       "s6": {
-        "h": "No surveillance, no sharing",
-        "p": "We don't sell your data or share it with any regulator or advertiser, and we don't use your content to train models."
+        "h": "Sharing and use",
+        "p": "We don't sell your data or share it with any regulator or advertiser. Your content is processed by the AI providers listed above under their terms; in this prototype some requests may fall under free-tier terms that let the provider use them to improve its services, so do not upload confidential content or sensitive personal data."
       },
       "s7": {
         "h": "Your rights",

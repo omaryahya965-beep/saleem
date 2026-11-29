@@ -17,7 +17,7 @@ import {
   UserRound,
   Wand2,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Spinner } from "@/components/ui";
 import { useI18n, type TKey } from "@/i18n";
 import {
@@ -50,9 +50,22 @@ type Busy = DemoPersona | typeof INDIVIDUAL_DEMO | null;
  * prominent, five more on request); individuals and content creators open a personal workspace that belongs to no
  * organisation. Sessions come from the demo-login broker: no password ever reaches the browser.
  */
-export function DemoRolePicker({ onSignedIn }: { onSignedIn: (to?: string) => void }) {
+export function DemoRolePicker({
+  onSignedIn,
+  initial,
+}: {
+  onSignedIn: (to?: string) => void;
+  /** D238: opened from «جرّب العرض» (?demo=…): "open" focuses the picker, an audience also selects it. */
+  initial?: "open" | Audience;
+}) {
   const { t } = useI18n();
-  const [audience, setAudience] = useState<Audience | null>(null);
+  const [audience, setAudience] = useState<Audience | null>(
+    initial && initial !== "open" ? initial : null,
+  );
+  const sectionRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (initial) sectionRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }, [initial]);
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<string | null>(null);
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -109,7 +122,12 @@ export function DemoRolePicker({ onSignedIn }: { onSignedIn: (to?: string) => vo
   );
 
   return (
-    <section aria-labelledby="demo-roles" data-testid="demo-roles" className="flex flex-col gap-4">
+    <section
+      ref={sectionRef}
+      aria-labelledby="demo-roles"
+      data-testid="demo-roles"
+      className="flex scroll-mt-24 flex-col gap-4"
+    >
       <div>
         <h2 id="demo-roles" className="text-lg font-bold text-fg">
           {t("auth.demo.title")}

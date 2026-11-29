@@ -123,6 +123,8 @@ export async function signUp(
   password: string,
   displayName: string,
   intent: AccountIntent = "personal",
+  /** D238: the plan chosen on /pricing; kept in the metadata so onboarding can offer it (never a charge). */
+  requestedPlan?: string,
 ) {
   const { data, error } = await (
     await sb()
@@ -130,7 +132,11 @@ export async function signUp(
     email,
     password,
     options: {
-      data: { display_name: displayName, account_intent: intent },
+      data: {
+        display_name: displayName,
+        account_intent: intent,
+        ...(requestedPlan ? { requested_plan: requestedPlan } : {}),
+      },
       emailRedirectTo: `${window.location.origin}/welcome`,
     },
   });

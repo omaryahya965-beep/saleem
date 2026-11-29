@@ -1,6 +1,7 @@
-// Public landing page (D206): SALEEM as an advertising creation, correction, compliance and approval workspace.
-// Every capability shown is implemented; upcoming and provider-dependent ones are labelled. No endorsement, customer,
-// statistic or compliance guarantee is claimed. Product visuals use real frames of the fictional Nada Cream ad.
+// Public landing page (D206, D238): what SALEEM is, how it works, who it serves, what it really applies today and what
+// it costs, then the one-click demo. The depth moved to /individuals and /business so the home page stays short.
+// Every capability shown is implemented; no endorsement, customer, statistic or compliance guarantee is claimed.
+// Product visuals use real frames of the fictional Nada Cream ad; coverage and prices are live from the database.
 import { Link } from "@tanstack/react-router";
 import { BadgeCheck, Languages, Layers, ShieldCheck, Timer } from "lucide-react";
 import { useI18n } from "@/i18n";
@@ -9,15 +10,10 @@ import { Container, Eyebrow } from "@/features/public/ui";
 import { cta } from "@/features/public/cta";
 import { HeroStage } from "./HeroStage";
 import { Audiences } from "./Audiences";
-import {
-  BeforeAfter,
-  Capabilities,
-  Collaboration,
-  FinalCta,
-  Journeys,
-  Lifecycle,
-  Trust,
-} from "./sections";
+import { FinalCta, Trust } from "./sections";
+import { HowItWorks } from "./HowItWorks";
+import { CoverageSnapshot } from "./CoverageSnapshot";
+import { PricingTeaser } from "./PricingTeaser";
 
 /** Older public demo (herbal tea) — still reachable at /checks/<id> for existing links. */
 export const DEMO_ID = "d0000000-0000-0000-0000-000000000003";
@@ -50,16 +46,27 @@ export function LandingPage() {
             </h1>
             <p className="max-w-xl text-lg text-cream/80 sm:text-xl">{t("home.hero.body")}</p>
             <div className="flex flex-wrap gap-3">
-              <Link to={startTo} className={cta("gold")}>
-                {t("home.hero.ctaCheck")}
-              </Link>
+              {user ? (
+                <Link to={startTo} className={cta("gold")}>
+                  {t("home.hero.ctaCheck")}
+                </Link>
+              ) : (
+                <Link
+                  to="/login"
+                  search={{ demo: "open" }}
+                  className={cta("gold")}
+                  data-testid="hero-demo"
+                >
+                  {t("web.hero.ctaDemo")}
+                </Link>
+              )}
               <Link to="/sample" className={cta("ghostLight")}>
-                {t("home.hero.ctaSample")}
+                {t("web.hero.ctaSample")}
               </Link>
             </div>
             <p className="flex max-w-xl items-start gap-2 text-sm text-cream/65">
               <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-mint" />
-              {t("home.hero.note")}
+              {user ? t("home.hero.note") : t("web.hero.demoNote")}
             </p>
           </div>
           <HeroStage />
@@ -77,12 +84,10 @@ export function LandingPage() {
           </Container>
         </div>
       </section>
+      <HowItWorks />
       <Audiences signedIn={Boolean(user)} />
-      <Journeys startTo={startTo} />
-      <BeforeAfter />
-      <Lifecycle />
-      <Capabilities />
-      <Collaboration />
+      <CoverageSnapshot />
+      <PricingTeaser />
       <Trust />
       <FinalCta startTo={startTo} signedIn={Boolean(user)} />
     </div>

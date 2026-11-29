@@ -72,7 +72,7 @@ const linkCls = "font-medium text-green underline-offset-4 hover:underline";
 export function LoginPage() {
   const { t, lang } = useI18n();
   const navigate = useNavigate();
-  const { redirect } = useSearch({ from: "/_app/login" });
+  const { redirect, demo } = useSearch({ from: "/_app/login" });
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [fieldErr, setFieldErr] = useState<{ email?: string; password?: string }>({});
@@ -173,7 +173,7 @@ export function LoginPage() {
           {footer}
         </div>
         <Card className="sm:p-8">
-          <DemoRolePicker onSignedIn={done} />
+          <DemoRolePicker onSignedIn={done} initial={demo} />
         </Card>
       </div>
     </div>
@@ -183,6 +183,7 @@ export function LoginPage() {
 export function SignupPage() {
   const { t } = useI18n();
   const navigate = useNavigate();
+  const search = useSearch({ from: "/_app/signup" });
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -192,7 +193,9 @@ export function SignupPage() {
   const [error, setError] = useState<AuthErrorKey | null>(null);
   const [busy, setBusy] = useState(false);
   const [sentTo, setSentTo] = useState<string | null>(null);
-  const [intent, setIntent] = useState<AccountIntent>("personal");
+  const [intent, setIntent] = useState<AccountIntent>(
+    search.intent === "business" ? "organization" : "personal",
+  );
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -206,7 +209,13 @@ export function SignupPage() {
     setBusy(true);
     setError(null);
     try {
-      const { needsConfirmation } = await signUp(email.trim(), password, name.trim(), intent);
+      const { needsConfirmation } = await signUp(
+        email.trim(),
+        password,
+        name.trim(),
+        intent,
+        search.plan,
+      );
       if (needsConfirmation) setSentTo(email.trim());
       else void navigate({ to: "/welcome" });
     } catch (err) {

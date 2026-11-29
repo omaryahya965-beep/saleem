@@ -1,1 +1,163 @@
-{ "web": { "_": "\u200b" } }
+{
+  "web": {
+    "nav": {
+      "label": "Main navigation",
+      "individuals": "Individuals",
+      "business": "Business",
+      "pricing": "Pricing",
+      "rules": "Regulations",
+      "login": "Sign in",
+      "demo": "Try the demo",
+      "dashboard": "Dashboard",
+      "menu": "Menu",
+      "close": "Close menu"
+    },
+    "footer": {
+      "product": "Product",
+      "individuals": "For creators and individuals",
+      "business": "For companies and agencies",
+      "pricing": "Pricing and plans",
+      "sample": "Sample report",
+      "rules": "Saudi regulations",
+      "account": "Account",
+      "login": "Sign in",
+      "signup": "Create an account",
+      "demo": "Demo"
+    },
+    "hero": {
+      "ctaDemo": "Try the demo now",
+      "ctaSample": "See a sample report",
+      "demoNote": "No sign-up needed: enter in one click as an individual or as any of the nine company roles."
+    },
+    "how": {
+      "eyebrow": "How it works",
+      "title": "From draft to ready-to-publish in three steps",
+      "body": "Upload the ad as it is. SALEEM reads it, compares it with the regulations and shows you what needs to change.",
+      "upload": {
+        "title": "Upload your ad",
+        "body": "A video, an image, a PDF or the text of a post. SALEEM extracts the speech and the on-screen text automatically."
+      },
+      "analyze": {
+        "title": "SALEEM checks it against the regulations",
+        "body": "It compares the content with the regulators' applied rules and shows every finding with its evidence, timing and source."
+      },
+      "fix": {
+        "title": "Correct it, then publish with confidence",
+        "body": "Clear correction suggestions, then a new check of the new version. In companies the version goes through review and approval."
+      }
+    },
+    "coverage": {
+      "eyebrow": "Regulatory coverage",
+      "title": "What SALEEM applies today, plainly",
+      "body": "Coverage exactly as the checking engine has it now: applied rules, advisory rules that are checked without counting as a legal verdict, and rules not activated yet.",
+      "applied": "Applied",
+      "advisory": "Advisory",
+      "notYet": "Not yet activated",
+      "appliedHint": "Checked in every analysis. The current rules are illustrative, pending legal review.",
+      "advisoryHint": "Checked; their findings show as advisory warnings, never as legal violations.",
+      "notYetHint": "Listed in the rulebook but not checked until they are reviewed.",
+      "more": "Browse the rulebook",
+      "error": "Coverage could not be loaded right now.",
+      "notice": "SALEEM is an assistant, not a regulator; its results do not replace a regulatory review."
+    },
+    "pricingTeaser": {
+      "eyebrow": "Plans",
+      "title": "Start free, pay when you need more",
+      "individual": "For individuals: a free plan, then paid plans from SAR {price} a month.",
+      "business": "For companies: team plans from SAR {price} a month, with review and approval workflows.",
+      "cta": "Compare plans"
+    },
+    "pricing": {
+      "eyebrow": "Pricing",
+      "title": "A plan for the way you work",
+      "body": "Every plan checks text, images, video and PDFs and gives detailed reports. Plans differ in monthly checks, correction tools and teamwork.",
+      "tabs": {
+        "label": "Account type",
+        "individual": "Individuals",
+        "business": "Companies"
+      },
+      "interval": {
+        "label": "Billing period",
+        "month": "Monthly",
+        "year": "Yearly",
+        "save": "Two months free"
+      },
+      "perMonth": "SAR / month",
+      "perYear": "SAR / year",
+      "free": "Free",
+      "custom": "Custom",
+      "vat": "Prices are in Saudi riyals and exclude 15% VAT.",
+      "seatsOne": "One user",
+      "seats": "Up to {n} users",
+      "seatsCustom": "Users by agreement",
+      "popular": "Best fit",
+      "limits": {
+        "analysis": "{n} ad checks a month",
+        "ask": "{n} Ask SALEEM questions",
+        "correction": "{n} SALEEM Fix corrections",
+        "script": "{n} Studio scripts",
+        "analysisCustom": "Checks by agreement"
+      },
+      "features": {
+        "fixLimited": "Limited ad corrections",
+        "fix": "Ad corrections with SALEEM Fix",
+        "studioLimited": "Try SALEEM Studio",
+        "studio": "SALEEM Studio for writing ads",
+        "full_history": "Full history of ads and versions",
+        "priority": "Priority processing",
+        "version_compare_export": "Version comparison and report export",
+        "review_workflow": "Review and approval with team roles",
+        "company_rules": "Your own company policies",
+        "partnerLinks": "{n} agency and partner links",
+        "partnerLinksUnlimited": "Unlimited partner links",
+        "api": "API and webhook notifications",
+        "analytics": "Compliance analytics",
+        "risk_acceptance": "Documented risk acceptance",
+        "audit_export": "Audit log export",
+        "sla": "Service level agreement",
+        "dedicated_rule_packs": "Dedicated rule packs"
+      },
+      "cta": {
+        "start": "Start free",
+        "choose": "Choose {plan}",
+        "trial": "Start a 14-day trial",
+        "demo": "Try the demo first",
+        "contact": "Try the company demo"
+      },
+      "contactNote": "Enterprise: pricing and limits by agreement. Try the company demo and request details from your account.",
+      "simulated": "This is a prototype: subscriptions and payment inside the product are simulated. No real money is charged and no card details are requested.",
+      "error": "Plans could not be loaded right now.",
+      "retry": "Try again",
+      "compareTitle": "What differs between plans?",
+      "compareBody": "Monthly checks, correction and Studio tools, teamwork (review, approval, company policies and partners) and API integration."
+    },
+    "individuals": {
+      "eyebrow": "For creators and individuals",
+      "title": "Publish your ad with peace of mind",
+      "body": "Creator, freelance marketer or small shop owner: check your ad before you publish it, understand every finding and fix it in minutes.",
+      "ctaDemo": "Try the creator account",
+      "ctaSignup": "Create a free account",
+      "points": {
+        "disclosure": "Did you disclose the paid ad in the right words and at the right time?",
+        "license": "Are your Mawthooq licence details and the advertiser agreement complete?",
+        "claims": "Does the ad make a medical claim or promise a guaranteed result it cannot prove?",
+        "ai": "Did you use AI in the content without saying so?"
+      },
+      "pointsTitle": "Questions SALEEM answers before you publish"
+    },
+    "business": {
+      "eyebrow": "For companies and agencies",
+      "title": "Advertising compliance in one place for your whole team",
+      "body": "Marketing teams and agencies upload ads, SALEEM checks them, then they go through review and approval with clear roles and an audit trail that cannot be edited.",
+      "ctaDemo": "Try the company demo",
+      "ctaSignup": "Start a team trial",
+      "points": {
+        "roles": "Nine roles: owner, organisation admin, compliance lead, reviewer, legal, marketer, external partner, external reviewer and viewer.",
+        "review": "Review and approval workflows with responses on every finding and conditions before publishing.",
+        "policies": "Your company's own policies are checked alongside the regulations in every analysis.",
+        "audit": "A sealed, chained decision log that can be verified."
+      },
+      "pointsTitle": "What your team gets"
+    }
+  }
+}

@@ -359,12 +359,20 @@ export function SiteShell({ children }: { children: ReactNode }) {
   // D206: the public landing and sample have their own marketing chrome (for visitors and signed-in users alike).
   // D223: a visitor opening the rulebook from the landing page keeps that same chrome (signed-in users see it in
   // the app shell, with their navigation).
+  // D238: the audience pages and pricing are marketing pages too; sign-in, sign-up and password pages use the same
+  // public chrome so a visitor never jumps between two looks before entering the product.
   const publicRulebook = !user && (pathname === "/rules" || pathname.startsWith("/rules/"));
+  const authPage =
+    !user && ["/login", "/signup", "/forgot-password", "/reset-password"].includes(pathname);
   if (
     pathname === "/" ||
     pathname === "/sample" ||
     pathname.startsWith("/sample/") ||
-    publicRulebook
+    pathname === "/pricing" ||
+    pathname === "/individuals" ||
+    pathname === "/business" ||
+    publicRulebook ||
+    authPage
   )
     return <PublicLayout>{children}</PublicLayout>;
 
