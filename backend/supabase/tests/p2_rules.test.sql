@@ -29,8 +29,8 @@ begin
     raise exception 'existing rule changed'; end if;
   if (select pack from public.rules where rulebook_version_id = _v2 and code = 'AI-01') <> 'sa-sdaia-ai' then raise exception 'AI-01 pack'; end if;
   if public.v2_publish_rulebook() <> 51 + 187 then raise exception 'publish not idempotent'; end if;
-  -- Additional citation for finance companies.
-  if (select additional_citations->0->>'source_id' from public.rules where rulebook_version_id = _v2 and code = 'SAMA-ADV-03-8') <> 'sama-fc-impl-art86' then
+  -- Additional citation for finance companies (REG 20261130130000: the 2013 Art. 86 is superseded by Art. 90 of 179/م ش ت).
+  if (select additional_citations->0->>'source_id' from public.rules where rulebook_version_id = _v2 and code = 'SAMA-ADV-03-8') <> 'sama-fc-impl-art90' then
     raise exception 'additional citation missing'; end if;
 end $$;
 
