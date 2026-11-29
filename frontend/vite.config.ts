@@ -42,6 +42,36 @@ function spaFallback(): Plugin {
   };
 }
 
+/** Perf tooling (opt-in): `SALEEM_BUNDLE_REPORT=<file.json> vite build` writes every chunk's size, imports and its
+ *  largest modules, so the chunk graph of a page can be audited (scripts/perf-bundle.mjs). Off by default. */
+function bundleReport(): Plugin {
+  const out = process.env["SALEEM_BUNDLE_REPORT"];
+  return {
+    name: "saleem-bundle-report",
+    apply: "build",
+    generateBundle(_opts, bundle) {
+      if (!out) return;
+      const chunks = Object.values(bundle)
+        .filter((c) => c.type === "chunk")
+        .map((c) => ({
+          file: c.fileName,
+          entry: c.isEntry,
+          bytes: Buffer.byteLength(c.code),
+          imports: c.imports,
+          dynamicImports: c.dynamicImports,
+          modules: Object.entries(c.modules)
+            .map(([id, m]) => ({
+              id: path.relative(__dirname, id).replace(/\\/g, "/"),
+              bytes: m.renderedLength,
+            }))
+            .sort((a, b) => b.bytes - a.bytes)
+            .slice(0, 40),
+        }));
+      fs.writeFileSync(out, JSON.stringify(chunks, null, 1));
+    },
+  };
+}
+
 export default defineConfig({
   envDir: "../backend",
   plugins: [
@@ -55,6 +85,7 @@ export default defineConfig({
     tailwindcss(),
     lowPriorityAppScripts(),
     spaFallback(),
+    bundleReport(),
   ],
   resolve: {
     alias: {
