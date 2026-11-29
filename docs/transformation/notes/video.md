@@ -48,8 +48,21 @@ Latest owner videos on iso (`35e89189…`, `95e9b937…`, `4a1a0dc1…`, `bf1797
   6f77617 regression tests (backend/tests/video-transcription.test.ts, 29 tests) — related backend files 217/217.
 - Note: `_shared/types.ts` got one union member (`speech_not_assessed` review reason).
 
+- bfab9d2 + 0a7c582 frontend: `features/reports/transcription.ts` (state view model, legacy inference: old
+  test-engine runs → «not performed (test mode)»), `TranscriptStatusNote` + rewritten `TranscriptPanel`
+  (open when a transcript exists, RTL list, LTR timestamps that seek, unclear segments marked, state text when
+  empty), test-mode banner in `ReportView`, i18n `flow.transcript.*` (ar/en), `lib/extract.ts` decode timeouts.
+  Frontend tsc clean; 8 related files / 48 tests pass (new `src/test/transcript-states.test.tsx`, 14 tests).
+- 463ec65 `backend/eval/make-video-fixtures.mjs`: fixtures in `D:\saleem-shots\video\fixtures` (manifest.json):
+  app's own extraction in Chromium: clear-speech WAV 414 764 B speech_likely; saudi-dialect 687 404 B
+  speech_likely; music-only 443 564 B no_speech_likely; no-audio: no WAV, probe has_audio=false; silent 192 044 B
+  verdict silent; truncated webm decoded 3.3 s; garbage: no WAV, probe null; saudi.mp4 (H.264/AAC via
+  MediaRecorder) 382 328 B speech_likely. Derived WAVs: speech-music, two-speakers, quiet-speech (-32 dB,
+  probe p95 -43.6 dB, still speech_likely).
+- live-verify.ts: cumulative prior spend (results/live/*.json, conservative) counts against the US$5 cap;
+  V01–V13 video cases through `runTranscription` (dry run wired OK).
+
 ## Next
 
-1. Frontend: report transcript states + test-mode banner (ReportView/MediaPanel), i18n flow module (ar/en),
-   uncertain segments marked, RTL, timestamps seek. Upload: set contentType by extension for originals.
-2. Live verification harness extension (budget: US$4.82 left), fixtures, iso real-AI run, restore test mode.
+1. Live V-run results → notes. 2. Iso stack real-AI E2E (record its spend as results/live/external-*.json).
+3. Restore test mode, confirm :3200 loads.

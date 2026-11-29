@@ -46,6 +46,8 @@ import { ASK_INSTRUCTIONS, groundedAnswer } from "../supabase/functions/_shared/
 import { FIX_INSTRUCTIONS, FIX_SCHEMA, buildFixPrompt, validateFixOutput, type FixInput } from "../supabase/functions/_shared/fix.ts";
 import { STUDIO_INSTRUCTIONS, STUDIO_SCHEMA, buildStudioPrompt, normalizeBrief, validateScript } from "../supabase/functions/_shared/studio.ts";
 import type { SubmissionData, TokenUsage, TranscriptSegment } from "../supabase/functions/_shared/types.ts";
+import { runTranscription } from "../supabase/functions/_shared/pipeline/transcription.ts";
+import type { AudioProbe } from "../supabase/functions/_shared/rules/speech.ts";
 
 // ------------------------------------------------------------------------------------------------- options
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -106,7 +108,7 @@ class Budget {
   admit(worst: number) {
     if (this.stopped) throw new BudgetStop(this.stopped);
     if (this.requests + 1 > MAX_REQUESTS) this.stop(`request cap reached (${MAX_REQUESTS})`);
-    if (this.spentWorst + worst > MAX_USD) this.stop(`next request's worst case $${worst.toFixed(4)} would cross the $${MAX_USD} cap (spent ≤ $${this.spentWorst.toFixed(4)})`);
+    if (PRIOR_USD + this.spentWorst + worst > MAX_USD) this.stop(`next request's worst case $${worst.toFixed(4)} would cross the $${MAX_USD} cap (earlier runs $${PRIOR_USD.toFixed(4)} + this run ≤ $${this.spentWorst.toFixed(4)})`);
     this.requests++;
   }
 
@@ -132,6 +134,30 @@ class Budget {
   }
 }
 const budget = new Budget();
+
+/**
+ * VIDEO stream (2026-11-29): the owner's US$5 is a TOTAL across every live run, so spend already recorded in
+ * results/live/ (earlier harness runs, and external-*.json records of paid runs made outside this process, e.g. the
+ * isolated stack's analyze function) counts against the cap. Conservative totals are used (unknown cost = worst case).
+ */
+function priorSpend(): number {
+  const dir = path.resolve(here, "results/live");
+  if (!fs.existsSync(dir)) return 0;
+  let total = 0;
+  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith(".json") && !x.includes("-dry-"))) {
+    let t: { conservative_cost_usd?: number; actual_cost_usd?: number } | undefined;
+    try {
+      t = (JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")) as { totals?: typeof t }).totals;
+    } catch {
+      throw new Error(`unreadable spend record ${f}: refusing to run without knowing the cumulative spend`);
+    }
+    total += Number(t?.conservative_cost_usd ?? t?.actual_cost_usd ?? 0) || 0;
+  }
+  return Number(total.toFixed(6));
+}
+const PRIOR_USD = priorSpend();
+console.log(`cumulative live spend before this run: $${PRIOR_USD.toFixed(4)} of the $${MAX_USD} cap`);
+if (!DRY && PRIOR_USD >= MAX_USD) throw new Error("the cumulative live budget is exhausted");
 
 // ------------------------------------------------------------------------------------------------- transports
 const textChars = (s: unknown): number => (typeof s === "string" ? s.length : 0);
@@ -630,6 +656,177 @@ await runCase("E5", "Rule testing (try_rule: one internal rule, text only) on Ge
   check(checks, "valid output with a result for INT-NO-BEST", Boolean(res.output) && (DRY || res.output!.rule_results.some((r) => r.rule_code === "INT-NO-BEST")));
 });
 
+// ------------------------------------------------------------------------------------------------- video (V)
+// VIDEO stream (owner's urgent bug, 2026-11-29): the production transcription stage (pipeline/transcription.ts) on
+// synthetic clips built by eval/make-video-fixtures.mjs (the app's own browser extraction ran on each). Every
+// provider request goes through the budget transports above. Run with --only=V01,…  (--video-fixtures=<dir>).
+const VF = opt("video-fixtures", "D:/saleem-shots/video/fixtures");
+const vManifest = fs.existsSync(path.join(VF, "manifest.json"))
+  ? (JSON.parse(fs.readFileSync(path.join(VF, "manifest.json"), "utf8")) as { clips: Record<string, { wav: string | null; probe: AudioProbe | null; source?: string }> })
+  : null;
+const vFile = (name: string, type: string) => new Blob([fs.readFileSync(path.isAbsolute(name) ? name : path.join(VF, name))], { type });
+const repoFile = (rel: string) => path.resolve(here, "../..", rel);
+const gPrimary = () => G(M.gemini, geminiLive(GEMINI_KEY, M.gemini, { label: "transcription" }));
+const gAlt = () => G(M.geminiFallback, geminiLive(GEMINI_KEY, M.geminiFallback, { label: "transcription (alternative)" }));
+const whisperLink = () => W(openaiLive({ label: "transcription fallback" }));
+const fullChain = () => [gPrimary(), gAlt(), whisperLink()];
+
+async function videoCase(
+  clip: string,
+  links: ProviderAdapter[],
+  opts: { wav?: string | null; original?: { file: string; type: string; name: string }; duration?: number; probe?: AudioProbe | null } = {},
+) {
+  if (!vManifest && !DRY) throw new Error(`no fixtures in ${VF}: run node backend/eval/make-video-fixtures.mjs first`);
+  const entry = vManifest?.clips[clip];
+  const wav = opts.wav === undefined ? entry?.wav ?? null : opts.wav;
+  const files: Record<string, Blob> = {};
+  if (wav) files["u/s/audio.wav"] = vFile(wav, "audio/wav");
+  if (opts.original) files[`u/s/${opts.original.name}`] = vFile(opts.original.file, opts.original.type);
+  const ledger = new Ledger();
+  const t0 = Date.now();
+  const out = await runTranscription({
+    audioPath: wav ? "u/s/audio.wav" : null,
+    filePath: opts.original ? `u/s/${opts.original.name}` : null,
+    probe: opts.probe === undefined ? entry?.probe ?? null : opts.probe,
+    duration: opts.duration ?? null,
+    engine: new ChainAnalysisEngine(chainOf(links)),
+    ledger,
+    download: async (p) => files[p] ?? null,
+  });
+  return { out, ledger, ms: Date.now() - t0 };
+}
+function videoInfo(info: Record<string, unknown>, r: Awaited<ReturnType<typeof videoCase>>) {
+  info.status = r.out.status;
+  info.assessed = r.out.assessed;
+  info.source = r.out.source;
+  info.provider = r.out.provider ? `${r.out.provider}:${r.out.model}` : null;
+  info.answers = r.out.answers;
+  info.evidence = r.out.evidence;
+  info.reason = r.out.reason;
+  info.wav = r.out.wav;
+  info.duration_ms = r.ms;
+  info.transcript = r.out.segments.map((s) => `[${s.start.toFixed(1)}–${s.end.toFixed(1)}]${s.uncertain ? " (؟)" : ""} ${s.text}`);
+  info.cost_usd = r.ledger.cost(env);
+}
+const SPEECH_STATES = ["completed", "requires_review", "partial"];
+const timedOk = (segs: TranscriptSegment[], max: number) => segs.every((s, i) => s.start >= 0 && s.end > s.start && s.end <= max + 1 && (i === 0 || s.start >= segs[i - 1]!.start));
+const said = (segs: TranscriptSegment[], word: RegExp) => word.test(segs.map((s) => s.text).join(" "));
+const sidecar = (rel: string) => (JSON.parse(fs.readFileSync(repoFile(rel), "utf8")) as { submission: Record<string, unknown> }).submission;
+function speechEngine(subFields: Record<string, unknown>, segments: TranscriptSegment[], duration: number) {
+  const sub = { id: "v", is_demo: false, kind: "video", status: "analyzing", progress: 0, current_step: "deterministic", duration_seconds: duration, ...subFields } as unknown as SubmissionData;
+  const rules = releaseRules();
+  const ctx = buildContext({ submission: sub, promotion: null, product: null, orgSettings: null, packs: PACKS, orgPacks: [] });
+  return evaluate({
+    ctx, rules, texts: extractTexts(sub, segments, []), legacy: { submission: sub, segments, onScreen: [], audioMode: "speech" },
+    model: null, modelStatus: "failed",
+    media: { transcriptionFailed: false, framesTotal: 0, framesAnalyzed: 0, batchesFailed: 0, speechNeedsReview: segments.some((s) => s.uncertain), duration, frameTimes: [] },
+  });
+}
+
+await runCase("V01", "Clear Arabic speech: browser-extracted WAV → Gemini primary → transcript with timestamps → engine", "LIVE", async (checks, info) => {
+  const r = await videoCase("clear-speech", fullChain(), { original: { file: repoFile("backend/tests/fixtures/synthetic/herbal-tea-fixed-ar.webm"), type: "video/webm", name: "original.webm" }, duration: 13 });
+  videoInfo(info, r);
+  check(checks, "speech transcribed (not «no speech»)", SPEECH_STATES.includes(r.out.status) && r.out.assessed, r.out.status);
+  check(checks, "real Arabic text with at least 2 segments", r.out.segments.length >= 2 && /[\u0600-\u06FF]/.test(r.out.segments[0]?.text ?? ""), r.out.segments.length);
+  check(checks, "timestamps ordered and inside the clip", timedOk(r.out.segments, 14));
+  check(checks, "the spoken disclosure «إعلان» was heard", said(r.out.segments, /إعلان|اعلان/));
+  check(checks, "sent the browser WAV", r.out.source === "client_wav");
+  const ev = speechEngine(sidecar("backend/tests/fixtures/synthetic/herbal-tea-fixed-ar.json"), r.out.segments, 13);
+  info.engine_findings = ev.findings.map((f) => `${f.rule_code}@${f.evidence.t_start}:${f.evidence.modality}`);
+  check(checks, "engine: spoken disclosure satisfies MAW-01 (no missing-disclosure finding)", !ev.findings.some((f) => f.rule_code === "MAW-01"));
+});
+
+await runCase("V02", "Saudi dialect speech with claims: WAV → Gemini → spoken claims reach the rule engine", "LIVE", async (checks, info) => {
+  const r = await videoCase("saudi-dialect", fullChain(), { original: { file: repoFile("backend/tests/fixtures/synthetic/slimming-tea-ar.webm"), type: "video/webm", name: "original.webm" }, duration: 22 });
+  videoInfo(info, r);
+  check(checks, "speech transcribed", SPEECH_STATES.includes(r.out.status) && r.out.assessed, r.out.status);
+  check(checks, "dialect words transcribed (شاي)", said(r.out.segments, /شاي/));
+  check(checks, "timestamps ordered and inside the clip", timedOk(r.out.segments, 23));
+  const ev = speechEngine(sidecar("backend/tests/fixtures/synthetic/slimming-tea-ar.json"), r.out.segments, 22);
+  const spoken = ev.findings.filter((f) => f.evidence.modality === "speech");
+  info.engine_findings = ev.findings.map((f) => `${f.rule_code}@${f.evidence.t_start}:${f.evidence.modality}:${f.severity}`);
+  check(checks, "engine: at least one finding cites the speech with a timestamp", spoken.length > 0 && spoken.every((f) => typeof f.evidence.t_start === "number"), info.engine_findings);
+});
+
+await runCase("V03", "Speech over background music (mixed WAV) → transcribed, not «no speech»", "LIVE", async (checks, info) => {
+  const r = await videoCase("speech-music", fullChain(), { duration: 20 });
+  videoInfo(info, r);
+  check(checks, "speech transcribed despite the music", SPEECH_STATES.includes(r.out.status) && r.out.segments.length >= 1, r.out.status);
+  check(checks, "dialect words transcribed (شاي)", said(r.out.segments, /شاي/));
+});
+
+await runCase("V04", "Two speakers (second voice slowed/lowered, synthetic) → both parts transcribed", "LIVE", async (checks, info) => {
+  const r = await videoCase("two-speakers", fullChain(), { duration: 22 });
+  videoInfo(info, r);
+  check(checks, "speech transcribed", SPEECH_STATES.includes(r.out.status), r.out.status);
+  check(checks, "first speaker (0–9 s) and second speaker (9.5–20 s) both present", r.out.segments.some((s) => s.start < 8) && r.out.segments.some((s) => s.end > 11), r.out.segments.map((s) => [s.start, s.end]));
+});
+
+await runCase("V05", "Quiet speech (-32 dB) → transcribed or sent to review, never «no speech»", "LIVE", async (checks, info) => {
+  const r = await videoCase("quiet-speech", fullChain(), { duration: 15 });
+  videoInfo(info, r);
+  check(checks, "never «no speech» for quiet speech", r.out.status !== "no_speech", r.out.status);
+  check(checks, "speech found", r.out.segments.length > 0, r.out.status);
+});
+
+await runCase("V06", "Music only (no speech) → «no speech» with evidence, no fabricated transcript", "LIVE", async (checks, info) => {
+  const r = await videoCase("music-only", fullChain(), { original: { file: repoFile("backend/tests/fixtures/audio/music-only-ar.webm"), type: "video/webm", name: "original.webm" }, duration: 14 });
+  videoInfo(info, r);
+  check(checks, "no fabricated speech", r.out.status === "no_speech" || (r.out.status === "requires_review" && !r.out.assessed), r.out.status);
+  check(checks, "«no speech» rests on evidence", r.out.status !== "no_speech" || r.out.evidence.length >= 2, r.out.evidence);
+});
+
+await runCase("V07", "Silent video: server measures the WAV as silent, checks the original WebM with Gemini → «no speech»", "LIVE", async (checks, info) => {
+  const r = await videoCase("silent", fullChain(), { original: { file: "silent.webm", type: "video/webm", name: "original.webm" }, duration: 6 });
+  videoInfo(info, r);
+  check(checks, "«no speech» (assessed)", r.out.status === "no_speech" && r.out.assessed, r.out.status);
+  check(checks, "server-side silence evidence recorded", r.out.evidence.includes("client_wav_silent"), r.out.evidence);
+  check(checks, "the original container was double-checked", r.out.source === "original");
+});
+
+await runCase("V08", "Video without an audio track → «no audio track» from the container, no provider call", "DETERMINISTIC (no paid call)", async (checks, info) => {
+  const before = budget.requests;
+  const r = await videoCase("no-audio", fullChain(), { original: { file: repoFile("backend/tests/fixtures/audio/no-audio-ar.webm"), type: "video/webm", name: "original.webm" }, duration: 12 });
+  videoInfo(info, r);
+  check(checks, "«no audio track»", r.out.status === "no_audio_track" && r.out.audioMode === "no_audio", r.out.status);
+  check(checks, "no provider request", budget.requests === before);
+}, "DETERMINISTIC VERIFIED");
+
+await runCase("V09", "Corrupted media (unreadable bytes, browser extraction failed) → «provider failed», never «no speech»", "LIVE", async (checks, info) => {
+  const r = await videoCase("garbage", [gPrimary(), whisperLink()], { original: { file: "garbage.webm", type: "video/webm", name: "original.webm" }, duration: 10 });
+  videoInfo(info, r);
+  check(checks, "not «no speech» and not a transcript", !["no_speech", "completed", "partial"].includes(r.out.status), r.out.status);
+  check(checks, "speech marked as not assessed", !r.out.assessed || r.out.status === "no_audio_track", r.out.status);
+});
+
+await runCase("V10", "Gemini failure (both models, injected 503) → OpenAI Whisper fallback transcribes the WAV", "INJECTED 503 + LIVE fallback", async (checks, info) => {
+  const r = await videoCase("saudi-dialect", [G(M.gemini, geminiInjected(M.gemini, "503")), G(M.geminiFallback, geminiInjected(M.geminiFallback, "503")), whisperLink()], { duration: 22 });
+  videoInfo(info, r);
+  check(checks, "transcribed by OpenAI Whisper", r.out.provider === "openai" && r.out.model === M.whisper, info.provider);
+  check(checks, "speech transcribed with timestamps", SPEECH_STATES.includes(r.out.status) && timedOk(r.out.segments, 23), r.out.status);
+  check(checks, "Whisper minutes recorded in the ledger", (r.ledger.toJSON().audioSeconds[M.whisper] ?? 0) > 0);
+});
+
+await runCase("V11", "Gemini primary failure (injected 503) → Gemini alternative model transcribes", "INJECTED 503 + LIVE fallback", async (checks, info) => {
+  const r = await videoCase("clear-speech", [G(M.gemini, geminiInjected(M.gemini, "503")), gAlt(), whisperLink()], { duration: 13 });
+  videoInfo(info, r);
+  check(checks, "transcribed by the Gemini alternative model", r.out.provider === "gemini" && r.out.model === M.geminiFallback, info.provider);
+  check(checks, "speech transcribed", SPEECH_STATES.includes(r.out.status), r.out.status);
+});
+
+await runCase("V12", "MOV upload, browser extraction failed: original sent to Gemini as video/mov (storage type octet-stream)", "LIVE", async (checks, info) => {
+  const r = await videoCase("saudi-mp4", [gPrimary(), whisperLink()], { wav: null, probe: null, original: { file: "saudi.mp4", type: "application/octet-stream", name: "original.mov" }, duration: 12 });
+  videoInfo(info, r);
+  check(checks, "transcribed from the original container", r.out.source === "original" && SPEECH_STATES.includes(r.out.status), r.out.status);
+  check(checks, "Gemini read the QuickTime container", r.out.provider === "gemini", info.provider);
+});
+
+await runCase("V13", "MP4 original to OpenAI Whisper (video/mp4 accepted by the transcriptions endpoint)", "LIVE", async (checks, info) => {
+  const r = await videoCase("saudi-mp4", [whisperLink()], { wav: null, probe: null, original: { file: "saudi.mp4", type: "video/mp4", name: "original.mp4" }, duration: 12 });
+  videoInfo(info, r);
+  check(checks, "Whisper transcribed the MP4 container", r.out.provider === "openai" && SPEECH_STATES.includes(r.out.status), r.out.status);
+});
+
 // ------------------------------------------------------------------------------------------------- report
 const outDir = path.resolve(here, "results/live");
 fs.mkdirSync(outDir, { recursive: true });
@@ -643,6 +840,8 @@ const summary = {
     injected_attempts: budget.attempts.filter((a) => a.mode === "INJECTED").length, mock_attempts: budget.attempts.filter((a) => a.mode === "MOCK").length,
     actual_cost_usd: Number(budget.spentActual.toFixed(6)), conservative_cost_usd: Number(budget.spentWorst.toFixed(6)), unknown_cost_attempts: budget.unknownCost,
     planned_worst_case_usd: Number(budget.attempts.reduce((s, a) => s + a.worst_case_usd, 0).toFixed(4)),
+    prior_runs_usd: PRIOR_USD,
+    cumulative_conservative_usd: Number((PRIOR_USD + budget.spentWorst).toFixed(6)),
     by_provider: Object.fromEntries(["gemini", "openai"].map((p) => [p, Number(budget.attempts.filter((a) => a.provider === p && a.mode === "LIVE").reduce((s, a) => s + (a.cost_usd ?? 0), 0).toFixed(6))])),
   },
   stopped: budget.stopped,
@@ -653,4 +852,5 @@ fs.writeFileSync(file, JSON.stringify(summary, null, 2));
 console.log(`\n${"=".repeat(100)}\n${summary.mode}: ${results.filter((r) => r.verdict.endsWith("VERIFIED")).length}/${results.length} verified; stopped: ${budget.stopped ?? "no"}`);
 for (const r of results) console.log(`  ${r.id.padEnd(4)} ${r.verdict.padEnd(22)} $${r.cost_usd.toFixed(5)} ${String(r.requests).padStart(2)} req  ${r.title}`);
 console.log(`requests ${budget.requests}/${MAX_REQUESTS} · actual $${budget.spentActual.toFixed(5)} · conservative $${budget.spentWorst.toFixed(5)} / $${MAX_USD} · planned worst case $${summary.totals.planned_worst_case_usd}`);
+console.log(`cumulative (earlier runs + this run, conservative): $${summary.totals.cumulative_conservative_usd.toFixed(5)} of $${MAX_USD}`);
 console.log(`result file: ${path.relative(path.resolve(here, ".."), file)}`);
