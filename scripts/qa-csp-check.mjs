@@ -9,8 +9,8 @@
 // and visits app pages. Every CSP violation (securitypolicyviolation event + console) is reported; exit 1 if any.
 import { chromium } from "@playwright/test";
 import fs from "node:fs";
-import http from "node:http";
 import path from "node:path";
+import { serveDist } from "./qa-serve-dist.mjs";
 
 export const PROPOSED_CSP = [
   "default-src 'self'",
@@ -20,7 +20,8 @@ export const PROPOSED_CSP = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https://*.supabase.co",
   "media-src 'self' blob: https://*.supabase.co",
-  "font-src 'self'",
+  // Vite inlines the small font subsets (< 4 KB) as data: URIs.
+  "font-src 'self' data:",
   // Supabase REST/Auth/Storage/Functions + Realtime; local Piper TTS (Hugging Face voices, onnxruntime + piper wasm).
   "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://huggingface.co https://*.huggingface.co https://*.hf.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net",
   "worker-src 'self' blob:",
@@ -54,31 +55,9 @@ if (!pointsHere) {
   process.exit(2);
 }
 
-const types = { ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".mp4": "video/mp4", ".webm": "video/webm", ".jpg": "image/jpeg", ".webp": "image/webp", ".json": "application/json", ".txt": "text/plain", ".wasm": "application/wasm" };
-const server = http.createServer((req, res) => {
-  const url = decodeURIComponent((req.url ?? "/").split("?")[0]);
-  let file = path.join(dist, url);
-  if (!file.startsWith(dist)) return res.writeHead(400).end();
-  if (!(fs.existsSync(file) && fs.statSync(file).isFile())) {
-    const pre = path.join(dist, url, "index.html");
-    file = fs.existsSync(pre) ? pre : fs.existsSync(path.join(dist, "spa.html")) ? path.join(dist, "spa.html") : path.join(dist, "index.html");
-  }
-  const headers = { "Content-Type": types[path.extname(file)] ?? "application/octet-stream", "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY" };
-  if (file.endsWith(".html")) headers["Content-Security-Policy"] = localPolicy;
-  // Range support so <video> can seek.
-  const size = fs.statSync(file).size;
-  const range = /bytes=(\d+)-(\d*)/.exec(req.headers.range ?? "");
-  if (range) {
-    const start = Number(range[1]);
-    const end = range[2] ? Number(range[2]) : size - 1;
-    res.writeHead(206, { ...headers, "Content-Range": `bytes ${start}-${end}/${size}`, "Accept-Ranges": "bytes", "Content-Length": end - start + 1 });
-    return fs.createReadStream(file, { start, end }).pipe(res);
-  }
-  res.writeHead(200, { ...headers, "Content-Length": size, "Accept-Ranges": "bytes" });
-  fs.createReadStream(file).pipe(res);
-});
-await new Promise((r) => server.listen(port, "127.0.0.1", r));
-const base = `http://localhost:${port}`;
+// Served like Vercel (scripts/qa-serve-dist.mjs); the CSP header goes on every HTML response.
+const server = await serveDist(dist, port, { "Content-Security-Policy": localPolicy });
+const base = `http://127.0.0.1:${port}`;
 
 const browser = await chromium.launch();
 const violations = [];
