@@ -22,6 +22,7 @@ import { can } from "@/lib/permissions";
 import { supabase } from "@/lib/supabase";
 import { flagOn, setFeatures, type FeatureFlag } from "@/lib/api/flows";
 import { pk, useOrgSettings } from "@/lib/api/promotions";
+import { useMySubscription } from "@/lib/api/billing";
 import { OrgSelect } from "@/features/libraries/OrgSelect";
 import { useOrgPicker } from "@/features/libraries/orgPicker";
 import { PresetsCard } from "./PresetsCard";
@@ -72,6 +73,12 @@ const CATEGORIES: { key: string; flags: { f: FeatureFlag; availability: Availabi
   },
 ];
 
+/** Organisation toggles that also need the plan (plan feature key; mirrors org_feature, migration 20261130110000). */
+const PLAN_GATED: Partial<Record<FeatureFlag, string>> = {
+  risk_acceptance: "risk_acceptance",
+  internal_rules: "company_rules",
+};
+
 export function FeaturesPage() {
   const { t } = useI18n();
   const picker = useOrgPicker();
@@ -94,6 +101,7 @@ function Catalogue({ orgId }: { orgId: string }) {
   const { t } = useI18n();
   const qc = useQueryClient();
   const settings = useOrgSettings(orgId);
+  const subscription = useMySubscription(orgId);
   const features = (settings.data?.features ?? {}) as Record<string, unknown>;
   const save = useMutation({
     mutationFn: (v: { f: FeatureFlag; on: boolean }) => {
@@ -108,30 +116,50 @@ function Catalogue({ orgId }: { orgId: string }) {
     },
     onError: () => toast.error(t("errors.generic")),
   });
+  // D247: a toggle the plan does not include is not offered (the server's org_feature also requires the plan). Until
+  // the subscription is known nothing is hidden; the server stays the authority either way.
+  const planFeatures = subscription.data?.entitlements.features;
+  const hidden = (f: FeatureFlag) => {
+    const key = PLAN_GATED[f];
+    return Boolean(key && planFeatures && planFeatures[key] !== true);
+  };
+  const hiddenFlags = CATEGORIES.flatMap((c) => c.flags.map((x) => x.f)).filter(hidden);
   if (!settings.data) return null;
   return (
     <div className="flex flex-col gap-6" data-testid="feature-flags">
-      {CATEGORIES.map((c) => (
-        <section key={c.key} aria-labelledby={`cat-${c.key}`} className="flex flex-col gap-3">
-          <h2 id={`cat-${c.key}`} className="text-lg font-bold">
-            {t(`feat2.cat.${c.key}` as TKey)}
-          </h2>
-          <div className="grid gap-3 lg:grid-cols-2">
-            {c.flags.map(({ f, availability }) => (
-              <FeatureCard
-                key={f}
-                f={f}
-                availability={availability}
-                on={flagOn(settings.data!.features, f)}
-                busy={save.isPending}
-                onToggle={(on) => save.mutate({ f, on })}
-                orgId={orgId}
-                features={features}
-              />
-            ))}
-          </div>
-        </section>
-      ))}
+      {CATEGORIES.map((c) => ({ ...c, flags: c.flags.filter((x) => !hidden(x.f)) }))
+        .filter((c) => c.flags.length > 0)
+        .map((c) => (
+          <section key={c.key} aria-labelledby={`cat-${c.key}`} className="flex flex-col gap-3">
+            <h2 id={`cat-${c.key}`} className="text-lg font-bold">
+              {t(`feat2.cat.${c.key}` as TKey)}
+            </h2>
+            <div className="grid gap-3 lg:grid-cols-2">
+              {c.flags.map(({ f, availability }) => (
+                <FeatureCard
+                  key={f}
+                  f={f}
+                  availability={availability}
+                  on={flagOn(settings.data!.features, f)}
+                  busy={save.isPending}
+                  onToggle={(on) => save.mutate({ f, on })}
+                  orgId={orgId}
+                  features={features}
+                />
+              ))}
+            </div>
+          </section>
+        ))}
+      {hiddenFlags.length > 0 && (
+        <p className="text-sm text-fg-muted" data-testid="plan-hidden-features">
+          {t("work.features.planHidden", {
+            names: hiddenFlags.map((f) => t(`flags.${f}` as TKey)).join("، "),
+          })}{" "}
+          <Link to="/billing" className="font-medium text-green hover:underline">
+            {t("work.features.compare")}
+          </Link>
+        </p>
+      )}
     </div>
   );
 }

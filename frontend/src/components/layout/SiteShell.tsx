@@ -1,19 +1,7 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import {
-  Building2,
-  Check,
-  Home,
-  LogIn,
-  LogOut,
-  Menu,
-  Scale,
-  Settings,
-  ShieldCheck,
-  FileSearch,
-  UserRound,
-} from "lucide-react";
+import { Home, LogIn, LogOut, Menu, Scale, Settings, ShieldCheck, FileSearch } from "lucide-react";
 import {
   Suspense,
   createContext,
@@ -38,9 +26,10 @@ import { useI18n, type TKey } from "@/i18n";
 import { signOut, useAuth } from "@/lib/api/auth";
 import { useIsAdmin } from "@/lib/api/roles";
 import { useOrgSettings } from "@/lib/api/promotions";
-import { PERSONAL, useOrgPicker } from "@/features/libraries/orgPicker";
+import { useOrgPicker } from "@/features/libraries/orgPicker";
 import { AppSidebar, NAV_ICONS, NavDrawer, isActive } from "./AppSidebar";
 import { DemoBanner } from "./DemoBanner";
+import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 import { PublicLayout } from "@/features/public/PublicChrome";
 import { buildNav, pageForPath, primaryMobile, type NavGroup } from "./navModel";
 import { ShieldOff } from "lucide-react";
@@ -69,7 +58,7 @@ const itemClass =
 
 type Picker = ReturnType<typeof useOrgPicker>;
 
-/** Account menu: who you are, the active organisation (switcher), personal settings, terms and sign out only. */
+/** Account menu: who you are, personal settings, terms and sign out (the workspace switcher is in the header). */
 function AccountMenu({ picker }: { picker: Picker }) {
   const { t } = useI18n();
   const { user } = useAuth();
@@ -90,19 +79,6 @@ function AccountMenu({ picker }: { picker: Picker }) {
   const orgs = picker.orgs.data ?? [];
   const active = orgs.find((o) => o.id === picker.orgId);
   const personal = picker.personal.data;
-  // D211: switching workspace drops every cached query except the workspace list itself, so data loaded in one
-  // workspace is never shown in another (the server still scopes every read).
-  const switchTo = (id: string) => {
-    if (id === (picker.mode === "personal" ? PERSONAL : picker.orgId)) return;
-    picker.setOrgId(id);
-    qc.removeQueries({
-      predicate: (q) =>
-        !["orgs", "my-memberships", "personal-workspace", "is-admin"].includes(
-          String(q.queryKey[0]),
-        ),
-    });
-    void navigate({ to: "/dashboard" });
-  };
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger
@@ -141,38 +117,6 @@ function AccountMenu({ picker }: { picker: Picker }) {
               </p>
             )}
           </div>
-          {orgs.length + (personal ? 1 : 0) > 1 && (
-            <>
-              <DropdownMenu.Separator className="my-1 h-px bg-border" />
-              <DropdownMenu.Label className="px-3 py-1 text-xs text-fg-muted">
-                {t("appNav.switchOrg")}
-              </DropdownMenu.Label>
-              {personal && (
-                <DropdownMenu.Item
-                  onSelect={() => switchTo(PERSONAL)}
-                  className={itemClass}
-                  data-testid="switch-personal"
-                >
-                  {picker.mode === "personal" ? (
-                    <Check aria-hidden="true" />
-                  ) : (
-                    <UserRound aria-hidden="true" />
-                  )}
-                  <span className="truncate">{t("workspace.personal")}</span>
-                </DropdownMenu.Item>
-              )}
-              {orgs.map((o) => (
-                <DropdownMenu.Item key={o.id} onSelect={() => switchTo(o.id)} className={itemClass}>
-                  {picker.mode === "organization" && o.id === picker.orgId ? (
-                    <Check aria-hidden="true" />
-                  ) : (
-                    <Building2 aria-hidden="true" />
-                  )}
-                  <span className="truncate">{o.name}</span>
-                </DropdownMenu.Item>
-              ))}
-            </>
-          )}
           <DropdownMenu.Separator className="my-1 h-px bg-border" />
           <DropdownMenu.Item asChild>
             <Link to="/settings" className={itemClass}>
@@ -380,9 +324,16 @@ export function SiteShell({ children }: { children: ReactNode }) {
     <ActionBarContext.Provider value={slot}>
       <AppShell
         brand={
-          <Link to={user ? "/dashboard" : "/"} aria-label={t("brand.name")} className="rounded-sm">
-            <Brand />
-          </Link>
+          <span className="flex min-w-0 items-center gap-3">
+            <Link
+              to={user ? "/dashboard" : "/"}
+              aria-label={t("brand.name")}
+              className="shrink-0 rounded-sm"
+            >
+              <Brand />
+            </Link>
+            {signedIn && <WorkspaceSwitcher picker={picker} />}
+          </span>
         }
         nav={!ready ? [] : signedIn ? appNav : publicNav}
         sidebar={signedIn ? <AppSidebar groups={groups} pathname={pathname} /> : undefined}

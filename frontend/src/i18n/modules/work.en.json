@@ -7,6 +7,101 @@
     "dashboard": {
       "eyebrow": "Organisation workspace",
       "subtitle": "What needs your attention now, and the state of the organisation's ads and reviews."
+    },
+    "nav": {
+      "dashboard": "Home",
+      "promotions": "Ads",
+      "new": "New ad",
+      "queue": "Reviews",
+      "archive": "Check archive",
+      "rules": "Regulations",
+      "companyRules": "Company policies",
+      "claims": "Approved claims",
+      "disclaimers": "Disclosures",
+      "products": "Products",
+      "ask": "Ask SALEEM",
+      "team": "Team",
+      "roles": "Roles & permissions",
+      "features": "Organisation features",
+      "billing": "Subscription",
+      "analytics": "Analytics",
+      "audit": "Audit log",
+      "group": {
+        "work": "Work",
+        "compliance": "Compliance & references",
+        "organization": "Organisation"
+      }
+    },
+    "home": {
+      "eyebrow": "Organisation workspace",
+      "youAre": "Your role: {role}",
+      "readOnly": "Read-only",
+      "action": {
+        "new": "New ad",
+        "queue": "Open reviews",
+        "legal": "Open referrals",
+        "audit": "Audit log",
+        "promotions": "My ads",
+        "shared": "Ads shared with me"
+      },
+      "title": {
+        "manager": "Needs your attention",
+        "reviewer": "My reviews",
+        "legal": "Referrals awaiting your opinion",
+        "maker": "Ads that need action from you",
+        "viewer": "Latest decisions"
+      },
+      "empty": {
+        "manager": "Nothing is waiting for you: every review is assigned and on time.",
+        "reviewer": "No reviews are assigned to you right now.",
+        "legal": "No referrals are waiting for your opinion.",
+        "maker": "Nothing needs action from you. Start a new ad when you are ready.",
+        "viewer": "No decisions on the organisation’s ads yet.",
+        "partner": "Nothing needs action from you. Submit your next ad through your partner link."
+      },
+      "reason": {
+        "overdue": "Overdue",
+        "unassigned": "Awaiting assignment",
+        "escalated": "Referred to legal",
+        "awaiting": "Awaiting decision",
+        "resubmitted": "Resubmitted",
+        "assigned": "Assigned to you",
+        "verify": "Conditions to verify",
+        "legalOpen": "Awaiting your opinion",
+        "changes": "Changes requested",
+        "conditional": "Conditionally approved",
+        "drafts": "Draft not submitted",
+        "decided": "Decision"
+      },
+      "all": "All",
+      "due": "Due {date}",
+      "more": "and {n} more in the list",
+      "allAds": "All ads",
+      "openQueue": "All reviews",
+      "workload": "Open cases per member",
+      "workloadEmpty": "No one has open cases.",
+      "decisions": "Latest decisions on your ads",
+      "loadError": "Could not load the organisation’s ads.",
+      "unassignedHint": "Ads in the organisation awaiting assignment by the compliance lead or an admin: {n}",
+      "latest": "Latest ads in the organisation"
+    },
+    "shell": {
+      "workspace": "Workspace",
+      "switchTo": "Switch to",
+      "personal": "My personal space",
+      "demoSwitch": "Try another role",
+      "demoIndividual": "Individual user",
+      "demoSwitching": "Switching…",
+      "demoError": "Could not switch. Please try again."
+    },
+    "team": {
+      "seats": "Seats: {used} of {limit} (internal members and open invitations).",
+      "full": "All plan seats are taken; external partners do not take a seat.",
+      "upgrade": "Upgrade plan"
+    },
+    "features": {
+      "planHidden": "Not included in your current plan: {names}.",
+      "compare": "Compare plans"
     }
   }
 }

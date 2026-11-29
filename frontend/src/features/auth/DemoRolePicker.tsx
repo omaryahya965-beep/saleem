@@ -59,8 +59,10 @@ export function DemoRolePicker({
   initial?: "open" | Audience;
 }) {
   const { t } = useI18n();
-  const [audience, setAudience] = useState<Audience | null>(
-    initial && initial !== "open" ? initial : null,
+  // FE redesign: the organisation roles are listed straight away (one click to enter); ?demo=individual preselects
+  // the individual demo.
+  const [audience, setAudience] = useState<Audience>(
+    initial === "individual" ? "individual" : "organization",
   );
   const sectionRef = useRef<HTMLElement | null>(null);
   useEffect(() => {

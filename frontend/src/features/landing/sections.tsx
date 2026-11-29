@@ -18,7 +18,6 @@ import {
   History,
   Layers,
   ListChecks,
-  Lock,
   MicOff,
   Pause,
   Play,
@@ -887,10 +886,6 @@ const TRUST: { key: string; icon: LucideIcon }[] = [
   { key: "evidence", icon: Search },
   { key: "references", icon: Scale },
   { key: "human", icon: UserRound },
-  { key: "versions", icon: Layers },
-  { key: "isolation", icon: Lock },
-  { key: "roles", icon: Users },
-  { key: "accountability", icon: History },
   { key: "limits", icon: Sparkles },
 ];
 
@@ -953,20 +948,26 @@ export function FinalCta({ startTo, signedIn }: { startTo: string; signedIn: boo
           id="final-title"
           className="max-w-3xl font-display text-[34px] leading-[1.25] font-bold text-balance text-forest sm:text-5xl ltr:font-sans ltr:tracking-tight"
         >
-          {t("home.final.title")}
+          {signedIn ? t("home.final.title") : t("web.final.title")}
         </h2>
-        <p className="max-w-2xl text-lg text-muted">{t("home.final.body")}</p>
+        <p className="max-w-2xl text-lg text-muted">
+          {signedIn ? t("home.final.body") : t("web.final.body")}
+        </p>
+        {/* One primary action (the hero's), one secondary. */}
         <div className="flex flex-wrap justify-center gap-3">
-          <Link to={startTo} className={cta("forest")}>
-            {signedIn ? t("home.final.check") : t("home.final.start")}
-          </Link>
-          <Link to="/sample" className={cta("outline")}>
-            {t("home.final.sample")}
-          </Link>
-          {!signedIn && (
-            <Link to="/login" className={cta("outline")}>
-              {t("home.final.demo")}
+          {signedIn ? (
+            <Link to={startTo} className={cta("forest")}>
+              {t("home.final.check")}
             </Link>
+          ) : (
+            <>
+              <Link to="/login" search={{ demo: "open" }} className={cta("forest")}>
+                {t("web.hero.ctaDemo")}
+              </Link>
+              <Link to="/signup" className={cta("outline")}>
+                {t("web.final.signup")}
+              </Link>
+            </>
           )}
         </div>
       </Container>

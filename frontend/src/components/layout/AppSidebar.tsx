@@ -5,6 +5,7 @@ import {
   Archive,
   BadgeCheck,
   BarChart3,
+  ChevronDown,
   BookCheck,
   FileCheck2,
   FilePlus2,
@@ -70,6 +71,61 @@ const readCollapsed = () => {
   }
 };
 
+const GROUPS_KEY = "saleem.navGroups";
+const readFolded = (): Record<string, boolean> => {
+  try {
+    return JSON.parse(localStorage.getItem(GROUPS_KEY) ?? "{}") as Record<string, boolean>;
+  } catch {
+    return {};
+  }
+};
+
+const itemClass = (active: boolean, collapsed: boolean) =>
+  cn(
+    "flex h-9 items-center gap-2.5 rounded-md px-3 text-sm outline-none transition-colors",
+    "focus-visible:ring-2 focus-visible:ring-green [&_svg]:size-4 [&_svg]:shrink-0",
+    active ? "bg-green/10 font-medium text-green" : "text-fg hover:bg-sunken",
+    collapsed && "justify-center px-0",
+  );
+
+/**
+ * The role's main action («افحص إعلاناً» / «إعلان جديد»), lifted out of the list into one clear button at the top of
+ * the navigation. Same entry and test id as before (nav-new), so the route guard and checks are unchanged.
+ */
+function PrimaryAction({
+  groups,
+  pathname,
+  collapsed,
+  onNavigate,
+}: {
+  groups: NavGroup[];
+  pathname: string;
+  collapsed: boolean;
+  onNavigate?: () => void;
+}) {
+  const { t } = useI18n();
+  const entry = groups.flatMap((g) => g.items).find((i) => i.key === "new");
+  if (!entry) return null;
+  const label = t((entry.labelKey ?? "appNav.item.new") as TKey);
+  const active = isActive(entry, pathname);
+  return (
+    <Link
+      to={entry.to}
+      onClick={onNavigate}
+      title={collapsed ? label : undefined}
+      aria-current={active ? "page" : undefined}
+      data-testid="nav-new"
+      className={cn(
+        "mx-1 mt-2 flex h-11 items-center justify-center gap-2 rounded-full bg-green px-4 text-sm font-bold text-white shadow-[0_8px_20px_-12px_rgb(11_110_79/0.9)] outline-none transition-colors hover:bg-green-hover focus-visible:ring-2 focus-visible:ring-green focus-visible:ring-offset-2 [&_svg]:size-4.5 [&_svg]:shrink-0",
+        collapsed && "mx-0 size-11 self-center px-0",
+      )}
+    >
+      {NAV_ICONS.new}
+      <span className={cn(collapsed && "sr-only")}>{label}</span>
+    </Link>
+  );
+}
+
 function Groups({
   groups,
   pathname,
@@ -82,44 +138,86 @@ function Groups({
   onNavigate?: () => void;
 }) {
   const { t } = useI18n();
+  const [folded, setFolded] = useState(readFolded);
+  const toggle = (key: string, open: boolean) => {
+    const next = { ...folded, [key]: !open };
+    setFolded(next);
+    try {
+      localStorage.setItem(GROUPS_KEY, JSON.stringify(next));
+    } catch {
+      /* storage unavailable */
+    }
+  };
   return (
     <>
-      {groups.map((g) => (
-        <section key={g.key} aria-labelledby={`nav-${g.key}`} className="flex flex-col gap-0.5">
-          <h2
-            id={`nav-${g.key}`}
-            className={cn(
-              "px-3 pt-4 pb-1 text-xs font-medium text-fg-muted",
-              collapsed && "sr-only",
-            )}
-          >
-            {t(`appNav.group.${g.key}` as TKey)}
-          </h2>
-          {g.items.map((i) => {
-            const active = isActive(i, pathname);
-            const label = t((i.labelKey ?? `appNav.item.${i.key}`) as TKey);
-            return (
-              <Link
-                key={i.key}
-                to={i.to}
-                onClick={onNavigate}
-                title={collapsed ? label : undefined}
-                aria-current={active ? "page" : undefined}
-                data-testid={`nav-${i.key}`}
+      {groups.map((g) => {
+        const items = g.items.filter((i) => i.key !== "new");
+        if (!items.length) return null;
+        const label = t((g.labelKey ?? `appNav.group.${g.key}`) as TKey);
+        const holdsActive = items.some((i) => isActive(i, pathname));
+        // A foldable group: the user's choice wins, else the role default; the current page is never hidden.
+        const open =
+          collapsed ||
+          !g.collapsible ||
+          holdsActive ||
+          (folded[g.key] ?? !(g.open ?? true)) === false;
+        const listId = `nav-list-${g.key}`;
+        return (
+          <section key={g.key} aria-labelledby={`nav-${g.key}`} className="flex flex-col gap-0.5">
+            {g.collapsible && !collapsed ? (
+              <h2 id={`nav-${g.key}`} className="px-1 pt-4 pb-1">
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  aria-controls={listId}
+                  disabled={holdsActive}
+                  onClick={() => toggle(g.key, open)}
+                  className="flex w-full items-center justify-between rounded-md px-2 py-0.5 text-xs font-medium text-fg-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-green disabled:cursor-default disabled:hover:text-fg-muted"
+                >
+                  {label}
+                  <ChevronDown
+                    aria-hidden="true"
+                    className={cn(
+                      "size-3.5 transition-transform",
+                      !open && "-rotate-90 rtl:rotate-90",
+                    )}
+                  />
+                </button>
+              </h2>
+            ) : (
+              <h2
+                id={`nav-${g.key}`}
                 className={cn(
-                  "flex h-10 items-center gap-2.5 rounded-md px-3 text-sm outline-none transition-colors",
-                  "focus-visible:ring-2 focus-visible:ring-green [&_svg]:size-4 [&_svg]:shrink-0",
-                  active ? "bg-green/10 font-medium text-green" : "text-fg hover:bg-sunken",
-                  collapsed && "justify-center px-0",
+                  "px-3 pt-4 pb-1 text-xs font-medium text-fg-muted",
+                  collapsed && "sr-only",
                 )}
               >
-                {NAV_ICONS[i.key]}
-                <span className={cn(collapsed && "sr-only")}>{label}</span>
-              </Link>
-            );
-          })}
-        </section>
-      ))}
+                {label}
+              </h2>
+            )}
+            <div id={listId} hidden={!open} className="flex flex-col gap-0.5">
+              {items.map((i) => {
+                const active = isActive(i, pathname);
+                const itemLabel = t((i.labelKey ?? `appNav.item.${i.key}`) as TKey);
+                return (
+                  <Link
+                    key={i.key}
+                    to={i.to}
+                    onClick={onNavigate}
+                    title={collapsed ? itemLabel : undefined}
+                    aria-current={active ? "page" : undefined}
+                    data-testid={`nav-${i.key}`}
+                    className={itemClass(active, collapsed)}
+                  >
+                    {NAV_ICONS[i.key]}
+                    <span className={cn(collapsed && "sr-only")}>{itemLabel}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })}
     </>
   );
 }
@@ -156,6 +254,7 @@ export function AppSidebar({ groups, pathname }: { groups: NavGroup[]; pathname:
           <PanelRightClose className="flip-rtl" />
         )}
       </button>
+      <PrimaryAction groups={groups} pathname={pathname} collapsed={collapsed} />
       <Groups groups={groups} pathname={pathname} collapsed={collapsed} />
     </nav>
   );
@@ -191,7 +290,13 @@ export function NavDrawer({
               <X />
             </RDialog.Close>
           </div>
-          <nav aria-label={t("nav.mainNav")}>
+          <nav aria-label={t("nav.mainNav")} className="flex flex-col">
+            <PrimaryAction
+              groups={groups}
+              pathname={pathname}
+              collapsed={false}
+              onNavigate={() => setOpen(false)}
+            />
             <Groups
               groups={groups}
               pathname={pathname}

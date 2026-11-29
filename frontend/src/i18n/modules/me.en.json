@@ -1,1 +1,32 @@
-{ "me": { "_": "\u200b" } }
+{
+  "me": {
+    "nav": {
+      "dashboard": "Home",
+      "new": "Check an ad",
+      "promotions": "My ads & results",
+      "studio": "SALEEM Studio",
+      "ask": "Ask SALEEM",
+      "rules": "Rulebook",
+      "billing": "My plan & usage",
+      "settings": "Settings",
+      "group": {
+        "personal": "My space",
+        "personalTools": "SALEEM tools",
+        "personalAccount": "Account"
+      }
+    },
+    "home": {
+      "title": "Check your ad before you publish it",
+      "body": "Upload a video, image or text. SALEEM matches it against the Saudi rules that apply to it and suggests how to fix it.",
+      "cta": "Check an ad",
+      "formats": "Video, image or text · a few minutes",
+      "studio": "Create a new ad in the Studio",
+      "ask": "Ask SALEEM about a rule",
+      "howTitle": "How does a check work?",
+      "recentTitle": "Your latest ads",
+      "plan": "Your plan this month",
+      "planLink": "Manage plan",
+      "drafts": "Studio drafts"
+    }
+  }
+}

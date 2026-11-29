@@ -27,7 +27,10 @@
     "hero": {
       "ctaDemo": "Try the demo now",
       "ctaSample": "See a sample report",
-      "demoNote": "No sign-up needed: enter in one click as an individual or as any of the nine company roles."
+      "demoNote": "No sign-up needed: enter in one click as an individual or as any of the nine company roles.",
+      "eyebrow": "Ad compliance checks for the Saudi market",
+      "title": "Check your ad against Saudi rules before you publish it.",
+      "body": "SALEEM reads the video, image and text, shows what may breach the rules with its evidence and source, and suggests the fix. For content creators and individuals, and for companies that need review and approval."
     },
     "how": {
       "eyebrow": "How it works",
@@ -158,6 +161,11 @@
         "audit": "A sealed, chained decision log that can be verified."
       },
       "pointsTitle": "What your team gets"
+    },
+    "final": {
+      "title": "Try SALEEM now, no sign-up needed.",
+      "body": "Enter in one click as an individual or as one of the company roles, and see checking, fixing and approval on sample ads.",
+      "signup": "Create a free account"
     }
   }
 }

@@ -47,6 +47,13 @@ import {
   type OrgRole,
 } from "@/lib/api/features";
 import { useOrgSettings } from "@/lib/api/promotions";
+import { cn } from "@/lib/utils";
+import {
+  billingErrorCode,
+  billingErrorMessage,
+  billingKey,
+  useMySubscription,
+} from "@/lib/api/billing";
 import { getEnabledRoles } from "@/lib/roleConfig";
 import { ORG_ROLES } from "@/lib/permissions";
 
@@ -245,6 +252,9 @@ export function OrgPage({ id }: { id: string }) {
   const [camp, setCamp] = useState({ name: "", brand: "", starts_on: "", ends_on: "" });
   const refresh = () => qc.invalidateQueries({ queryKey: ["org", id] });
   const onErr = (e: unknown) => toast.error(t(`quota.${errorCode(e)}` as never));
+  // D247: internal members and open internal invitations take a seat of the plan (partners never do).
+  const subscription = useMySubscription(id);
+  const refreshSeats = () => qc.invalidateQueries({ queryKey: billingKey(id) });
 
   const invite = useMutation({
     mutationFn: () => createInvite(id, inviteEmail, inviteRole),
@@ -252,8 +262,12 @@ export function OrgPage({ id }: { id: string }) {
       setLastLink(`${window.location.origin}/invite/${token}`);
       setInviteEmail("");
       void refresh();
+      void refreshSeats();
     },
-    onError: onErr,
+    onError: (e: unknown) =>
+      ["seat_limit", "seats_over_limit"].includes(billingErrorCode(e))
+        ? toast.error(billingErrorMessage(e, t))
+        : onErr(e),
   });
   const addCampaign = useMutation({
     mutationFn: () =>
@@ -278,12 +292,18 @@ export function OrgPage({ id }: { id: string }) {
   });
   const removeMut = useMutation({
     mutationFn: (u: string) => removeMember(id, u),
-    onSuccess: () => void refresh(),
+    onSuccess: () => {
+      void refresh();
+      void refreshSeats();
+    },
     onError: onErr,
   });
   const revokeMut = useMutation({
     mutationFn: (i: string) => revokeInvite(i),
-    onSuccess: () => void refresh(),
+    onSuccess: () => {
+      void refresh();
+      void refreshSeats();
+    },
     onError: onErr,
   });
 
@@ -306,6 +326,15 @@ export function OrgPage({ id }: { id: string }) {
   const { org, members, invites, campaigns, submissions } = q.data;
   const myRole = members.find((m) => m.user_id === user?.id)?.role;
   const manager = myRole === "owner" || myRole === "admin";
+  const ent = subscription.data?.entitlements;
+  const seats = (() => {
+    const used = (ent?.seats_used ?? 0) + (ent?.seats_reserved ?? 0);
+    const limit = ent ? (ent.seat_limit !== undefined ? ent.seat_limit : ent.seats) : null;
+    const full = limit !== null && used >= limit;
+    // Only an internal role needs a seat; the server enforces the same rule (code:seat_limit).
+    const blocks = (r: OrgRole) => full && r !== "external_uploader" && r !== "external_reviewer";
+    return { used, limit, full, blocks };
+  })();
   const names = new Map(members.map((m) => [m.user_id, m.display_name || m.email || "—"]));
   const overviewAllowed = ["owner", "admin", "compliance_lead", "viewer"].includes(myRole ?? "");
 
@@ -545,10 +574,35 @@ export function OrgPage({ id }: { id: string }) {
                     ))}
                   </Select>
                 </Field>
-                <Button type="submit" icon={<UserPlus />} loading={invite.isPending}>
+                <Button
+                  type="submit"
+                  icon={<UserPlus />}
+                  loading={invite.isPending}
+                  disabled={seats.blocks(inviteRole)}
+                  data-testid="invite-submit"
+                >
                   {t("org.invite")}
                 </Button>
               </form>
+              {seats.limit !== null && (
+                <p
+                  className={cn(
+                    "flex flex-wrap items-center gap-x-2 gap-y-1 text-sm",
+                    seats.full ? "text-amber-text" : "text-fg-muted",
+                  )}
+                  data-testid="seat-usage"
+                >
+                  {t("work.team.seats", { used: seats.used, limit: seats.limit })}
+                  {seats.full && (
+                    <>
+                      <span>{t("work.team.full")}</span>
+                      <Link to="/billing" className="font-medium text-green hover:underline">
+                        {t("work.team.upgrade")}
+                      </Link>
+                    </>
+                  )}
+                </p>
+              )}
               {lastLink && (
                 <div className="flex flex-col gap-2 rounded-md border border-green/20 bg-green-bg p-3 text-sm">
                   <p>{t("org.inviteCreated")}</p>

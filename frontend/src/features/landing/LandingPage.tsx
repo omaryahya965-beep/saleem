@@ -37,14 +37,14 @@ export function LandingPage() {
       >
         <Container className="grid gap-12 pt-14 pb-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.08fr)] lg:items-center lg:gap-10 lg:pt-20 lg:pb-16">
           <div className="flex flex-col gap-6">
-            <Eyebrow inverse>{t("home.hero.eyebrow")}</Eyebrow>
+            <Eyebrow inverse>{t("web.hero.eyebrow")}</Eyebrow>
             <h1
               id="hero-title"
               className="font-display text-[40px] leading-[1.2] font-bold text-balance sm:text-[56px] xl:text-[64px] ltr:font-sans ltr:leading-[1.08] ltr:tracking-tight"
             >
-              {t("home.hero.title")}
+              {t("web.hero.title")}
             </h1>
-            <p className="max-w-xl text-lg text-cream/80 sm:text-xl">{t("home.hero.body")}</p>
+            <p className="max-w-xl text-lg text-cream/80 sm:text-xl">{t("web.hero.body")}</p>
             <div className="flex flex-wrap gap-3">
               {user ? (
                 <Link to={startTo} className={cta("gold")}>
