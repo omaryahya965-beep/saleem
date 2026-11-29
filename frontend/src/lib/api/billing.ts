@@ -1,6 +1,6 @@
 // Subscription catalogue (C4, D231): read-only access to the public plans for the pricing pages. Checkout, the
 // current subscription and billing history belong to the account pages (later wave).
-// `plan_catalog()` is granted to anon; the RPC is not in the generated types yet, hence the loose call.
+// `plan_catalog()` is granted to anon.
 // The Supabase client is imported lazily so the public pages never wait for it on first paint.
 import { useQuery } from "@tanstack/react-query";
 
@@ -70,10 +70,7 @@ export function toPlan(row: Record<string, unknown>): Plan | null {
 
 export async function fetchPlanCatalog(): Promise<Plan[]> {
   const { supabase } = await import("@/lib/supabase");
-  const rpc = supabase.rpc as unknown as (
-    fn: string,
-  ) => PromiseLike<{ data: unknown; error: { message: string } | null }>;
-  const { data, error } = await rpc("plan_catalog");
+  const { data, error } = await supabase.rpc("plan_catalog");
   if (error) throw new Error(error.message);
   return ((data as Record<string, unknown>[] | null) ?? [])
     .map(toPlan)
