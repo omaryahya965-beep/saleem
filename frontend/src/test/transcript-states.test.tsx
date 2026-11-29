@@ -21,12 +21,12 @@ describe("transcriptionView", () => {
     expect(transcriptionView("video", run("provider_failed", { assessed: false, reason: "provider_down" }), [])).toMatchObject({ state: "provider_failed", assessed: false, reason: "provider_down" });
     expect(transcriptionView("video", run("requires_review", { assessed: false, reason: "no_speech_unconfirmed" }), [])).toMatchObject({ assessed: false });
     expect(transcriptionView("video", run("no_speech", { assessed: true }), [])).toMatchObject({ state: "no_speech", assessed: true, testMode: false });
-    expect(transcriptionView("video", run("provider_failed", { assessed: false }), [{}])).toMatchObject({ assessed: true });
+    expect(transcriptionView("video", run("provider_failed", { assessed: false }), [{ start: 0 }])).toMatchObject({ assessed: true });
     expect(transcriptionView("image", run("completed"), [])).toBeNull();
   });
 
   it("older runs: transcript → completed; transcription_failed → provider failed; music_no_speech → no speech (flagged legacy)", () => {
-    expect(transcriptionView("video", { audio_mode: "speech", step_outputs: {} }, [{ uncertain: true }])).toMatchObject({ state: "requires_review", assessed: true });
+    expect(transcriptionView("video", { audio_mode: "speech", step_outputs: {} }, [{ start: 0, uncertain: true }])).toMatchObject({ state: "requires_review", assessed: true });
     expect(transcriptionView("video", { step_outputs: { transcription_failed: true } }, [])).toMatchObject({ state: "provider_failed", assessed: false });
     expect(transcriptionView("video", { audio_mode: "music_no_speech", asr_provider: "openai", step_outputs: {} }, [])).toMatchObject({ state: "no_speech", reason: "legacy" });
     expect(transcriptionView("video", null, [])).toMatchObject({ state: "unknown", assessed: false });

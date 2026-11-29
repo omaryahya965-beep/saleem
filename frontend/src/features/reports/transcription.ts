@@ -47,7 +47,7 @@ export function isTestModeRun(run: RunLike | null | undefined): boolean {
 export function transcriptionView(
   kind: string,
   run: RunLike | null | undefined,
-  segments: { uncertain?: boolean }[],
+  segments: readonly { start: number; uncertain?: boolean }[],
 ): TranscriptionView | null {
   if (kind !== "video") return null;
   const testMode = isTestModeRun(run);
