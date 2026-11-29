@@ -1054,3 +1054,14 @@ Per-stream notes: `docs/transformation/notes/*.md`.
   the review preview the deterministic test transcriber returns an empty transcript that the pipeline labelled
   `music_no_speech`; with real AI, an empty stored transcript, an empty provider answer or a wrong browser probe
   could also become "no speech". Fix in progress by the VIDEO stream (`docs/transformation/VIDEO_BUG_BRIEF.md`).
+  - **Fixed (VIDEO, `7839253`…`f554db8`).** Root cause verified on the isolated stack: the owner's videos had valid
+    extracted audio (e.g. 15.1 s, peak −7.6 dBFS, probe `speech_likely`) that was never transcribed: the
+    deterministic test transcriber returned nothing and the pipeline called it `music_no_speech`; the empty row was
+    then reused on every re-run. Now: explicit transcription states (`_shared/pipeline/transcription.ts`); the
+    server checks the browser WAV and falls back to the original container; an empty or unreliable answer goes to
+    the next provider (Gemini → Gemini alternative → Whisper); "no speech" only with evidence (measured silence,
+    agreeing probe, or two models agreeing); unassessed speech makes speech-dependent rules `unable_to_verify`,
+    coverage partial, never `ready`; test mode says so and never claims "no speech"; RTL transcript with seekable
+    timestamps. Live: V01–V13 + one end-to-end upload through `/new` with real keys (Whisper transcript, spoken
+    health claim found at 8.2 s). Spend this fix US$0.0405; cumulative **US$0.2135 of US$5**. 29 backend + 14
+    frontend regression tests.
