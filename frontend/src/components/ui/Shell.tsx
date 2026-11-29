@@ -88,6 +88,8 @@ export interface NavItem {
   active: boolean;
   /** Only in the mobile bottom bar (e.g. sign-in, shown as a button in the desktop top bar). */
   mobileOnly?: boolean;
+  /** The role's main action in the mobile bottom bar: a raised round button in the middle. */
+  raised?: boolean;
   /** Rendered link element — keeps the shell router-agnostic. */
   render: (props: { className: string; children: ReactNode; "aria-current"?: "page" }) => ReactNode;
 }
@@ -102,8 +104,13 @@ interface AppShellProps {
   children: ReactNode;
   /** Hide the bottom nav (e.g. signed-out marketing pages). */
   hideMobileNav?: boolean;
-  /** Signed-in app navigation: a sidebar on desktop (replaces the top nav); `nav` is then the mobile bottom bar. */
+  /**
+   * Signed-in app frame (D249): a full-height sidebar on desktop holding the logo, the workspace and the navigation;
+   * `nav` is then the mobile bottom bar, `brand` the mobile top bar's start, and `topStart` the desktop top bar's
+   * start (back link or section name).
+   */
   sidebar?: ReactNode;
+  topStart?: ReactNode;
 }
 
 /**
@@ -118,16 +125,38 @@ export function AppShell({
   children,
   hideMobileNav,
   sidebar,
+  topStart,
 }: AppShellProps) {
   const { t } = useI18n();
+  if (sidebar)
+    return (
+      <div className="flex min-h-dvh bg-paper">
+        <SkipLink />
+        <aside className="no-print sticky top-0 z-30 hidden h-dvh shrink-0 border-e border-border md:block">
+          {sidebar}
+        </aside>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <header className="no-print sticky top-0 z-40 border-b border-border bg-paper/90 backdrop-blur supports-[backdrop-filter]:bg-paper/75">
+            <div className="flex h-14 items-center gap-3 px-4 sm:px-6 md:h-16 md:px-8">
+              <div className="flex min-w-0 items-center gap-2 md:hidden">{brand}</div>
+              <div className="hidden min-w-0 items-center md:flex">{topStart}</div>
+              <div className="ms-auto flex shrink-0 items-center gap-1">{actions}</div>
+            </div>
+          </header>
+          <main
+            id="main"
+            tabIndex={-1}
+            className={cn("min-w-0 flex-1 outline-none", !hideMobileNav && "pb-24 md:pb-0")}
+          >
+            {children}
+          </main>
+        </div>
+        {!hideMobileNav && <MobileBar nav={nav} actionBar={mobileActionBar} />}
+      </div>
+    );
   return (
     <div className="flex min-h-dvh flex-col">
-      <a
-        href="#main"
-        className="sr-only z-[60] rounded-md bg-ink px-4 py-2 text-paper focus:not-sr-only focus:fixed focus:start-4 focus:top-4"
-      >
-        {t("common.skipToContent")}
-      </a>
+      <SkipLink />
       <header className="no-print sticky top-0 z-40 border-b border-border bg-paper/92 backdrop-blur supports-[backdrop-filter]:bg-paper/80">
         <div
           className={cn(
@@ -178,38 +207,61 @@ export function AppShell({
         </main>
       </div>
 
-      {!hideMobileNav && (
-        <div className="no-print fixed inset-x-0 bottom-0 z-40 md:hidden">
-          {mobileActionBar && (
-            <div className="border-t border-border bg-surface/95 px-4 py-3 backdrop-blur [&:has(>[data-slot]:empty)]:hidden">
-              {mobileActionBar}
-            </div>
-          )}
-          <nav
-            aria-label={t("nav.mainNav")}
-            className="grid border-t border-border bg-surface pb-[env(safe-area-inset-bottom)]"
-            style={{ gridTemplateColumns: `repeat(${nav.length}, minmax(0, 1fr))` }}
-          >
-            {nav.map((item) => (
-              <span key={item.key} className="flex">
-                {item.render({
-                  className: cn(
-                    "flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-medium [&_svg]:size-5",
-                    item.active ? "text-green" : "text-fg-muted",
-                  ),
-                  children: (
-                    <>
-                      {item.icon}
-                      <span>{item.label}</span>
-                    </>
-                  ),
-                  ...(item.active ? { "aria-current": "page" as const } : {}),
-                })}
-              </span>
-            ))}
-          </nav>
+      {!hideMobileNav && <MobileBar nav={nav} actionBar={mobileActionBar} />}
+    </div>
+  );
+}
+
+function SkipLink() {
+  const { t } = useI18n();
+  return (
+    <a
+      href="#main"
+      className="sr-only z-[60] rounded-md bg-ink px-4 py-2 text-paper focus:not-sr-only focus:fixed focus:start-4 focus:top-4"
+    >
+      {t("common.skipToContent")}
+    </a>
+  );
+}
+
+/** The mobile bottom bar: destinations, with the role's main action as a raised round button in the middle. */
+function MobileBar({ nav, actionBar }: { nav: NavItem[]; actionBar?: ReactNode }) {
+  const { t } = useI18n();
+  return (
+    <div className="no-print fixed inset-x-0 bottom-0 z-40 md:hidden">
+      {actionBar && (
+        <div className="border-t border-border bg-surface/95 px-4 py-3 backdrop-blur [&:has(>[data-slot]:empty)]:hidden">
+          {actionBar}
         </div>
       )}
+      <nav
+        aria-label={t("nav.mainNav")}
+        className="grid border-t border-border bg-surface pb-[env(safe-area-inset-bottom)]"
+        style={{ gridTemplateColumns: `repeat(${nav.length}, minmax(0, 1fr))` }}
+      >
+        {nav.map((item) => (
+          <span key={item.key} className="flex justify-center">
+            {item.render({
+              className: item.raised
+                ? cn(
+                    "flex min-h-14 flex-1 flex-col items-center justify-end gap-0.5 pb-1.5 text-[11px] font-semibold text-green",
+                    "[&>svg]:-mt-5 [&>svg]:box-content [&>svg]:size-6 [&>svg]:rounded-full [&>svg]:border-4 [&>svg]:border-surface [&>svg]:bg-green [&>svg]:p-2.5 [&>svg]:text-white [&>svg]:shadow-[0_8px_18px_-8px_rgb(11_110_79/0.9)]",
+                  )
+                : cn(
+                    "flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium [&_svg]:size-5",
+                    item.active ? "text-green" : "text-fg-muted",
+                  ),
+              children: (
+                <>
+                  {item.icon}
+                  <span className="max-w-full truncate px-0.5">{item.label}</span>
+                </>
+              ),
+              ...(item.active ? { "aria-current": "page" as const } : {}),
+            })}
+          </span>
+        ))}
+      </nav>
     </div>
   );
 }

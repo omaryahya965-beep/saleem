@@ -1,8 +1,15 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { Building2, Check, ChevronDown, FlaskConical, UserRound } from "lucide-react";
-import { useState } from "react";
+import {
+  Building2,
+  Check,
+  ChevronDown,
+  ChevronsUpDown,
+  FlaskConical,
+  UserRound,
+} from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { Spinner, toast } from "@/components/ui";
 import { useI18n, type TKey } from "@/i18n";
 import {
@@ -28,7 +35,20 @@ const KEEP = ["orgs", "my-memberships", "personal-workspace", "is-admin"];
  * demo roles: one click signs in as that persona through the same demo-login broker as the login page (no password
  * in the browser, DEMO_MODE unchanged) and opens its home.
  */
-export function WorkspaceSwitcher({ picker }: { picker: OrgPicker }) {
+export function WorkspaceSwitcher({
+  picker,
+  variant = "pill",
+  tone = "light",
+  testId = "workspace-switcher",
+  collapsed = false,
+}: {
+  picker: OrgPicker;
+  /** «card»: the sidebar's workspace card (desktop and drawer); «pill»: the compact header control (mobile). */
+  variant?: "card" | "pill";
+  tone?: "light" | "dark";
+  testId?: string;
+  collapsed?: boolean;
+}) {
   const { t } = useI18n();
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -43,7 +63,58 @@ export function WorkspaceSwitcher({ picker }: { picker: OrgPicker }) {
   const name = isPersonal ? t("work.shell.personal") : (active?.name ?? t("work.home.eyebrow"));
   const role = !isPersonal && picker.role ? t(`org.roles.${picker.role}` as TKey) : null;
   const choices = orgs.length + (personal ? 1 : 0);
-  if (picker.orgs.isPending || picker.personal.isPending) return null;
+  if (picker.orgs.isPending || picker.personal.isPending)
+    return variant === "card" ? <div className="h-[58px]" aria-hidden="true" /> : null;
+  const card = (chevron: boolean): ReactNode => (
+    <>
+      <span
+        aria-hidden="true"
+        className={cn(
+          "grid size-9 shrink-0 place-items-center rounded-[10px] text-sm font-bold",
+          tone === "dark" ? "bg-gold/15 text-gold" : "bg-green-bg text-green",
+        )}
+      >
+        {busy ? (
+          <Spinner className="size-4" />
+        ) : isPersonal ? (
+          <UserRound className="size-[18px]" />
+        ) : (
+          (active?.name?.trim()[0] ?? <Building2 className="size-[18px]" />)
+        )}
+      </span>
+      {!collapsed && (
+        <span className="flex min-w-0 flex-1 flex-col text-start leading-tight">
+          <span className="truncate text-sm font-semibold" dir="auto">
+            {name}
+          </span>
+          <span
+            className={cn("truncate text-xs", tone === "dark" ? "text-cream/60" : "text-fg-muted")}
+          >
+            {role ?? t("work.shell.personalSub")}
+          </span>
+        </span>
+      )}
+      {chevron && !collapsed && (
+        <ChevronsUpDown
+          aria-hidden="true"
+          className={cn("size-4 shrink-0", tone === "dark" ? "text-cream/50" : "text-fg-muted")}
+        />
+      )}
+    </>
+  );
+  const cardClass = cn(
+    "flex w-full items-center gap-2.5 rounded-[12px] border p-2 outline-none transition-colors focus-visible:ring-2",
+    tone === "dark"
+      ? "border-white/10 bg-white/[0.05] text-white hover:bg-white/[0.09] focus-visible:ring-gold"
+      : "border-border bg-surface text-fg hover:bg-sunken focus-visible:ring-green",
+    collapsed && "justify-center border-transparent bg-transparent p-1",
+  );
+  if (choices <= 1 && !demo && variant === "card")
+    return (
+      <div className={cardClass} data-testid="workspace-pill" title={collapsed ? name : undefined}>
+        {card(false)}
+      </div>
+    );
   if (choices <= 1 && !demo)
     return (
       <span
@@ -84,28 +155,38 @@ export function WorkspaceSwitcher({ picker }: { picker: OrgPicker }) {
 
   return (
     <DropdownMenu.Root>
-      <DropdownMenu.Trigger
-        data-testid="workspace-switcher"
-        aria-label={`${t("work.shell.workspace")}: ${name}${role ? ` · ${role}` : ""}`}
-        className="inline-flex size-10 shrink-0 items-center justify-center gap-2 rounded-full border border-border bg-surface sm:w-auto sm:min-w-0 sm:shrink sm:justify-start sm:px-3 text-sm outline-none hover:bg-sunken focus-visible:ring-2 focus-visible:ring-green"
-      >
-        {busy ? (
-          <Spinner className="size-4" />
-        ) : isPersonal ? (
-          <UserRound aria-hidden="true" className="size-4 shrink-0 text-fg-muted" />
-        ) : (
-          <Building2 aria-hidden="true" className="size-4 shrink-0 text-fg-muted" />
-        )}
-        <span className="hidden max-w-48 truncate font-medium sm:inline">{name}</span>
-        {role && <span className="hidden truncate text-fg-muted lg:inline">· {role}</span>}
-        <ChevronDown
-          aria-hidden="true"
-          className="hidden size-3.5 shrink-0 text-fg-muted sm:block"
-        />
-      </DropdownMenu.Trigger>
+      {variant === "card" ? (
+        <DropdownMenu.Trigger
+          data-testid={testId}
+          aria-label={`${t("work.shell.switchWorkspace")}: ${name}${role ? ` · ${role}` : ""}`}
+          title={collapsed ? name : undefined}
+          className={cardClass}
+        >
+          {card(true)}
+        </DropdownMenu.Trigger>
+      ) : (
+        <DropdownMenu.Trigger
+          data-testid={testId}
+          aria-label={`${t("work.shell.workspace")}: ${name}${role ? ` · ${role}` : ""}`}
+          className="inline-flex h-10 min-w-0 shrink items-center gap-2 rounded-full border border-border bg-surface px-3 text-sm outline-none hover:bg-sunken focus-visible:ring-2 focus-visible:ring-green"
+        >
+          {busy ? (
+            <Spinner className="size-4" />
+          ) : isPersonal ? (
+            <UserRound aria-hidden="true" className="size-4 shrink-0 text-fg-muted" />
+          ) : (
+            <Building2 aria-hidden="true" className="size-4 shrink-0 text-fg-muted" />
+          )}
+          <span className="max-w-[9rem] truncate font-medium" dir="auto">
+            {role ?? name}
+          </span>
+          <ChevronDown aria-hidden="true" className="size-3.5 shrink-0 text-fg-muted" />
+        </DropdownMenu.Trigger>
+      )}
       <DropdownMenu.Portal>
         <DropdownMenu.Content
           align="start"
+          side={variant === "card" && collapsed ? "left" : "bottom"}
           sideOffset={6}
           data-testid="workspace-menu"
           className="z-50 max-h-[80vh] min-w-64 overflow-y-auto rounded-md border border-border bg-surface p-1.5 shadow-overlay animate-[fade-in_150ms_ease-out]"

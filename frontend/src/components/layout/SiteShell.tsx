@@ -1,7 +1,17 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { Home, LogIn, LogOut, Menu, Scale, Settings, ShieldCheck, FileSearch } from "lucide-react";
+import {
+  ArrowRight,
+  Home,
+  LogIn,
+  LogOut,
+  Menu,
+  Scale,
+  Settings,
+  ShieldCheck,
+  FileSearch,
+} from "lucide-react";
 import {
   Suspense,
   createContext,
@@ -28,10 +38,12 @@ import { useIsAdmin } from "@/lib/api/roles";
 import { useOrgSettings } from "@/lib/api/promotions";
 import { useOrgPicker } from "@/features/libraries/orgPicker";
 import { AppSidebar, NAV_ICONS, NavDrawer, isActive } from "./AppSidebar";
+import { PageTitleContext } from "./pageMeta";
+import { useQueueBadge } from "./useQueueBadge";
 import { DemoBanner } from "./DemoBanner";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 import { PublicLayout } from "@/features/public/PublicChrome";
-import { buildNav, pageForPath, primaryMobile, type NavGroup } from "./navModel";
+import { buildNav, pageForPath, primaryMobile, sectionFor, type NavGroup } from "./navModel";
 import { ShieldOff } from "lucide-react";
 const NotificationsBell = lazy(() =>
   import("./Notifications").then((m) => ({ default: m.NotificationsBell })),
@@ -57,6 +69,24 @@ const itemClass =
   "flex h-11 items-center gap-2.5 rounded-sm px-3 text-sm outline-none data-[highlighted]:bg-sunken [&_svg]:size-4";
 
 type Picker = ReturnType<typeof useOrgPicker>;
+
+/**
+ * The workspace switcher lives in the sidebar on desktop and in the top bar on a phone; only one is mounted so its
+ * test id and menu stay unique.
+ */
+function useIsDesktop() {
+  const query = "(min-width: 768px)";
+  const [desktop, setDesktop] = useState(() =>
+    typeof window === "undefined" ? true : window.matchMedia(query).matches,
+  );
+  useEffect(() => {
+    const m = window.matchMedia(query);
+    const on = () => setDesktop(m.matches);
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, []);
+  return desktop;
+}
 
 /** Account menu: who you are, personal settings, terms and sign out (the workspace switcher is in the header). */
 function AccountMenu({ picker }: { picker: Picker }) {
@@ -166,6 +196,33 @@ function useAppNav(picker: Picker): NavGroup[] {
   return buildNav({ role: picker.role, orgId: picker.orgId || null, flags, platformAdmin });
 }
 
+/**
+ * The desktop top bar's start: on a page deeper than its nav entry (an ad, a result, a team member…), a back link to
+ * that entry, which also works from a deep link; otherwise the section's name.
+ */
+function TopStart({ groups, pathname }: { groups: NavGroup[]; pathname: string }) {
+  const { t } = useI18n();
+  const section = sectionFor(groups, pathname);
+  if (!section) return null;
+  const name = t((section.entry.labelKey ?? `appNav.item.${section.entry.key}`) as TKey);
+  if (!section.nested)
+    return (
+      <span className="truncate text-sm font-semibold text-fg-muted" data-testid="shell-section">
+        {name}
+      </span>
+    );
+  return (
+    <Link
+      to={section.entry.to}
+      data-testid="shell-back"
+      className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-surface ps-2.5 pe-3.5 text-sm font-medium text-fg outline-none hover:bg-sunken focus-visible:ring-2 focus-visible:ring-green"
+    >
+      <ArrowRight aria-hidden="true" className="size-4 ltr:rotate-180" />
+      {t("work.shell.back", { section: name })}
+    </Link>
+  );
+}
+
 /** Shown instead of a page the current role has no use for (never reached from the sidebar). */
 function NotForRole() {
   const { t } = useI18n();
@@ -191,6 +248,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
   const { user, ready } = useAuth();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const isDesktop = useIsDesktop();
   const picker = useOrgPicker();
   // A different signed-in user (e.g. switching demo roles) must never see the previous user's cached data or role.
   const qcShell = useQueryClient();
@@ -200,6 +258,21 @@ export function SiteShell({ children }: { children: ReactNode }) {
     lastUser.current = user?.id;
   }, [user?.id, qcShell]);
   const groups = useAppNav(picker);
+  const personalShell = picker.mode === "personal";
+  const tone = personalShell ? "light" : "dark";
+  const queueBadge = useQueueBadge(picker.orgId || null, picker.role, user?.id ?? null);
+  const badges = queueBadge.data ? { queue: queueBadge.data } : undefined;
+  // Browser tab title: a page's own (usePageTitle), else the active nav entry, else the brand.
+  const [pageTitle, setPageTitle] = useState<string | null>(null);
+  const section = sectionFor(groups, pathname);
+  const sectionName = section
+    ? t((section.entry.labelKey ?? `appNav.item.${section.entry.key}`) as TKey)
+    : null;
+  useEffect(() => {
+    if (!user) return;
+    const name = pageTitle ?? sectionName;
+    document.title = name ? t("work.shell.pageTitle", { page: name }) : t("brand.name");
+  }, [pageTitle, sectionName, user, t]);
   // D211: a signed-in user with neither an organisation nor a personal workspace chooses how to use SALEEM first
   // (personal use, or an organisation). Invitation, partner, share and public pages are never redirected.
   const goTo = useNavigate();
@@ -242,14 +315,19 @@ export function SiteShell({ children }: { children: ReactNode }) {
       </Link>
     );
 
+  const mobile = primaryMobile(groups);
+  const toItem = (i: NavGroup["items"][number], raised = false): NavItem => ({
+    key: i.key,
+    label: t((i.labelKey ?? `appNav.item.${i.key}`) as TKey),
+    icon: NAV_ICONS[i.key],
+    active: isActive(i, pathname),
+    raised,
+    render: link(i.to),
+  });
   const appNav: NavItem[] = [
-    ...primaryMobile(groups).map((i) => ({
-      key: i.key,
-      label: t((i.labelKey ?? `appNav.item.${i.key}`) as TKey),
-      icon: NAV_ICONS[i.key],
-      active: isActive(i, pathname),
-      render: link(i.to),
-    })),
+    ...mobile.items.slice(0, 2).map((i) => toItem(i)),
+    ...(mobile.action ? [toItem(mobile.action, true)] : []),
+    ...mobile.items.slice(2).map((i) => toItem(i)),
     {
       key: "menu",
       label: t("appNav.menu"),
@@ -259,6 +337,16 @@ export function SiteShell({ children }: { children: ReactNode }) {
         <NavDrawer
           groups={groups}
           pathname={pathname}
+          tone={tone}
+          badges={badges}
+          workspace={
+            <WorkspaceSwitcher
+              picker={picker}
+              variant="card"
+              tone={tone}
+              testId="workspace-switcher-drawer"
+            />
+          }
           trigger={
             <button type="button" className={p.className} data-testid="nav-menu">
               {p.children}
@@ -322,37 +410,54 @@ export function SiteShell({ children }: { children: ReactNode }) {
 
   return (
     <ActionBarContext.Provider value={slot}>
-      <AppShell
-        brand={
-          <span className="flex min-w-0 items-center gap-3">
-            <Link
-              to={user ? "/dashboard" : "/"}
-              aria-label={t("brand.name")}
-              className="shrink-0 rounded-sm"
-            >
-              <Brand />
-            </Link>
-            {signedIn && <WorkspaceSwitcher picker={picker} />}
-          </span>
-        }
-        nav={!ready ? [] : signedIn ? appNav : publicNav}
-        sidebar={signedIn ? <AppSidebar groups={groups} pathname={pathname} /> : undefined}
-        actions={
-          <>
-            {signedIn && <DemoBanner />}
-            <LanguageToggle />
-            {signedIn && (
-              <Suspense fallback={<span className="size-11" />}>
-                <NotificationsBell />
-              </Suspense>
-            )}
-            {ready && <AccountMenu picker={picker} />}
-          </>
-        }
-        mobileActionBar={<div data-slot ref={setSlot} />}
-      >
-        {signedIn && blocked ? <NotForRole /> : children}
-      </AppShell>
+      <PageTitleContext.Provider value={setPageTitle}>
+        <AppShell
+          brand={
+            <span className="flex min-w-0 items-center gap-2">
+              <Link
+                to={user ? "/dashboard" : "/"}
+                aria-label={t("brand.name")}
+                className="shrink-0 rounded-sm"
+              >
+                <Brand compact={signedIn} size={signedIn ? "sm" : "md"} />
+              </Link>
+              {signedIn && !isDesktop && <WorkspaceSwitcher picker={picker} />}
+            </span>
+          }
+          nav={!ready ? [] : signedIn ? appNav : publicNav}
+          sidebar={
+            signedIn ? (
+              <AppSidebar
+                groups={groups}
+                pathname={pathname}
+                tone={tone}
+                badges={badges}
+                workspace={
+                  isDesktop ? (
+                    <WorkspaceSwitcher picker={picker} variant="card" tone={tone} />
+                  ) : undefined
+                }
+              />
+            ) : undefined
+          }
+          topStart={signedIn ? <TopStart groups={groups} pathname={pathname} /> : undefined}
+          actions={
+            <>
+              {signedIn && <DemoBanner />}
+              <LanguageToggle />
+              {signedIn && (
+                <Suspense fallback={<span className="size-11" />}>
+                  <NotificationsBell />
+                </Suspense>
+              )}
+              {ready && <AccountMenu picker={picker} />}
+            </>
+          }
+          mobileActionBar={<div data-slot ref={setSlot} />}
+        >
+          {signedIn && blocked ? <NotForRole /> : children}
+        </AppShell>
+      </PageTitleContext.Provider>
     </ActionBarContext.Provider>
   );
 }

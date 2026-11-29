@@ -14,7 +14,7 @@
       "new": "New ad",
       "queue": "Reviews",
       "archive": "Check archive",
-      "rules": "Regulations",
+      "rules": "Rules guide",
       "companyRules": "Company policies",
       "claims": "Approved claims",
       "disclaimers": "Disclosures",
@@ -22,14 +22,15 @@
       "ask": "Ask SALEEM",
       "team": "Team",
       "roles": "Roles & permissions",
-      "features": "Organisation features",
-      "billing": "Subscription",
+      "features": "Organisation settings",
+      "billing": "Plan and billing",
       "analytics": "Analytics",
       "audit": "Audit log",
       "group": {
         "work": "Work",
-        "compliance": "Compliance & references",
-        "organization": "Organisation"
+        "compliance": "References",
+        "organization": "Organisation",
+        "tracking": "Tracking"
       }
     },
     "home": {
@@ -75,7 +76,35 @@
       "decisions": "Latest decisions on your ads",
       "loadError": "Could not load the organisation’s ads.",
       "unassignedHint": "Ads in the organisation awaiting assignment by the compliance lead or an admin: {n}",
-      "latest": "Latest ads in the organisation"
+      "latest": "Latest ads in the organisation",
+      "hello": "Welcome, {name}",
+      "headline": {
+        "manager": "Compliance overview",
+        "reviewer": "Your reviews",
+        "legal": "Legal referrals",
+        "maker": "Your ads",
+        "viewer": "Decision tracking",
+        "externalReviewer": "Ads shared with you"
+      },
+      "submitted": "submitted {date}",
+      "pipeline": "Where the organisation's ads stand",
+      "pipelineMine": "Where your ads stand",
+      "pipelineTotal": "{n} ads",
+      "pipelineEmpty": "No ads yet.",
+      "stage": {
+        "draft": "Drafts",
+        "review": "In review",
+        "changes": "Changes requested",
+        "approved": "Approved",
+        "rejected": "Rejected",
+        "other": "Other"
+      },
+      "plan": "Plan",
+      "trialEnds": "Trial ends {date}",
+      "seats": "Seats in use",
+      "checksMonth": "Checks this month",
+      "managePlan": "Manage plan",
+      "manageTeam": "Manage team"
     },
     "shell": {
       "workspace": "Workspace",
@@ -84,7 +113,31 @@
       "demoSwitch": "Try another role",
       "demoIndividual": "Individual user",
       "demoSwitching": "Switching…",
-      "demoError": "Could not switch. Please try again."
+      "demoError": "Could not switch. Please try again.",
+      "nav": {
+        "dashboard": "Home",
+        "new": "Check an ad",
+        "promotions": "My ads",
+        "studio": "SALEEM Studio",
+        "ask": "Ask SALEEM",
+        "rules": "Rules guide",
+        "billing": "Plan and usage",
+        "settings": "Settings"
+      },
+      "back": "Back to {section}",
+      "personalSub": "Individual account",
+      "planChecks": "{used} of {limit} checks this month",
+      "planChecksUnlimited": "{used} checks this month",
+      "planUpgrade": "Upgrade",
+      "planManage": "Manage",
+      "planLabel": "Your plan",
+      "queueBadge": "{n} waiting for you",
+      "switchWorkspace": "Switch workspace",
+      "pageTitle": "{page} · SALEEM",
+      "group": {
+        "personal": "My workspace",
+        "personalAccount": "Account"
+      }
     },
     "team": {
       "seats": "Seats: {used} of {limit} (internal members and open invitations).",

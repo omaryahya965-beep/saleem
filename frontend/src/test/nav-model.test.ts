@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { buildNav, canSeePage, pageForPath, primaryMobile } from "@/components/layout/navModel";
+import {
+  buildNav,
+  canSeePage,
+  pageForPath,
+  primaryMobile,
+  sectionFor,
+} from "@/components/layout/navModel";
 import { ORG_ROLES, can, type OrgRole } from "@/lib/permissions";
 import arBase from "@/i18n/ar.json";
 import enBase from "@/i18n/en.json";
@@ -29,12 +35,12 @@ const EXPECTED: Record<OrgRole, string[]> = {
     "disclaimers",
     "products",
     "ask",
+    "analytics",
+    "audit",
     "team",
     "roles",
     "features",
     "billing",
-    "analytics",
-    "audit",
   ],
   admin: [
     "dashboard",
@@ -47,12 +53,12 @@ const EXPECTED: Record<OrgRole, string[]> = {
     "disclaimers",
     "products",
     "ask",
+    "analytics",
+    "audit",
     "team",
     "roles",
     "features",
     "billing",
-    "analytics",
-    "audit",
   ],
   compliance_lead: [
     "dashboard",
@@ -90,10 +96,10 @@ const EXPECTED: Record<OrgRole, string[]> = {
     "disclaimers",
     "products",
     "ask",
-    "team",
-    "roles",
     "analytics",
     "audit",
+    "team",
+    "roles",
   ],
 };
 
@@ -134,8 +140,8 @@ describe("navigation model (one table for sidebar and route guard)", () => {
   });
 
   it("the personal workspace has its own navigation and no enterprise page (D211, FE redesign)", () => {
-    // FE redesign (supersedes D219): the check first, then my ads; Studio, Ask and the rulebook are visible tools;
-    // plan and settings close the list. Studio and settings stay unguarded pages.
+    // D249 creator shell: the check first, then one flat list (home, my ads, Studio, Ask, the rulebook); the plan card
+    // and settings sit at the foot. Studio and settings stay unguarded pages.
     expect(keys(null)).toEqual([
       "dashboard",
       "new",
@@ -147,7 +153,8 @@ describe("navigation model (one table for sidebar and route guard)", () => {
       "settings",
     ]);
     const nav = buildNav({ role: null, orgId: null, flags: {}, platformAdmin: false });
-    expect(nav.map((g) => g.key)).toEqual(["personal", "personalTools", "personalAccount"]);
+    expect(nav.map((g) => g.key)).toEqual(["personal", "personalAccount"]);
+    expect(nav.find((g) => g.key === "personalAccount")?.footer).toBe(true);
     expect(nav.flatMap((g) => g.items).find((i) => i.key === "studio")?.match).toEqual(["/studio"]);
     expect(canSeePage("studio", { role: null, flags: {}, platformAdmin: false })).toBe(true);
     expect(canSeePage("settings", { role: null, flags: {}, platformAdmin: false })).toBe(true);
@@ -213,29 +220,55 @@ describe("navigation model (one table for sidebar and route guard)", () => {
     for (const r of ORG_ROLES) {
       const nav = buildNav({ role: r, orgId: "o", flags: ALL, platformAdmin: false });
       expect(nav.find((g) => g.key === "work")?.collapsible, r).toBeFalsy();
-      for (const g of nav.filter((x) => x.key === "compliance" || x.key === "organization"))
+      for (const g of nav.filter((x) => x.key !== "work"))
         expect(g.collapsible, `${r}:${g.key}`).toBe(true);
     }
     const personal = buildNav({ role: null, orgId: null, flags: {}, platformAdmin: false });
     expect(personal.some((g) => g.collapsible)).toBe(false);
   });
 
-  it("the mobile bar puts the role's main action next to home", () => {
-    const mobile = (r: OrgRole | null) =>
-      primaryMobile(
+  it("the mobile bar: home and the ads around the role's main action (raised), then the queue or a tool", () => {
+    const mobile = (r: OrgRole | null) => {
+      const m = primaryMobile(
         buildNav({ role: r, orgId: r ? "o" : null, flags: ALL, platformAdmin: false }),
-      ).map((i) => i.key);
-    expect(mobile(null)).toEqual(["dashboard", "new", "promotions", "studio"]);
-    expect(mobile("creator")).toEqual(["dashboard", "new", "promotions", "rules"]);
-    expect(mobile("reviewer")).toEqual(["dashboard", "queue", "promotions", "rules"]);
-    expect(mobile("owner")).toEqual(["dashboard", "new", "queue", "promotions"]);
-    expect(mobile("external_uploader")).toEqual(["dashboard", "promotions"]);
+      );
+      return [m.action?.key ?? null, ...m.items.map((i) => i.key)];
+    };
+    expect(mobile(null)).toEqual(["new", "dashboard", "promotions", "studio"]);
+    expect(mobile("creator")).toEqual(["new", "dashboard", "promotions", "ask"]);
+    expect(mobile("reviewer")).toEqual([null, "dashboard", "promotions", "queue"]);
+    expect(mobile("owner")).toEqual(["new", "dashboard", "promotions", "queue"]);
+    expect(mobile("external_uploader")).toEqual([null, "dashboard", "promotions"]);
   });
 
-  it("mobile bottom bar has at most four destinations", () => {
+  it("mobile bottom bar has at most four destinations besides the main action", () => {
     for (const r of [...ORG_ROLES, null])
       expect(
-        primaryMobile(buildNav({ role: r, orgId: "o", flags: ALL, platformAdmin: true })).length,
-      ).toBeLessThanOrEqual(4);
+        primaryMobile(buildNav({ role: r, orgId: "o", flags: ALL, platformAdmin: true })).items
+          .length,
+      ).toBeLessThanOrEqual(3);
+  });
+
+  it("the top bar's back link: a detail page points back to its nav entry", () => {
+    const nav = buildNav({ role: "owner", orgId: "o1", flags: ALL, platformAdmin: false });
+    expect(sectionFor(nav, "/promotions")).toMatchObject({
+      entry: { key: "promotions" },
+      nested: false,
+    });
+    expect(sectionFor(nav, "/promotions/abc")).toMatchObject({
+      entry: { key: "promotions" },
+      nested: true,
+    });
+    expect(sectionFor(nav, "/org/o1")).toMatchObject({ entry: { key: "team" }, nested: false });
+    expect(sectionFor(nav, "/dashboard")).toMatchObject({
+      entry: { key: "dashboard" },
+      nested: false,
+    });
+    expect(sectionFor(nav, "/somewhere")).toBeNull();
+    const personal = buildNav({ role: null, orgId: null, flags: {}, platformAdmin: false });
+    expect(sectionFor(personal, "/checks/1")).toMatchObject({
+      entry: { key: "promotions" },
+      nested: true,
+    });
   });
 });
