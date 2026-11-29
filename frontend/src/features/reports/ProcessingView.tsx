@@ -34,6 +34,17 @@ const STEPS: { key: string; label: TKey }[] = [
 
 export const CANCELLED = "cancelled_by_user";
 
+/** Provider failures that pass on their own (Google overload, outage, per-minute limit): retried automatically. */
+const TRANSIENT_ERRORS = new Set([
+  "code:provider_overloaded",
+  "code:provider_provider_down",
+  "code:provider_rate_limited",
+]);
+/** Wait before each automatic retry; after the last one the user retries by hand. */
+const AUTO_RETRY_DELAYS_S = [30, 60, 120, 180, 300];
+/** Automatic retries already made per submission in this browser session (survives remounts). */
+const autoRetries = new Map<string, number>();
+
 function stepIndex(sub: Submission): number {
   if (sub.status === "queued") return 1;
   const i = STEPS.findIndex((s) => s.key === sub.current_step);
@@ -50,7 +61,7 @@ function useNow(intervalMs: number) {
 }
 
 export function ProcessingView({ submission: sub }: { submission: Submission }) {
-  const { t, tn } = useI18n();
+  const { t } = useI18n();
   const { user } = useAuth();
   const qc = useQueryClient();
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -62,7 +73,6 @@ export function ProcessingView({ submission: sub }: { submission: Submission }) 
   const isOwner = Boolean(user && sub.user_id === user.id);
 
   const elapsed = (now - new Date(sub.created_at).getTime()) / 1000;
-  const remaining = progress > 8 ? Math.max(0, (elapsed * (100 - progress)) / progress) : null;
   const slow = elapsed > 240;
 
   const refresh = () => qc.invalidateQueries({ queryKey: qk.submission(sub.id) });
@@ -85,6 +95,30 @@ export function ProcessingView({ submission: sub }: { submission: Submission }) 
     },
     onError: () => toast.error(t("errors.generic")),
   });
+
+  // A temporary provider failure retries itself (the run resumes: upload, frames and transcript are kept).
+  const autoCount = autoRetries.get(sub.id) ?? 0;
+  const autoRetry =
+    failed &&
+    isOwner &&
+    TRANSIENT_ERRORS.has(sub.error_message ?? "") &&
+    autoCount < AUTO_RETRY_DELAYS_S.length;
+  const [retryAt, setRetryAt] = useState<number | null>(null);
+  const retryNow = retry.mutate;
+  useEffect(() => {
+    if (!autoRetry) return;
+    const delay = AUTO_RETRY_DELAYS_S[autoCount]! * 1000;
+    setRetryAt(Date.now() + delay);
+    const id = setTimeout(() => {
+      autoRetries.set(sub.id, autoCount + 1);
+      retryNow();
+    }, delay);
+    return () => {
+      clearTimeout(id);
+      setRetryAt(null);
+    };
+  }, [autoRetry, autoCount, sub.id, retryNow]);
+  const retryIn = autoRetry && retryAt ? Math.max(0, Math.ceil((retryAt - now) / 1000)) : null;
 
   const stalled = !failed && analysisStartStalled(sub, now, startFailed(sub.id));
   const restart = useMutation({
@@ -139,18 +173,9 @@ export function ProcessingView({ submission: sub }: { submission: Submission }) 
 
         {!failed && (
           <div className="flex flex-col gap-2">
-            <div className="flex items-baseline justify-between gap-4 text-sm">
+            <div className="text-sm">
               <span className="tabular font-medium text-fg">
                 {t("processing.progress", { p: progress })}
-              </span>
-              <span className="text-fg-muted">
-                {remaining === null
-                  ? null
-                  : remaining < 5
-                    ? t("processing.estimateSoon")
-                    : t("processing.estimate", {
-                        time: tn("count.seconds", Math.ceil(remaining / 5) * 5),
-                      })}
               </span>
             </div>
             <ProgressBar value={progress} label={t("processing.progressLabel")} />
@@ -164,6 +189,19 @@ export function ProcessingView({ submission: sub }: { submission: Submission }) 
             <p dir="auto" className="mt-1 break-words text-fg">
               {pipelineErrorText(sub.error_message, t)}
             </p>
+            {retryIn !== null && (
+              <p
+                data-testid="auto-retry"
+                aria-live="polite"
+                className="tabular mt-2 font-medium text-fg"
+              >
+                {t("processing.autoRetry", {
+                  s: retryIn,
+                  n: autoCount + 1,
+                  max: AUTO_RETRY_DELAYS_S.length,
+                })}
+              </p>
+            )}
           </div>
         )}
 

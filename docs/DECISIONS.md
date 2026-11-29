@@ -840,3 +840,18 @@ Format: decision — why — alternatives considered.
   - `eval_cases`: empty, unused
 
   Applied only to the isolated stack.
+- **D227. Gemini fallback also on quota/rate limit (2026-11-24).** Owner request: when one model is exhausted the
+  other must take over automatically. This reverses the "never on 429" part of D166/D167. Each Gemini model has its
+  own quota, so a 429 (daily quota or per-minute limit) now switches at once to the other configured model
+  (`GEMINI_MODEL` ↔ `GEMINI_FALLBACK_MODEL`), and the model that answered 429 is not chosen again by that client,
+  including during 503 alternation. Both exhausted → the existing `insufficient_quota` / `rate_limited` error.
+  Without a fallback, behaviour is unchanged. Still never another provider; every run records the model that
+  answered. Live context: 3.6 Flash, 3.1 Flash-Lite and 3.8 Flash all answered 503 at the same time today, which no
+  fallback can solve.
+- **D228. Automatic retry after a temporary Gemini failure (2026-11-24).** Owner request after live failures (all
+  Gemini models 503 at once; one 429). When a check fails with `provider_overloaded`, `provider_provider_down` or
+  `provider_rate_limited`, the processing page shows a countdown and calls the same retry as the button after 30,
+  60, 120, 180 and 300 s (5 attempts, counted per submission in the browser session), then leaves the manual
+  button. The run resumes (upload, frames and transcript kept) and resuming is not rate limited. Daily quota
+  (`insufficient_quota`) and every other error are not retried automatically. Only while the owner has the page
+  open; no server-side requeue (would need a new cron and a wall-clock budget on the hosted plan).

@@ -63,7 +63,6 @@ import { useOrgPicker } from "@/features/libraries/orgPicker";
 import type { InspectedMedia } from "@/lib/media";
 import { cn } from "@/lib/utils";
 import { StartChooser } from "@/features/studio/StartChooser";
-import { AuthorityCoveragePanel } from "@/features/personal/RegulatoryCoverage";
 import {
   STEPS,
   categoryFor,
@@ -819,12 +818,8 @@ export function NewCheckPage() {
                   <p className="-mt-3 text-xs leading-relaxed text-fg-muted">
                     {t(`personalCheck.useHint.${pUse}` as TKey)}
                   </p>
-                  <div
-                    className="flex flex-col gap-3 border-t border-border pt-5"
-                    data-testid="automatic-authorities"
-                  >
+                  <div className="border-t border-border pt-5" data-testid="automatic-authorities">
                     <p className="text-sm leading-relaxed">{t("personalCheck.automatic")}</p>
-                    <AuthorityCoveragePanel compact />
                   </div>
                 </div>
               ) : context ? (

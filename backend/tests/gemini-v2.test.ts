@@ -150,8 +150,15 @@ describe("Gemini overload fallback (GEMINI_FALLBACK_MODEL)", () => {
   it("without a fallback, a 503 retries the same model", async () => {
     expect(await run({ status: 503, message: "UNAVAILABLE" })).toEqual({ models: ["gemini-3.6-flash", "gemini-3.6-flash"], model: "gemini-3.6-flash" });
   });
-  it("never falls back on other errors (rate limit retries the same model)", async () => {
-    expect((await run({ status: 429, message: "RESOURCE_EXHAUSTED per minute" }, "gemini-3.1-flash-lite")).models).toEqual(["gemini-3.6-flash", "gemini-3.6-flash"]);
+  it("a rate limit (429) switches to the fallback at once", async () => {
+    expect(await run({ status: 429, message: "RESOURCE_EXHAUSTED per minute" }, "gemini-3.1-flash-lite"))
+      .toEqual({ models: ["gemini-3.6-flash", "gemini-3.1-flash-lite"], model: "gemini-3.1-flash-lite" });
+  });
+  it("without a fallback, a rate limit retries the same model", async () => {
+    expect((await run({ status: 429, message: "RESOURCE_EXHAUSTED per minute" })).models).toEqual(["gemini-3.6-flash", "gemini-3.6-flash"]);
+  });
+  it("never falls back on other errors", async () => {
+    expect((await run({ status: 500, message: "internal" }, "gemini-3.1-flash-lite")).models).toEqual(["gemini-3.6-flash", "gemini-3.6-flash"]);
   });
 });
 
@@ -178,12 +185,33 @@ describe("Arabic transcription under Gemini overload", () => {
     const out = await asr(async () => { if (++n === 1) throw { status: 503, message: "UNAVAILABLE" }; return ok(); }).transcribe(wav(), "a.wav");
     expect(out.model).toBe("gemini-3.1-flash-lite");
   });
-  it("an exhausted daily quota never switches model and fails as insufficient_quota (no retries)", async () => {
+  const quota = { status: 429, message: "Quota exceeded for metric generate_content_free_tier_requests, limit: 20, per day. Check your plan and billing details" };
+  it("an exhausted daily quota on the primary switches to the fallback at once (no wait)", async () => {
     const models: string[] = [];
-    const quota = { status: 429, message: "Quota exceeded for metric generate_content_free_tier_requests, limit: 20, per day. Check your plan and billing details" };
+    const pause = vi.fn(async (_ms: number) => {});
+    const out = await asr(async (p) => { models.push(p.model); if (p.model === "gemini-3.6-flash") throw quota; return ok(); }, pause).transcribe(wav(), "a.wav");
+    expect(models).toEqual(["gemini-3.6-flash", "gemini-3.1-flash-lite"]);
+    expect(out.model).toBe("gemini-3.1-flash-lite");
+    expect(pause).not.toHaveBeenCalled();
+  });
+  it("fails as insufficient_quota when both models' quota is exhausted (each tried once)", async () => {
+    const models: string[] = [];
     await expect(asr(async (p) => { models.push(p.model); throw quota; }).transcribe(wav(), "a.wav"))
       .rejects.toMatchObject({ retryable: false, info: { code: "insufficient_quota" } });
-    expect(models).toEqual(["gemini-3.6-flash"]);
+    expect(models).toEqual(["gemini-3.6-flash", "gemini-3.1-flash-lite"]);
+  });
+  it("an overload after a quota switch stays on the model that still has quota", async () => {
+    const models: string[] = [];
+    let n = 0;
+    const out = await asr(async (p) => {
+      models.push(p.model);
+      n++;
+      if (n === 1) throw quota;
+      if (n === 2) throw { status: 503, message: "UNAVAILABLE" };
+      return ok();
+    }).transcribe(wav(), "a.wav");
+    expect(models).toEqual(["gemini-3.6-flash", "gemini-3.1-flash-lite", "gemini-3.1-flash-lite"]);
+    expect(out.model).toBe("gemini-3.1-flash-lite");
   });
   it("gives up after bounded retries with the overloaded code when Google stays overloaded", async () => {
     const models: string[] = [];

@@ -260,8 +260,6 @@
     "subtitle": "We're reviewing speech, visuals and caption against the rulebook. You can leave this page; the result will appear in My checks.",
     "progress": "{p}% complete",
     "progressLabel": "Check progress",
-    "estimate": "About {time} remaining",
-    "estimateSoon": "Almost done…",
     "slow": "This is taking longer than usual. We're still working on it.",
     "stepUpload": "Upload file",
     "stepTranscribe": "Transcribe speech",
@@ -280,7 +278,8 @@
     "reason": "Reason",
     "retry": "Try again",
     "startOver": "Start a new check",
-    "retrying": "We restarted the check."
+    "retrying": "We restarted the check.",
+    "autoRetry": "Retrying automatically in {s} s (attempt {n} of {max}). Stay on this page, or press Try again now."
   },
   "newCheck": {
     "title": "New check",

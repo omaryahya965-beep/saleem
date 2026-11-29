@@ -33,7 +33,7 @@ interface Options {
   storageUrl?: string;
   /** GEMINI_THINKING_LEVEL (LOW | MEDIUM | HIGH); anything else falls back to GEMINI_DEFAULT_THINKING. */
   thinkingLevel?: string;
-  /** GEMINI_FALLBACK_MODEL: used only when the primary answers 503 (overloaded). Never another provider. */
+  /** GEMINI_FALLBACK_MODEL: used when the active model answers 503 (overloaded) or 429 (quota/rate limit). Never another provider. */
   fallbackModel?: string;
 }
 
@@ -176,8 +176,10 @@ class GeminiClient {
   private readonly sleep: NonNullable<Options["sleep"]>;
   readonly thinkingLevel: GeminiThinkingLevel;
   readonly fallbackModel: string | null;
-  /** The model that serves requests: the primary, or the fallback after a 503. Recorded on every result. */
+  /** The model that serves requests: the primary, or the fallback after a 503 or 429. Recorded on every result. */
   protected activeModel: string;
+  /** Models that answered 429 (quota or rate limit) during this client's life: never chosen again. */
+  private readonly exhausted = new Set<string>();
   constructor(key: string, protected readonly model: string, options: Options = {}) {
     if (!key.trim() || /^(your[_-]|sk-\.\.\.)/i.test(key)) throw new ProviderError("GEMINI_API_KEY is not set", false);
     if (!/^gemini-[a-z0-9.-]+$/.test(model)) inputError("Invalid GEMINI_MODEL");
@@ -226,15 +228,28 @@ class GeminiClient {
         return { parsed: parse(raw), raw, attempts: requests };
       } catch (error) {
         const safe = error instanceof SchemaError ? error : geminiError(error);
+        // Quota/rate limit (429): each Gemini model has its own quota, so switch to the other model at once
+        // (no wait) and stop using the exhausted one. When both are exhausted, the 429 error is reported.
+        if (this.fallbackModel && safe instanceof ProviderError && safe.status === 429) {
+          this.exhausted.add(this.activeModel);
+          const other = this.activeModel === this.model ? this.fallbackModel : this.model;
+          if (!this.exhausted.has(other)) {
+            console.warn(JSON.stringify({ event: "gemini_quota_switch", from: this.activeModel, to: other, reason: safe.info?.code ?? 429 }));
+            this.activeModel = other;
+            attempt--;
+            continue;
+          }
+        }
         // Overload (503 "high demand", or no answer within the timeout) is transient: retry with bounded
         // exponential backoff, alternating primary and fallback model (the first switch is immediate), and
-        // never past the deadline. Quota/rate limits (429) and every other error never change the model.
+        // never past the deadline. A model that answered 429 is skipped. Other errors never change the model.
         const overloaded = safe instanceof ProviderError && (safe.status === 503 || (safe.status === undefined && safe.info?.code === "provider_down"));
         const delays = this.fallbackModel ? GEMINI_OVERLOAD_DELAYS_MS : GEMINI_OVERLOAD_DELAYS_MS.slice(1);
         if (overloaded && overloadRetries < delays.length) {
           const wait = delays[overloadRetries]! && delays[overloadRetries]! + Math.random() * 500;
           if (Date.now() + wait + 5_000 < deadline) {
-            const next = this.fallbackModel ? (this.activeModel === this.model ? this.fallbackModel : this.model) : this.activeModel;
+            const other = this.activeModel === this.model ? this.fallbackModel : this.model;
+            const next = other && !this.exhausted.has(other) ? other : this.activeModel;
             console.warn(JSON.stringify({ event: "gemini_overload_retry", from: this.activeModel, to: next, retry: overloadRetries + 1, wait_ms: Math.round(wait), reason: (safe as ProviderError).status ?? "timeout" }));
             overloadRetries++;
             if (wait) await this.sleep(wait);
