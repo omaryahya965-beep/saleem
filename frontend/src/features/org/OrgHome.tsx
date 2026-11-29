@@ -1,19 +1,19 @@
 // The organisation home for every role (FE redesign; supersedes the RoleHome + RoleWorkload + WorkSummary stack and
-// the legacy checks list, D219/D221). One header with the role's single primary action, one prioritised «needs your
-// attention» list (roleAgenda), and one side block for the role's own context. Nothing repeats the sidebar. Every row
-// and number comes from advertisements the caller can read (RLS) or from workspace_overview (managers and the viewer
-// only); nothing outside the role's scope is fetched.
+// the legacy checks list, D219/D221). A header saying where you are and what your role does, one prioritised «needs
+// your attention» list (roleAgenda), and one side block for the role's own context. The role's main action is the
+// button at the top of the sidebar (and in the mobile bar), so the page never repeats it. Every row and number comes
+// from advertisements the caller can read (RLS) or from workspace_overview (managers and the viewer only); nothing
+// outside the role's scope is fetched.
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, CalendarClock, CheckCircle2, Plus, Scale, Sparkles } from "lucide-react";
+import { ArrowLeft, CalendarClock, CheckCircle2, Scale, Sparkles } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { Badge, Button, Card, EmptyState, Page, Skeleton, StatusChip } from "@/components/ui";
+import { Badge, Card, EmptyState, Page, Skeleton, StatusChip } from "@/components/ui";
 import { ApiErrorState } from "@/components/feedback/ApiErrorState";
 import { useI18n, type TKey } from "@/i18n";
 import { useAuth } from "@/lib/api/auth";
 import { supabase } from "@/lib/supabase";
 import type { OrgRole } from "@/lib/permissions";
-import { canSeePage } from "@/components/layout/navModel";
 import { useOrgPicker } from "@/features/libraries/orgPicker";
 import { MyPartnerLinks } from "@/features/enterprise/MyPartnerLinks";
 import { useWorkspaceOverview } from "./WorkspaceOverview";
@@ -30,19 +30,6 @@ import { cn } from "@/lib/utils";
 const OVERVIEW_ROLES: OrgRole[] = ["owner", "admin", "compliance_lead", "viewer"];
 const LIST_MAX = 8;
 const OPEN = new Set(["pending_review", "in_review", "escalated"]);
-
-/**
- * The role's one primary action in the header. Partners have none here: the external uploader submits through the
- * partner-link card below, and the external reviewer only reads what is shared.
- */
-function primaryAction(role: OrgRole): { to: string; key: string; icon?: ReactNode } | null {
-  if (role === "owner" || role === "admin" || role === "creator")
-    return { to: "/new", key: "new", icon: <Plus aria-hidden="true" /> };
-  if (role === "compliance_lead" || role === "reviewer") return { to: "/queue", key: "queue" };
-  if (role === "legal") return { to: "/queue", key: "legal" };
-  if (role === "viewer") return { to: "/audit", key: "audit" };
-  return null;
-}
 
 const REASON_TONE: Partial<
   Record<AgendaReason, "violation" | "warning" | "neutral" | "processing">
@@ -82,20 +69,10 @@ export function OrgHome() {
   });
   if (!role || !user) return null;
   const kind = homeKind(role);
-  const action = primaryAction(role);
-  const allowed =
-    action &&
-    (action.to === "/new" || action.to === "/queue"
-      ? canSeePage(action.to === "/new" ? "new" : "queue", {
-          role,
-          flags: {},
-          platformAdmin: false,
-        })
-      : true);
 
   return (
     <Page className="flex flex-col gap-6">
-      <header className="flex flex-wrap items-end justify-between gap-4" data-testid="role-home">
+      <header className="flex flex-col gap-1" data-testid="role-home">
         <div className="flex min-w-0 flex-col gap-1">
           {orgName && <p className="text-sm text-fg-muted">{t("work.home.eyebrow")}</p>}
           <h1 className="truncate text-2xl font-bold text-ink sm:text-3xl">
@@ -111,14 +88,6 @@ export function OrgHome() {
             {t(`rolesPage.desc.${role}` as TKey)}
           </p>
         </div>
-        {action && allowed && (
-          <Button asChild data-testid="home-primary">
-            <Link to={action.to}>
-              {action.icon}
-              {t(`work.home.action.${action.key}` as TKey)}
-            </Link>
-          </Button>
-        )}
       </header>
 
       {kind === "externalReviewer" ? (

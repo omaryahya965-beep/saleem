@@ -36,14 +36,6 @@
       "eyebrow": "Organisation workspace",
       "youAre": "Your role: {role}",
       "readOnly": "Read-only",
-      "action": {
-        "new": "New ad",
-        "queue": "Open reviews",
-        "legal": "Open referrals",
-        "audit": "Audit log",
-        "promotions": "My ads",
-        "shared": "Ads shared with me"
-      },
       "title": {
         "manager": "Needs your attention",
         "reviewer": "My reviews",

@@ -77,18 +77,11 @@ and the corrections and videos mini lists (each is reachable from its ad).
 
 ### Organisation home: one design for all nine roles
 
-1. **Header.**
-   - The organisation name, with "أنت: <role>" under it.
-   - The role's one primary action:
-
-     | Role | Primary action |
-     |---|---|
-     | creator, owner, admin | new ad |
-     | reviewer, compliance lead | open reviews |
-     | legal | open referrals |
-     | viewer | audit log |
-     | external uploader | open my submission link |
-     | external reviewer | ads shared with me |
+1. **Header.** The organisation name, "دورك: <role>" and the role's one-line description (the viewer also sees a
+   "للاطلاع فقط" badge). There is no button: the role's main action is the button at the top of the sidebar and in
+   the mobile bar ("إعلان جديد" for roles that create; reviewers and legal start from the list, whose "كل
+   المراجعات" link opens the queue). A first version had a header button, but the screenshots showed it duplicating
+   the sidebar button and the list link, so it was removed.
 
 2. **"Needs your attention"**: one prioritised task list, computed from the role's real data (`roleAgenda`, pure and
    unit-tested). Each row shows the ad, the reason and the deadline, with a direct link. Small count filters for the
@@ -104,11 +97,12 @@ and the corrections and videos mini lists (each is reachable from its ad).
    | viewer | recent decisions (read-only) |
    | external reviewer | shared ads (read-only explanation) |
 
-3. **Role section** (progressive disclosure, one block):
-   - owner / admin: "إدارة المؤسسة" links with the team workload;
-   - compliance lead: team workload with company policy and analytics links;
-   - creator / uploader: recent decisions on my ads (and partner links for the uploader);
-   - viewer: audit and analytics links.
+3. **Side block** (one block, never a copy of the sidebar):
+   - owner / admin / compliance lead / viewer: open cases per member (`workspace_overview`);
+   - reviewer / legal: the organisation's latest ads (when the list is empty they still see the context; a reviewer
+     is also told how many ads await assignment);
+   - creator / external uploader: latest decisions on my ads (hidden when there are none). The uploader also gets the
+     partner-link card, which carries its submit action.
 
 **Removed:** the RoleHome shortcut card (duplicated the sidebar), the WorkSummary counts (duplicated the tiles), the
 8-tile number wall, the legacy checks list (duplicated the ads list), and the in-card organisation selector (replaced
