@@ -19,3 +19,13 @@ Owned: `frontend/e2e/**`, `frontend/playwright*.config.*`, `scripts/e2e-iso.mjs`
 - Ad-hoc look at a page: `node scripts/isolated-stack.mjs run -- node scripts/qa-probe.mjs [--mock] [--full] <base> <path>…`
 
 _Results below are filled in as runs complete._
+
+## QA-3 session (2026-11-29, after D251; output in `D:\saleem-shots\qa3\`)
+
+Recovered from the killed QA-2 session (raw logs in `D:\saleem-shots\qa2\*.txt`, build of 19:47, before the VIDEO
+and PERF commits): personas 10/10 ✓, switching ✗ (click timeout); full e2e 63/66 then the 3 remaining passed
+after b648a81; security probe 80/82 (2 FAIL: viewer could change the shared demo account metadata and rename the
+shared demo profile); CSP 60 page loads, 0 violations; sweep: visitor `/checks/d000…01` redirected to an org ad.
+These are re-run below on a fresh build.
+
+Results (each line written right after its run):
