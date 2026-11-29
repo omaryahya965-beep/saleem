@@ -25,7 +25,7 @@ _Results below are filled in as runs complete._
 Recovered from the killed QA-2 session (raw logs in `D:\saleem-shots\qa2\*.txt`, build of 19:47, before the VIDEO
 and PERF commits): personas 10/10 ✓, switching ✗ (click timeout); full e2e 63/66 then the 3 remaining passed
 after b648a81; security probe 80/82 (2 FAIL: viewer could change the shared demo account metadata and rename the
-shared demo profile); CSP 60 page loads, 0 violations; sweep: visitor `/checks/d000…01` redirected to an org ad.
+shared demo profile); CSP 60 page loads, 0 violations; sweep: visitor `/checks/d000…01` redirected to `/promotions/<demo id>` (by design, see 3).
 These are re-run below on a fresh build.
 
 Results (each line written right after its run):
@@ -35,7 +35,7 @@ Results (each line written right after its run):
   `demo-enter-<role>` and `demo-audience-individual`/`demo-enter-individual`): **11/11 ✓** — nine org roles +
   individual (right home, role chip, allowed/forbidden sidebar entries, every sidebar page opens without error
   state/HTTP ≥ 400/page error, demo chip, role in account menu, reload keeps session, sign-out ends it) and
-  switching owner → reviewer → individual → owner from the workspace card. Logins 0.9–1.2 s. Screens in `qa3\personas`.
+  switching owner → reviewer → individual → owner from the workspace card. Logins 0.9–1.2 s. Screens of this run in `qa2\personas` (default path fixed to `qa3` right after).
 - **2. Pricing CTAs** (`scripts/qa-pricing-cta.mjs http://127.0.0.1:4183`, real browser, throw-away `qa-cta-*`
   users on the iso stack): **9/9 ✓** (first run 8/9: my script did not open «advanced» roles for the owner; fixed).
   Free → `/login?demo=individual` (individual panel, entry → creator home). Creator monthly / Pro yearly → `/signup?plan=`
@@ -155,3 +155,33 @@ Results (each line written right after its run):
     there (inherit the page direction).
   - Checked and fine: pricing summary dialogs, login (ar/en, mobile tabs), invalid share, owner home counts (6 ads =
     2+1+0+1+2), org ad page tabs scroll horizontally inside their bar (no page overflow), New Ad 3 steps (en/ar).
+- **QA3-6 (Low, FE):** Team page at 390 px: each member row's role select + remove button leave the name and email
+  1–2 letters wide («قا…», «م…», `sweep\ar-m-owner-_org_…png`); `features/org/OrgPages.tsx:519-529` (`truncate` in a
+  row that never wraps). Fix: stack the role control under the name on small screens.
+- **Final E2E** (same build, 1 worker, 3 projects, after all spec changes): **66/66 passed** (53 s; the first full
+  run took 3.9 min while other runs warmed the stack). 0 unexplained failures.
+
+### QA-3 summary
+
+| Item | Result |
+|---|---|
+| 1 Demo personas | 11/11 (9 org roles + individual + in-app switching) |
+| 2 Pricing CTAs | 9/9 journeys incl. 4 simulated checkouts |
+| 3 Rule deep links | 14/14 |
+| 4 E2E | 66/66; historical log/verify/share timeouts: dev-server reload (proof above), 30/30 on the build |
+| 5 Security probe | 82/84 (QA3-1) + raw bundle grep: only the anon JWT |
+| 6 CSP | 61 loads incl. video upload + report, 0 violations; header above |
+| 7 Sweep | 156 loads, 0 automatic issues; QA3-2…QA3-6 from visual review |
+
+| Bug | Sev | Owner | Where | Status |
+|---|---|---|---|---|
+| QA3-1 visitor can rename a shared demo persona | Medium | BE/coordinator | `20261013000000_saleem_schema.sql:37`, `20261014020000_product_features.sql:38`, `demo-login/index.ts:64-86` | open |
+| QA3-2 plan card usage stale after a check | Low | FLOW | `NewCheckPage.tsx:468-472` | open |
+| QA3-3 individual demo billing: Creator hero vs Free «current» | Medium | ENTRY + coordinator | `lib/api/billing.ts:262`, `demo-login/index.ts:~158` | open |
+| QA3-4 unchecked demo ads show fake progress then «connection» error | Medium | FLOW + coordinator | `reports/CheckPage.tsx:100`, `reports/model.ts:172-179`, `backend/scripts/demo-seed.ts:100` | open |
+| QA3-5 rule reference line LTR / «صفحة 3» split | Low | REG | `rulebook/RuleDetail.tsx:355` | open |
+| QA3-6 team member names unreadable on phones | Low | FE | `org/OrgPages.tsx:519-529` | open |
+
+Housekeeping: servers I started (4183, and the CSP check's own 4184) are stopped; heavy lock released. Port 4181
+is still served by the QA-2 session's `qa-serve-dist.mjs` (PID 18688; stopping it was refused to this session):
+the coordinator may stop it. New scripts: `scripts/qa-pricing-cta.mjs`, `scripts/qa-deep-links.mjs`.
