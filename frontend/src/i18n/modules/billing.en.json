@@ -1,1 +1,96 @@
-{ "billing": { "_": "\u200b" } }
+{
+  "billing": {
+    "title": "Plan and usage",
+    "descPersonal": "Your current plan, what you used this month, and plan changes.",
+    "descOrg": "Your organisation's plan, the team's usage this month, and subscription management.",
+    "simulatedBanner": "Simulated subscription: this is a prototype and payment is only simulated. No real money is charged and no card details are requested.",
+    "current": "Current plan",
+    "status": {
+      "trialing": "Trial",
+      "active": "Active",
+      "past_due": "Past due",
+      "canceled": "Cancelled",
+      "expired": "Expired",
+      "none": "No subscription"
+    },
+    "renews": "Renews on {date}",
+    "ends": "Ends on {date}",
+    "trialEnds": "Trial ends on {date}",
+    "scheduled": "Changes to «{plan}» on {date}",
+    "perMonth": "SAR a month",
+    "perYear": "SAR a year",
+    "free": "Free",
+    "custom": "By agreement",
+    "cancel": "Cancel renewal",
+    "resume": "Resume subscription",
+    "cancelled": "The subscription will stop at the end of the current period.",
+    "resumed": "The subscription was resumed.",
+    "readOnly": "The organisation's owner or admin manages its subscription. Here you can see the plan and usage.",
+    "usage": {
+      "title": "Usage this month",
+      "body": "Each check or request counts once, even when it is retried or answered by a fallback provider.",
+      "of": "{used} of {limit}",
+      "unlimited": "{used} (no plan limit)",
+      "none": "Not included in this plan",
+      "analysis": "Ad checks",
+      "correction": "SALEEM Fix corrections",
+      "script": "Studio scripts",
+      "ask": "Ask SALEEM questions",
+      "voice": "Voice clips",
+      "rule_draft": "Company policy drafting",
+      "rule_test": "Company policy tests",
+      "seats": "Team members",
+      "seatsOf": "{used} of {limit}"
+    },
+    "includes": "What your plan includes",
+    "change": {
+      "title": "Change plan",
+      "body": "Upgrades apply immediately; downgrades apply at the end of the current period.",
+      "currentTag": "Current plan",
+      "choose": "Choose",
+      "contact": "By agreement"
+    },
+    "checkout": {
+      "title": "Order summary",
+      "plan": "Plan",
+      "interval": "Billing period",
+      "price": "Price",
+      "vat": "VAT (15%)",
+      "total": "Total",
+      "downgradeNote": "A downgrade applies at the end of the current period; nothing is due now.",
+      "simulated": "Simulated payment: no money is charged and no card details are requested.",
+      "confirm": "Confirm (simulated payment)",
+      "cancel": "Back",
+      "done": "Your subscription was updated. Simulated invoice number: {invoice}",
+      "doneScheduled": "The downgrade is scheduled for the end of the current period."
+    },
+    "history": {
+      "title": "Billing history",
+      "empty": "No billing events yet.",
+      "date": "Date",
+      "kind": "Event",
+      "invoice": "Invoice",
+      "amount": "Amount",
+      "vatCol": "VAT",
+      "totalCol": "Total",
+      "statusCol": "Status",
+      "paid": "Paid (simulated)",
+      "void": "Void",
+      "kinds": {
+        "checkout": "Subscription",
+        "upgrade": "Upgrade",
+        "downgrade": "Downgrade",
+        "renewal": "Renewal",
+        "cancel": "Cancellation",
+        "resume": "Resumption"
+      }
+    },
+    "errors": {
+      "load": "The subscription could not be loaded.",
+      "forbidden": "You cannot manage this organisation's subscription.",
+      "demo": "In the demo, the sandbox organisation's subscription is reset every day.",
+      "generic": "The operation could not be completed. Please try again."
+    },
+    "navLabel": "Plan"
+  }
+}

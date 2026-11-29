@@ -25,6 +25,7 @@ import {
   History,
   Users,
   X,
+  CreditCard,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useI18n, type TKey } from "@/i18n";
@@ -50,6 +51,7 @@ export const NAV_ICONS: Record<NavKey, ReactNode> = {
   ask: <MessageCircleQuestion />,
   studio: <Sparkles />,
   settings: <UserRound />,
+  billing: <CreditCard />,
   adminMetrics: <Activity />,
   adminRules: <BookCheck />,
   adminEval: <FlaskConical />,

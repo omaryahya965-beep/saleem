@@ -288,6 +288,9 @@ async function main() {
   await step("بطاقة سليم الائتمانية — بلا رسوم", "pending");
 
   const personal = await seedIndividual();
+  // C4: demo plans — the sandbox organisation on Business, the individual demo template on Creator (simulated). The daily
+  // billing lifecycle resets them too, so one visitor's simulated plan change never breaks the next visitor's demo.
+  ok(await admin.rpc("demo_reset_subscriptions"), "demo_reset_subscriptions");
 
   fs.mkdirSync(path.dirname(credFile), { recursive: true });
   fs.writeFileSync(credFile, JSON.stringify({ note: "Local demo only. Never commit.", password, org_id: orgId, users: [...PERSONAS.map((p) => p.email), INDIVIDUAL.email] }, null, 2));

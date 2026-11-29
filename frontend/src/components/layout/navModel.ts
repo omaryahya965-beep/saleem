@@ -21,6 +21,7 @@ export type NavKey =
   | "ask"
   | "studio"
   | "settings"
+  | "billing"
   | "adminMetrics"
   | "adminRules"
   | "adminEval"
@@ -88,6 +89,8 @@ export const PAGE_ROLES: Partial<Record<NavKey, (role: OrgRole) => boolean>> = {
   team: (r) => can(r, "manage_members") || r === "viewer",
   roles: (r) => can(r, "manage_members") || r === "viewer",
   features: (r) => can(r, "manage_settings"),
+  // D239: the subscription is managed by owner/admin (the server enforces it); other roles have no billing work.
+  billing: (r) => can(r, "manage_settings"),
   analytics: (r) => can(r, "view_analytics"),
   audit: (r) => ["owner", "admin", "compliance_lead", "viewer"].includes(r),
   ask: (r) => INTERNAL.includes(r),
@@ -118,6 +121,7 @@ export function canSeePage(
       "studio",
       "ask",
       "settings",
+      "billing",
     ].includes(key);
   if (key === "archive") return false; // the pre-v2 archive belongs to personal accounts
   return PAGE_ROLES[key]?.(role) ?? false;
@@ -136,6 +140,7 @@ export function pageForPath(pathname: string): NavKey | null {
     ["team", "/org"],
     ["roles", "/roles"],
     ["features", "/features"],
+    ["billing", "/billing"],
     ["analytics", "/analytics"],
     ["audit", "/audit"],
     ["ask", "/ask"],
@@ -169,7 +174,7 @@ export function buildPersonalNav(platformAdmin = false): NavGroup[] {
     },
     {
       key: "personalHelp",
-      items: [p("rules", "/rules"), p("ask", "/ask")],
+      items: [p("rules", "/rules"), p("ask", "/ask"), p("billing", "/billing")],
     },
   ];
   if (platformAdmin)
@@ -213,6 +218,7 @@ export function buildNav(input: NavInput): NavGroup[] {
       see("team") && e("team", `/org/${orgId}`, "/org"),
       see("roles") && e("roles", "/roles"),
       see("features") && e("features", "/features"),
+      see("billing") && e("billing", "/billing"),
       see("analytics") && e("analytics", "/analytics"),
       see("audit") && e("audit", "/audit"),
     ]);

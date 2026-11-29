@@ -25,6 +25,7 @@ const EXPECTED: Record<OrgRole, string[]> = {
     "team",
     "roles",
     "features",
+    "billing",
     "analytics",
     "audit",
     "ask",
@@ -42,6 +43,7 @@ const EXPECTED: Record<OrgRole, string[]> = {
     "team",
     "roles",
     "features",
+    "billing",
     "analytics",
     "audit",
     "ask",
@@ -128,7 +130,8 @@ describe("navigation model (one table for sidebar and route guard)", () => {
   it("the personal workspace has its own navigation and no enterprise page (D211, D219)", () => {
     // D219: five entries; Studio is reached through «إعلان جديد» (which stays active inside it), settings through
     // the account menu — both pages stay reachable (not route-guarded).
-    expect(keys(null)).toEqual(["dashboard", "promotions", "new", "rules", "ask"]);
+    // D239: plus «my plan and usage».
+    expect(keys(null)).toEqual(["dashboard", "promotions", "new", "rules", "ask", "billing"]);
     const nav = buildNav({ role: null, orgId: null, flags: {}, platformAdmin: false });
     expect(nav.flatMap((g) => g.items).find((i) => i.key === "new")?.match).toContain("/studio");
     expect(canSeePage("studio", { role: null, flags: {}, platformAdmin: false })).toBe(true);

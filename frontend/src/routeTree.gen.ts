@@ -15,6 +15,7 @@ import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppAnalyticsRouteImport } from './routes/_app/analytics'
 import { Route as AppAskRouteImport } from './routes/_app/ask'
 import { Route as AppAuditRouteImport } from './routes/_app/audit'
+import { Route as AppBillingRouteImport } from './routes/_app/billing'
 import { Route as AppBusinessRouteImport } from './routes/_app/business'
 import { Route as AppClaimsRouteImport } from './routes/_app/claims'
 import { Route as AppCompanyRulesRouteImport } from './routes/_app/company-rules'
@@ -84,6 +85,11 @@ const AppAskRoute = AppAskRouteImport.update({
 const AppAuditRoute = AppAuditRouteImport.update({
   id: '/audit',
   path: '/audit',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppBillingRoute = AppBillingRouteImport.update({
+  id: '/billing',
+  path: '/billing',
   getParentRoute: () => AppRoute,
 } as any)
 const AppBusinessRoute = AppBusinessRouteImport.update({
@@ -298,6 +304,7 @@ export interface FileRoutesByFullPath {
   '/analytics': typeof AppAnalyticsRoute
   '/ask': typeof AppAskRoute
   '/audit': typeof AppAuditRoute
+  '/billing': typeof AppBillingRoute
   '/business': typeof AppBusinessRoute
   '/claims': typeof AppClaimsRoute
   '/company-rules': typeof AppCompanyRulesRoute
@@ -345,6 +352,7 @@ export interface FileRoutesByTo {
   '/analytics': typeof AppAnalyticsRoute
   '/ask': typeof AppAskRoute
   '/audit': typeof AppAuditRoute
+  '/billing': typeof AppBillingRoute
   '/business': typeof AppBusinessRoute
   '/claims': typeof AppClaimsRoute
   '/company-rules': typeof AppCompanyRulesRoute
@@ -395,6 +403,7 @@ export interface FileRoutesById {
   '/_app/analytics': typeof AppAnalyticsRoute
   '/_app/ask': typeof AppAskRoute
   '/_app/audit': typeof AppAuditRoute
+  '/_app/billing': typeof AppBillingRoute
   '/_app/business': typeof AppBusinessRoute
   '/_app/claims': typeof AppClaimsRoute
   '/_app/company-rules': typeof AppCompanyRulesRoute
@@ -446,6 +455,7 @@ export interface FileRouteTypes {
     | '/analytics'
     | '/ask'
     | '/audit'
+    | '/billing'
     | '/business'
     | '/claims'
     | '/company-rules'
@@ -493,6 +503,7 @@ export interface FileRouteTypes {
     | '/analytics'
     | '/ask'
     | '/audit'
+    | '/billing'
     | '/business'
     | '/claims'
     | '/company-rules'
@@ -542,6 +553,7 @@ export interface FileRouteTypes {
     | '/_app/analytics'
     | '/_app/ask'
     | '/_app/audit'
+    | '/_app/billing'
     | '/_app/business'
     | '/_app/claims'
     | '/_app/company-rules'
@@ -633,6 +645,13 @@ declare module '@tanstack/react-router' {
       path: '/audit'
       fullPath: '/audit'
       preLoaderRoute: typeof AppAuditRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/billing': {
+      id: '/_app/billing'
+      path: '/billing'
+      fullPath: '/billing'
+      preLoaderRoute: typeof AppBillingRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/business': {
@@ -929,6 +948,7 @@ interface AppRouteChildren {
   AppAnalyticsRoute: typeof AppAnalyticsRoute
   AppAskRoute: typeof AppAskRoute
   AppAuditRoute: typeof AppAuditRoute
+  AppBillingRoute: typeof AppBillingRoute
   AppBusinessRoute: typeof AppBusinessRoute
   AppClaimsRoute: typeof AppClaimsRoute
   AppCompanyRulesRoute: typeof AppCompanyRulesRoute
@@ -977,6 +997,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppAnalyticsRoute: AppAnalyticsRoute,
   AppAskRoute: AppAskRoute,
   AppAuditRoute: AppAuditRoute,
+  AppBillingRoute: AppBillingRoute,
   AppBusinessRoute: AppBusinessRoute,
   AppClaimsRoute: AppClaimsRoute,
   AppCompanyRulesRoute: AppCompanyRulesRoute,
