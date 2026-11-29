@@ -855,3 +855,138 @@ Format: decision — why — alternatives considered.
   button. The run resumes (upload, frames and transcript kept) and resuming is not rate limited. Daily quota
   (`insufficient_quota`) and every other error are not retried automatically. Only while the owner has the page
   open; no server-side requeue (would need a new cron and a wall-clock budget on the hosted plan).
+
+## Prototype transformation (2026-11-29, branch `feat/prototype-transformation`)
+
+Specification: `docs/transformation/SALEEM_MASTER_PROMPT.txt`. Contracts: `docs/transformation/CONTRACTS.md`.
+Per-stream notes: `docs/transformation/notes/*.md`.
+
+- **D229. Per-feature i18n modules.** `frontend/src/i18n/modules/<web|rb|me|work|billing|engine>.{ar,en}.json` are
+  merged into the dictionaries, each owning one namespace, with typed keys as before. The Arabic modules ship with
+  `ar.json`; the English ones load lazily with `en.json`. This lets parallel work stop editing the 3,700-key files.
+- **D230. Isolated-stack tooling for the frontend.**
+  - `scripts/vite-iso.mjs`: the dev server against 544xx only.
+  - `scripts/e2e-iso.mjs`: Playwright against the isolated stack.
+  - `scripts/perf-measure.mjs`: reproducible performance runs.
+  - `scripts/gen-db-types.mjs`: types from the isolated stack; every RPC argument nullable, because the functions are
+    not STRICT.
+  - Destructive and polluting work stays on `saleem_iso`. Always start or reset it with `ISO_TEST_PROVIDER=1`.
+- **D231. Business model.** SAR prices, excluding 15% VAT; yearly price = 10 × monthly.
+
+  | Plan | Price per month |
+  |---|---|
+  | free | 0 |
+  | creator | 89 |
+  | creator_pro | 229 |
+  | team | 1,190 (5 seats) |
+  | business | 3,490 (20 seats) |
+  | enterprise | by agreement |
+
+  - Monthly AI allowances are set per capability.
+  - New organisations get a 14-day Team trial.
+  - The demo sandbox runs on Business and the individual demo on Creator, reset daily.
+  - Payments are **simulated only**: `simulate_checkout` writes `simulated_paid` invoices (`SLM-SIM-…`), and no card
+    data exists anywhere.
+- **D232. Design direction.**
+  - Keep the brand: the logo, the forest/cream/gold public palette, the app tokens and the fonts.
+  - One idea per screen, with progressive disclosure.
+  - No invented numbers: every number comes from a query.
+  - Public structure: home / individuals / business / pricing / regulations / sample.
+- **D233. Provider chain.** Gemini primary → Gemini fallback model → OpenAI → typed failure, in
+  `_shared/providers/{chain,gemini,openai,analysis,breaker,ledger}.ts`.
+
+  | Failure | Behaviour |
+  |---|---|
+  | bad input, safety refusal | stop; never sent to another provider |
+  | missing or invalid key | skip that provider |
+  | quota, unsupported capability | skip that model |
+  | 429, 5xx, timeout | next link at once, then backoff rounds |
+
+  - Bounded attempts and deadline.
+  - Per-isolate circuit breaker.
+  - Every AI call site (analyze, try_rule, ask, fix, studio, internal-rules-draft, diagnostics) goes through it.
+  - OpenAI receives the extracted frames and the transcript, never raw video.
+  - This supersedes D161 ("Gemini only, no fallback provider") and extends D227.
+- **D234. Evidence grounding and honest outcomes.**
+  - Model quotes are checked against caption, post text, transcript, OCR and PDF text, with Arabic normalisation and
+    tolerant matching.
+  - `findings.evidence_status` is one of verified / unverified / model_visual / not_applicable. An unverified quote
+    becomes a warning plus `needs_human_review`.
+  - A rule the model omits is `not_evaluated`, never `passed`.
+  - Uncertain speech is not confirmed evidence.
+  - Article references that are not the cited rule's own are removed from model text.
+  - Arabic negation: «غير مدفوع» and «بدون إعلان» are not disclosures; «لا يعالج» is not a claim; «معدل» in a rate is
+    not an AI disclosure.
+  - The eval harness runs on the production v2 `evaluate()`.
+- **D235. Metering and subscriptions (DB).**
+  - `ai_reserve` / `ai_settle` (service role only). They are atomic, idempotent per job, apply the plan limit, the
+    lower org override, the demo daily cap and the hourly cap. Failed or released jobs are not charged.
+  - `plans`, `subscriptions` and `billing_events`, with `plan_catalog`, `my_subscription`, `simulate_checkout`,
+    `simulate_cancel`, `simulate_resume`, `billing_history` and `plan_allows`.
+  - Rule lifecycle: the `advisory` state, `rule_effective_status()` and `rulebook_coverage()`.
+  - 45 SAMA/CMA draft rules became **advisory** by explicit criteria: an official government source, official text or
+    a verified mapping, and machine-evaluable. Advisory means technically evaluated but not legally approved, so
+    findings are at most warnings, flagged advisory.
+  - No rule was made `active`, and no legal review is claimed. The rulebook stays at 12 applied (illustrative),
+    45 advisory, 174 not activated, 4 archived and 3 system checks.
+- **D236. Targeted security fixes.** These close audit findings H2, H3, M1–M4, M6, M8, M10, D1 and L1–L4, L15, with no
+  extra friction for the demo.
+  - Media paths enforced.
+  - Create-ad side door closed.
+  - Client version delete revoked.
+  - Risk acceptor and co-owner protections.
+  - Demo personas protected on `auth.users`, membership and role.
+  - Sandbox visitor content purged after 24 h.
+  - Webhook SSRF guard with atomic claiming.
+  - Transactional account erasure.
+  - Oracle RPCs check membership; explicit anon revokes.
+  - demo-login looks personas up by email and erases expired individual sessions.
+  - Rollbacks were verified on the isolated stack for every new migration.
+- **D237. Three rulebooks on one data layer.**
+  - Public: discovery and honest coverage.
+  - Individual: creator requirements first.
+  - Organisation: sector coverage and company rules, with packs as read-only information.
+  - Status comes only from `lib/rules/status.ts` (C3).
+  - The silent 199-rule fallback catalogue and the invented dialog metadata were removed. The org pack switches and
+    "include drafts" had no server effect and were removed.
+- **D238. Public website.** A short home page:
+  1. demo-first hero;
+  2. three steps;
+  3. audiences;
+  4. live coverage from `authority_coverage()`;
+  5. pricing teaser from `plan_catalog()`;
+  6. trust;
+  7. CTA.
+
+  - `/individuals`, `/business` and `/pricing` are new.
+  - Login and sign-up use the public chrome; `?demo=` opens the demo picker and `?plan=` is kept at sign-up.
+  - The privacy copy names the real processors.
+  - Fixed: the login redirect check now rejects `//host`.
+- **D239. In-product subscriptions.** `/billing` covers the active workspace: plan and status, usage per capability,
+  included features, plan change through an order summary with VAT and a simulated checkout, cancel/resume, and
+  history. It is managed by owner/admin; other members read only. The nav entry is shown for personal workspaces and
+  for owner/admin.
+- **D240. Reports show what was not evaluated.**
+  - Outcome counts and lists for `needs_human_review` and `not_evaluated`, plus an incompleteness notice.
+  - Advisory and evidence-status badges on findings.
+  - An honest company-policy section.
+  - All report strings translated.
+  - New server codes have messages.
+- **D241. Workspace consistency.**
+  - The org enabled-roles list is enforced server-side (triggers plus the atomic `set_enabled_roles`).
+  - Company-rule upload no longer invents text for scanned PDFs and no longer accepts `.docx`.
+  - The audit page follows the active workspace and its four roles.
+  - The dashboard list is scoped to the active workspace.
+  - The organisation dashboard is titled by the organisation.
+- **D242. Performance.**
+  - Queries stay fresh for 30 s: revisits come from the cache, mutations still invalidate, and the cache is cleared
+    when the user changes.
+  - Rulebook loading placeholders reserve the page height.
+  - Measured against the baseline: login API requests 22 → 18 (owner) with 0 duplicates; owner dashboard revisit
+    21 → 5 requests; the individual's 14 → 0.
+- **D243. Cleanup.**
+  - `run-clips.ts` runs on `eval/live.ts`; `gemini-smoke.ts` (v1 API) was removed.
+  - OverridesCard and its helpers were removed: nothing rendered them, and the engine honours overrides only for
+    INT-* rules.
+  - `gen-rules-data.mjs` was removed (it generated the deleted catalogue).
+  - The e2e tests follow the new public site.
