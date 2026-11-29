@@ -14,6 +14,6 @@ const child = spawn("npx", ["vite", "--port", port, "--strictPort"], {
   cwd: "frontend",
   stdio: "inherit",
   shell: true,
-  env: { ...process.env, VITE_SUPABASE_URL: url, VITE_SUPABASE_PUBLISHABLE_KEY: anon, VITE_DEMO_MODE: "true" },
+  env: { ...process.env, VITE_SUPABASE_URL: url, VITE_SUPABASE_PUBLISHABLE_KEY: anon, VITE_DEMO_MODE: process.env.VITE_DEMO_MODE ?? "true" },
 });
 child.on("exit", (code) => process.exit(code ?? 0));

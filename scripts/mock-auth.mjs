@@ -325,7 +325,8 @@ export async function installMockAuth(context, { empty = false } = {}) {
       if (!row) return route.continue(); // demo rows come from the real backend
       return json(route, route.request().headers()["accept"]?.includes("vnd.pgrst.object") ? row : [row]);
     }
-    if (u.searchParams.get("org_id")) return json(route, orgSubs);
+    // D241: the dashboard list is the user's checks in the active workspace (user_id + org_id) — handled below.
+    if (u.searchParams.get("org_id") && !u.searchParams.get("user_id")) return json(route, orgSubs);
     if (u.searchParams.get("batch_id")) return json(route, MOCK_SUBMISSIONS.map((m) => ({ ...m, findings: m.overall_status === "needs_fixes" ? [{ rule_code: "MAW-01", severity: "violation", run_id: "r" }, { rule_code: "COM-01", severity: "violation", run_id: "r" }] : m.overall_status === "review" ? [{ rule_code: "CNT-03", severity: "warning", run_id: "r" }] : [], analysis_runs: [{ id: "r", started_at: m.created_at }] })));
     if (u.searchParams.get("user_id")) {
       let rows = empty ? [] : MOCK_SUBMISSIONS;

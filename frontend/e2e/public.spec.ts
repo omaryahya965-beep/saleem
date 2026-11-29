@@ -19,23 +19,41 @@ test("landing: direction, value proposition and calls to action", async ({
       "From idea to an advertisement ready for review and approval.",
     ),
   );
+  // D238: the home page leads with the one-click demo and the sample report.
+  await expect(page.getByTestId("hero-demo")).toBeVisible();
   await expect(
-    page.getByRole("link", {
-      name: tr(lang, "جرّب التقرير التفاعلي", "Try the interactive report"),
-    }),
+    page.getByRole("link", { name: tr(lang, "شاهد تقريراً نموذجياً", "See a sample report") }).first(),
   ).toBeVisible();
+  await expect(page.locator("#how")).toBeAttached();
+  // Live regulatory coverage (authority_coverage) and the compliance disclaimer.
+  await expect(page.getByTestId("home-coverage")).toBeAttached();
   await expect(
     page
       .getByText(tr(lang, "لا يضمن الامتثال القانوني", "does not guarantee legal compliance"))
       .first(),
   ).toBeVisible();
+  expect(consoleErrors).toEqual([]);
+});
+
+test("audience pages: individuals show the before/after sample, business the capabilities", async ({
+  page,
+  lang,
+  consoleErrors,
+}) => {
+  await page.goto("/individuals");
+  await appReady(page);
+  await expect(page.getByTestId("individuals-demo")).toBeVisible();
+  // Before/after uses the two local sample videos.
+  await expect(page.locator('video[src="/sample/nada-cream-v1.mp4"]').first()).toBeAttached();
+  await expect(page.locator('video[src="/sample/nada-cream-v2.mp4"]').first()).toBeAttached();
   // Fully generated footage is labelled provider-dependent and not configured, never offered as available.
   await expect(
     page.getByText(tr(lang, "مزوّد مدفوع غير مُعدّ", "paid provider, not configured")).first(),
   ).toBeAttached();
-  // Before/after uses the two local sample videos.
-  await expect(page.locator('video[src="/sample/nada-cream-v1.mp4"]').first()).toBeAttached();
-  await expect(page.locator('video[src="/sample/nada-cream-v2.mp4"]').first()).toBeAttached();
+  await page.goto("/business");
+  await appReady(page);
+  await expect(page.getByTestId("business-demo")).toBeVisible();
+  await expect(page.getByTestId("plans-business")).toBeVisible();
   expect(consoleErrors).toEqual([]);
 });
 
