@@ -23,6 +23,8 @@ export interface SourceRow {
 /** Columns added after the generated types (v0.1 rules, 20261118080100). Optional: older rows have none. */
 type ExtraColumns = {
   check_mode?: string | null;
+  /** article | document | homepage (generated column, 20261129130000). */
+  citation_scope?: string | null;
   applicability_ar?: string | null;
   evidence_policy_ar?: string | null;
 };
@@ -147,6 +149,8 @@ export interface RuleView {
   applicabilityAr: string | null;
   evidencePolicyAr: string | null;
   checkMode: string | null;
+  /** How precise the citation is: article | document | homepage; null when the column is not there yet. */
+  citationScope: string | null;
   checkKind: string | null;
   triggers: string[];
 }
@@ -164,7 +168,8 @@ export function toRuleViews(
     const p = r.pack ? pack.get(r.pack) : undefined;
     const src = r.regulatory_source_id ? source.get(r.regulatory_source_id) : undefined;
     const status = effectiveStatus(r);
-    const authority = p?.authority || src?.authority || "OTHER";
+    // Same as public.rulebook_coverage(): the authority is the pack's, else OTHER.
+    const authority = p?.authority || "OTHER";
     const ownTitle = text(r.source_name);
     const ownUrl = text(r.source_url);
     return {
@@ -204,6 +209,7 @@ export function toRuleViews(
       applicabilityAr: text(r.applicability_ar),
       evidencePolicyAr: text(r.evidence_policy_ar),
       checkMode: r.check_mode ?? null,
+      citationScope: r.citation_scope ?? null,
       checkKind: r.check_kind,
       triggers: r.content_triggers ?? [],
     };

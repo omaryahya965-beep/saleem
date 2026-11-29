@@ -14,10 +14,12 @@ begin
   -- Phase 8 mapping: pending only, flags only NEW drafts, changes no status (docs/saleem-v2/legal/SAMA_CMA_MAPPING.md).
   if exists (select 1 from public.rule_mappings where status <> 'pending' or classification = 'verified_equivalent') then raise exception 'mapping decided without a reviewer'; end if;
   if exists (select 1 from public.rules where possible_duplicate_of is not null and (review_state <> 'draft' or code not like 'SA-%')) then raise exception 'duplicate flag on a non-draft or old rule'; end if;
-  if (select count(*) from public.rules where pack in ('sa-sama-advertising', 'sa-cma-securities') and review_state <> 'draft' and rulebook_version_id = '22222222-2222-2222-2222-222222222222') > 0 then raise exception 'old SAMA/CMA status changed'; end if;
-  -- Every SAMA/CMA rule is a draft, unverified, without official text.
+  if (select count(*) from public.rules where pack in ('sa-sama-advertising', 'sa-cma-securities') and review_state not in ('draft', 'advisory') and rulebook_version_id = '22222222-2222-2222-2222-222222222222') > 0 then raise exception 'old SAMA/CMA status changed (C3: draft or advisory, never active)'; end if;
+  -- Every SAMA/CMA rule is a draft or (C3) advisory: never active, never legally reviewed. Since C3 the official
+  -- text is provenance (an advisory rule needs one).
   if exists (select 1 from public.rules where (code like 'SAMA-%' or code like 'CMA-%')
-             and (review_state <> 'draft' or source_verified or official_text_ar is not null)) then
+             and (review_state not in ('draft', 'advisory') or source_verified or legal_reviewed_by is not null
+                  or (review_state = 'advisory' and official_text_ar is null))) then
     raise exception 'a regulatory rule is not a plain draft'; end if;
   -- Existing creator rules unchanged (codes, instructions, severities) and still active.
   if exists (

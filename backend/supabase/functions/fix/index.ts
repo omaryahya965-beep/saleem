@@ -1,12 +1,18 @@
 // SALEEM Fix — الإصلاح الذكي (D178). POST { job_id, action: "estimate" | "generate" } with the caller's JWT.
 // estimate: no model call — prompt size, estimated cost, quota and provider configuration.
-// generate: ONE Gemini request (no automatic retry of a chargeable call), validated against invented licences,
-// approvals, clinical evidence and endorsements, stored as a plan + proposal for the user to review. Nothing here
-// creates a version or approves anything: the user accepts explicitly and the new version is analysed afresh.
+// generate: through the provider chain, at most ONE request per configured model (Gemini primary, Gemini fallback,
+// OpenAI; never the same chargeable call twice), metered once per job (C1, capability «correction», ref = job id),
+// validated against invented licences, approvals, clinical evidence and endorsements, stored as a plan + proposal
+// for the user to review. Nothing here creates a version or approves anything: the user accepts explicitly and the
+// new version is analysed afresh.
 import { serviceClient, userClient } from "../_shared/clients.ts";
 import { corsHeaders, json, log } from "../_shared/http.ts";
-import { config, hasGeminiKey } from "../_shared/providers/index.ts";
-import { TEXT_PRICES, textCost } from "../_shared/pipeline/cost.ts";
+import { aiChain } from "../_shared/providers/index.ts";
+import { Ledger } from "../_shared/providers/ledger.ts";
+import { ProviderError } from "../_shared/providers/types.ts";
+import { SchemaError } from "../_shared/pipeline/schema.ts";
+import { TEXT_PRICES } from "../_shared/pipeline/cost.ts";
+import { reserve, settle } from "../_shared/usage.ts";
 import {
   FIX_INSTRUCTIONS,
   FIX_SCHEMA,
@@ -42,71 +48,72 @@ Deno.serve(async (req: Request) => {
   const input = await loadInput(db, job);
   if (!input) return json({ error: "code:source_unavailable" }, 409);
   const prompt = buildFixPrompt(input);
-  const model = config(env).llmModel;
-  const price = TEXT_PRICES[model] ? { input: TEXT_PRICES[model]!.input, output: TEXT_PRICES[model]!.output } : null;
+  const chain = aiChain(env);
+  const model = chain?.primary?.model ?? null;
+  const price = model && TEXT_PRICES[model] ? { input: TEXT_PRICES[model]!.input, output: TEXT_PRICES[model]!.output } : null;
   const estimate = estimateFixCost(prompt, price);
-  const configured = hasGeminiKey(env);
 
   if (action === "estimate") {
-    return json({ estimate: { ...estimate, model }, quota: check, text_provider_configured: configured, media_providers: mediaProviders(env), status: job.status });
+    return json({ estimate: { ...estimate, model }, quota: check, text_provider_configured: Boolean(chain), media_providers: mediaProviders(env), status: job.status });
   }
 
-  if (!configured) {
+  if (!chain) {
     await admin.from("correction_jobs").update({ status: "failed", error_code: "provider_not_configured", updated_at: new Date().toISOString() }).eq("id", jobId).in("status", ["draft", "failed"]);
     return json({ error: "code:provider_not_configured" }, 503);
   }
   if (!(check as { ok?: boolean } | null)?.ok) return json({ error: `code:${(check as { reasons?: string[] } | null)?.reasons?.[0] ?? "forbidden"}` }, 403);
   if (job.attempts >= 3) return json({ error: "code:too_many_attempts" }, 429);
-  const { data: isDemo } = await admin.rpc("is_demo_sandbox_user", { _user: me.user.id });
-  if (isDemo === true) {
-    const { data: used } = await admin.rpc("demo_ai_runs_today");
-    if (Number(used ?? 0) >= Number(env("DEMO_AI_DAILY_LIMIT") ?? 40)) return json({ error: "code:demo_quota" }, 429);
-  }
+
+  // C1: one reservation per correction job (ref = job id): a duplicate click reuses it; limits apply before any call.
+  const reserved = await reserve(admin, env, { capability: "correction", user: me.user.id, org: job.org_id ?? null, ref: jobId });
+  if (!reserved.ok) return json({ error: reserved.code }, reserved.status);
 
   // Atomic claim: only a draft or failed job starts generating (duplicate clicks / tabs get 409).
   const { data: claimed } = await admin.from("correction_jobs")
-    .update({ status: "generating", attempts: job.attempts + 1, error_code: null, provider: "gemini", model, estimated_cost_usd: estimate.usd, updated_at: new Date().toISOString() })
+    .update({ status: "generating", attempts: job.attempts + 1, error_code: null, provider: chain.primary!.provider, model, estimated_cost_usd: estimate.usd, updated_at: new Date().toISOString() })
     .eq("id", jobId).in("status", ["draft", "failed"]).select("id").maybeSingle();
   if (!claimed) return json({ error: "code:job_in_progress" }, 409);
 
+  const ledger = new Ledger();
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-      method: "POST",
-      signal: controller.signal,
-      headers: { "x-goog-api-key": env("GEMINI_API_KEY")!.trim(), "Content-Type": "application/json" },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: FIX_INSTRUCTIONS }] },
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
-        generationConfig: { responseMimeType: "application/json", responseSchema: FIX_SCHEMA, temperature: 0.2 },
-      }),
-    }).finally(() => clearTimeout(timer));
-    if (!res.ok) {
-      const code = res.status === 429 ? "quota" : res.status === 503 ? "overloaded" : "provider_error";
-      throw new FixValidationError(code);
-    }
-    const payload = await res.json();
-    const text = payload?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "";
-    const output = validateFixOutput(JSON.parse(text), input);
-    const usage = {
-      input_tokens: payload?.usageMetadata?.promptTokenCount ?? 0,
-      output_tokens: (payload?.usageMetadata?.candidatesTokenCount ?? 0) + (payload?.usageMetadata?.thoughtsTokenCount ?? 0),
-      cached_input_tokens: payload?.usageMetadata?.cachedContentTokenCount ?? 0,
-    };
-    const cost = textCost(payload?.modelVersion ?? model, usage, env(`PRICE_${model.toUpperCase().replace(/[^A-Z0-9]/g, "_")}`));
+    // One request per configured model (no repeat of a chargeable call on the same model): primary, fallback, OpenAI.
+    const res = await chain.generate({
+      operation: "correction", system: FIX_INSTRUCTIONS, parts: [{ text: prompt }], schema: FIX_SCHEMA as unknown as Record<string, unknown>,
+      parse: (raw) => validateFixOutput(raw, input), temperature: 0.2, deadline: Date.now() + TIMEOUT_MS, rounds: 1, schemaRetries: 0,
+    }, ledger);
+    const output = res.data;
+    const cost = ledger.cost(env);
     await admin.from("correction_jobs").update({
       status: "ready", plan: output.plan, proposal: { caption: output.corrected_caption, script: output.corrected_script, disclosures: output.disclosures, changes: output.changes, limitations: output.limitations_ar },
-      model: payload?.modelVersion ?? model, usage: { ...usage, cost_usd: cost }, updated_at: new Date().toISOString(),
+      provider: res.provider, model: res.model, usage: { ...res.usage, cost_usd: cost, attempts: res.attempts, fallback: res.fallback }, updated_at: new Date().toISOString(),
     }).eq("id", jobId);
+    await settle(admin, env, reserved.reservation, { status: "succeeded", ledger });
     return json({ status: "ready" });
   } catch (e) {
-    const code = e instanceof FixValidationError ? e.code : e instanceof DOMException && e.name === "AbortError" ? "timeout" : e instanceof SyntaxError ? "schema" : "provider_error";
-    log("fix_failed", { job: jobId, code });
+    const code = e instanceof FixValidationError ? e.code : e instanceof SchemaError ? "schema" : e instanceof ProviderError ? providerCode(e) : "provider_error";
+    log("fix_failed", { job: jobId, code, attempts: ledger.attempts });
+    await settle(admin, env, reserved.reservation, { status: "failed", ledger, failure: code });
     await admin.from("correction_jobs").update({ status: "failed", error_code: code, updated_at: new Date().toISOString() }).eq("id", jobId);
     return json({ error: `code:${code}` }, code === "quota" ? 429 : 502);
   }
 });
+
+/** Provider failure → the job's error code (the existing UI codes: quota, overloaded, timeout, provider_error). */
+function providerCode(e: ProviderError): string {
+  switch (e.info?.code) {
+    case "insufficient_quota":
+    case "rate_limited":
+      return "quota";
+    case "overloaded":
+      return "overloaded";
+    case "provider_down":
+      return "timeout";
+    case "safety_blocked":
+      return "safety_blocked";
+    default:
+      return "provider_error";
+  }
+}
 
 // deno-lint-ignore no-explicit-any
 async function loadInput(db: any, job: any): Promise<FixInput | null> {

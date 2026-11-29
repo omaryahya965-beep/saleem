@@ -320,6 +320,8 @@ export function RuleCard({ rule, onOpen }: { rule: RuleView; onOpen: (r: RuleVie
   );
 }
 
+const NO_PRIORITY: string[] = [];
+
 type StatusFilter = "all" | "evaluated" | EffectiveStatus;
 
 /**
@@ -331,11 +333,14 @@ export function RuleBrowser({
   initialQuery = "",
   onOpen,
   heading,
+  priority = NO_PRIORITY,
 }: {
   rules: RuleView[];
   initialQuery?: string;
   onOpen: (r: RuleView) => void;
   heading?: ReactNode;
+  /** Authorities listed first (the organisation's sector). */
+  priority?: string[];
 }) {
   const { t } = useI18n();
   const label = useLabels();
@@ -377,7 +382,8 @@ export function RuleBrowser({
     for (const r of filtered) by.set(r.authority, [...(by.get(r.authority) ?? []), r]);
     const rank = (a: string) => {
       const i = (AUTHORITY_ORDER as readonly string[]).indexOf(a);
-      return i === -1 ? 99 : i;
+      const p = priority.indexOf(a);
+      return p !== -1 ? p - 100 : i === -1 ? 99 : i;
     };
     // Within a group, rules the engine evaluates come first.
     const order = (r: RuleView) => EFFECTIVE_STATUSES.indexOf(r.status);
@@ -388,7 +394,7 @@ export function RuleBrowser({
         rules: [...list].sort((a, b) => order(a) - order(b) || a.code.localeCompare(b.code)),
         evaluated: list.filter((r) => isEvaluated(r.status)).length,
       }));
-  }, [filtered]);
+  }, [filtered, priority]);
 
   const searching = q.trim() !== "" || authority !== "all";
   const isOpen = (code: string) => searching || expanded.has(code);
@@ -663,6 +669,9 @@ export function RuleDetailDialog({
                 <span className="text-xs text-fg-muted">
                   {t("rb.detail.sourceDate")} <bdi>{rule.sourceDate}</bdi>
                 </span>
+              )}
+              {rule.citationScope === "homepage" && (
+                <span className="text-xs text-warning">{t("rb.detail.homepageOnly")}</span>
               )}
             </span>
           </DetailRow>

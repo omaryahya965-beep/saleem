@@ -42,6 +42,13 @@ function asProviderError(e: unknown): ProviderError {
   return new ProviderError("AI provider request failed", true, undefined, info);
 }
 
+/** A non-schema error thrown by the caller's `parse`: rethrown as is, never failed over. */
+class Rejected extends Error {
+  constructor(readonly original: unknown, readonly usage: TokenUsage) {
+    super("rejected by validation");
+  }
+}
+
 const correction = (e: SchemaError): ContentPart => ({
   text: `The previous response failed validation: ${e.message}. Return corrected JSON. Do not invent evidence or missing information to satisfy validation; omit unsupported findings instead.`,
 });
@@ -92,8 +99,12 @@ export class ProviderChain {
           raw = req.schema ? parseModelJson(answer.text) : answer.text;
           return { value: req.parse(raw), usage: answer.usage };
         } catch (e) {
-          if (e instanceof SchemaError) e.usage = answer.usage;
-          throw e;
+          if (e instanceof SchemaError) {
+            e.usage = answer.usage;
+            throw e;
+          }
+          // The caller's own validation refused the content (e.g. an invented licence): final, not a provider fault.
+          throw new Rejected(e, answer.usage);
         }
       },
     });
@@ -176,6 +187,10 @@ export class ProviderChain {
             }
             return { ...r, link, fallback };
           } catch (e) {
+            if (e instanceof Rejected) {
+              ledger.record({ provider: link.provider, model: link.model, ok: false, failure: "rejected", duration_ms: this.now() - t0 }, e.usage, { audio: o.audio });
+              throw e.original;
+            }
             if (e instanceof SchemaError) {
               ledger.record({ provider: link.provider, model: link.model, ok: false, failure: "schema", duration_ms: this.now() - t0 }, e.usage, { audio: o.audio });
               lastSchema = e;

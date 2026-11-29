@@ -43,6 +43,8 @@ function useSectorAuthorities(sector: string | null) {
   });
 }
 
+const NONE: string[] = [];
+
 export function OrgRulebook({ data, initialQuery, openRule }: RulebookViewProps) {
   const { t } = useI18n();
   const { user } = useAuth();
@@ -62,7 +64,7 @@ export function OrgRulebook({ data, initialQuery, openRule }: RulebookViewProps)
     canSeePage("features", access);
   const canCheck = canSeePage("new", access);
   const canEditSector = can(picker.role, "manage_settings");
-  const mine = sectorAuthorities.data ?? [];
+  const mine = sectorAuthorities.data ?? NONE;
 
   return (
     <Page className="flex flex-col gap-8">
@@ -147,6 +149,7 @@ export function OrgRulebook({ data, initialQuery, openRule }: RulebookViewProps)
           rules={data.rules}
           initialQuery={initialQuery}
           onOpen={openRule}
+          priority={mine}
           heading={
             <h2 id="rb-browser-title" className="text-xl font-bold text-fg">
               {t("rb.org.browseTitle")}

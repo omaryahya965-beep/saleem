@@ -1,4 +1,6 @@
 // v2 Phase 7.4: Ask SALEEM helpers (pure). The assistant only reads with the caller's JWT and cites links.
+import { scrubCitations } from "./pipeline/citations.ts";
+import { SchemaError } from "./pipeline/schema.ts";
 
 export interface AskSource {
   kind: "rule" | "promotion" | "finding";
@@ -37,3 +39,14 @@ export function plainAnswer(sources: AskSource[], lang: "ar" | "en"): string {
 export const ASK_INSTRUCTIONS = `You answer questions for a marketing-compliance team using ONLY the numbered sources given.
 Answer in the user's language, in at most 6 short sentences. Cite sources as [n]. If the sources do not answer the
 question, say so. Never give legal advice, never invent rules, articles or numbers, never say something is approved.`;
+
+/**
+ * Validates a model answer: nonempty, source markers only for sources that exist ([n] beyond the list is removed),
+ * and no legal article the sources do not mention (removed by the citation scrubber). Empty → SchemaError (the chain
+ * then tries the next provider; finally the plain source list is shown).
+ */
+export function groundedAnswer(text: string, sourceCount: number, sourceText: string): string {
+  const cleaned = scrubCitations(text.replace(/\[(\d+)\]/g, (m, n) => (Number(n) >= 1 && Number(n) <= sourceCount ? m : "")), sourceText).text;
+  if (!cleaned.trim()) throw new SchemaError("empty answer");
+  return cleaned.slice(0, 4000);
+}

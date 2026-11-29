@@ -67,7 +67,7 @@ select pg_temp.as_user('1f000000-0000-0000-0000-000000000002');
 insert into public.promotions (id, owner_id, org_id, title, communication_type)
 values ('4f000000-0000-0000-0000-000000000001', '1f000000-0000-0000-0000-000000000002', '2f000000-0000-0000-0000-000000000001', 'Studio ad', 'general_commercial');
 insert into public.submissions (id, user_id, kind, caption, platform, product_category, promotion_id, sha256, file_path, ai_used)
-values ('5f000000-0000-0000-0000-000000000001', '1f000000-0000-0000-0000-000000000002', 'video', 'إعلان مدفوع', 'instagram', 'beauty', '4f000000-0000-0000-0000-000000000001', 'st1', 'u/x/original.mp4', true);
+values ('5f000000-0000-0000-0000-000000000001', '1f000000-0000-0000-0000-000000000002', 'video', 'إعلان مدفوع', 'instagram', 'beauty', '4f000000-0000-0000-0000-000000000001', 'st1', '1f000000-0000-0000-0000-000000000002/5f000000-0000-0000-0000-000000000001/original.mp4', true);
 do $$ begin
   perform public.accept_studio_draft('3f000000-0000-0000-0000-000000000001', '4f000000-0000-0000-0000-000000000001', '5f000000-0000-0000-0000-000000000001');
   perform public.accept_studio_draft('3f000000-0000-0000-0000-000000000001', '4f000000-0000-0000-0000-000000000001', '5f000000-0000-0000-0000-000000000001'); -- idempotent
