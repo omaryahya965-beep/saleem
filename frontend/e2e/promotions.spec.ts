@@ -91,10 +91,24 @@ test("promotions list opens a promotion with its latest version", async ({
     "aria-current",
     "page",
   );
+  // D249 (FLOW): the report leads with one verdict.
+  await expect(page.getByTestId("result-summary")).toContainText(
+    tr(lang, "يحتاج تعديلاً قبل النشر", "Needs changes before publishing"),
+  );
+  await expect(page.getByTestId("result-summary")).not.toContainText(
+    tr(lang, "ممتثل", "compliant"),
+  );
   await expect(
-    page.getByText(tr(lang, "ملاحظات تستلزم التعديل", "Findings that require changes")).first(),
+    page
+      .getByText(
+        tr(
+          lang,
+          "تنبيهات استرشادية وليست موافقة رسمية",
+          "Advisory alerts, not an official approval",
+        ),
+      )
+      .first(),
   ).toBeVisible();
-  await expect(page.getByTestId("advisory")).toBeVisible();
 });
 
 test("version switcher selects V1 through ?v=1", async ({ signedIn: page }) => {
