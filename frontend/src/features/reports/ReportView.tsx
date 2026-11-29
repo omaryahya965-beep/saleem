@@ -1,3 +1,9 @@
+// Results page (FLOW redesign, D249). Reads top to bottom as the answers a user needs, in this order:
+//   1. the overall result (verdict), 2. are there issues (counts in the verdict), 3. the most important issues first,
+//   4. where each appeared (quote, time, frame, page; the ad itself sits beside the list and highlights it),
+//   5. which rule (authority, short name, link to the exact rule), 6. what to do next (per issue and for the ad).
+// Honesty (D240) stays, light and secondary: a one-line notice when the result is incomplete, advisory and evidence
+// marks on each issue, and a collapsed «what was checked» section. No regulatory coverage table, no rule tables.
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -8,28 +14,18 @@ import {
   FileCheck2,
   Info,
   MoreHorizontal,
+  Plus,
   RefreshCw,
   Share2,
-  Plus,
   Trash2,
   TriangleAlert,
   Upload,
   VolumeX,
+  Wand2,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { MobileActionBar } from "@/components/layout/SiteShell";
-import {
-  Badge,
-  Button,
-  Card,
-  Dialog,
-  IconButton,
-  IssueCard,
-  Page,
-  StatusChip,
-  toast,
-  type IssueView,
-} from "@/components/ui";
+import { Badge, Button, Dialog, IconButton, Page, StatusChip, toast } from "@/components/ui";
 import { formatClock, useI18n } from "@/i18n";
 import { useAuth } from "@/lib/api/auth";
 import { deleteMedia, type ReportBundle } from "@/lib/api/data";
@@ -38,19 +34,25 @@ import { rerunSubmission } from "@/lib/api/features";
 import { ShareDialog } from "@/features/share/SharePages";
 import { cn } from "@/lib/utils";
 import { MediaPanel, TranscriptPanel } from "./MediaPanel";
-import { countBySeverity, diffFindings, sortIssues, toIssueViews } from "./model";
-import { CoverageBanner, RuleOutcomes, coverageOf } from "./RuleOutcomes";
-import { FindingsWorkspace, type WorkspaceContext } from "@/features/review/FindingsWorkspace";
+import {
+  countBySeverity,
+  diffFindings,
+  ruleOutcomeCounts,
+  sortIssues,
+  toIssueViews,
+} from "./model";
+import { HonestyNotice, RuleOutcomes } from "./RuleOutcomes";
+import { IssueList } from "./IssueList";
 import { groupFindings } from "./grouping";
-import { RunCoverageTable, type RunCoverage } from "@/features/personal/RegulatoryCoverage";
+import { canChangeAd, type WorkspaceContext } from "./workspace";
 
 type Tone = "violation" | "warning" | "ready";
 
 export function Disclaimer({ className }: { className?: string }) {
   const { t } = useI18n();
   return (
-    <p className={cn("flex items-start gap-2 text-sm text-fg-muted", className)}>
-      <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+    <p className={cn("flex items-start gap-2 text-xs text-fg-muted", className)}>
+      <Info aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
       <span>
         {t("brand.disclaimer")} {t("promo.advisory")} {t("report.illustrativeNote")}
       </span>
@@ -58,72 +60,94 @@ export function Disclaimer({ className }: { className?: string }) {
   );
 }
 
-function StatusBand({
+function Verdict({
   tone,
-  title,
+  status,
   summary,
-  facts,
+  counts,
+  meta,
   actions,
 }: {
   tone: Tone;
-  title: string;
+  status: string;
   summary: string;
-  facts: { label: string; value: ReactNode; ltr?: boolean }[];
-  actions: ReactNode;
+  counts: { violations: number; warnings: number; passed: number | null };
+  meta: ReactNode;
+  actions?: ReactNode;
 }) {
-  const { lang } = useI18n();
+  const { t, tn, lang } = useI18n();
   const Icon = tone === "ready" ? CircleCheck : tone === "warning" ? TriangleAlert : CircleX;
   return (
     <section
       aria-labelledby="report-status"
+      data-testid="result-summary"
+      data-tone={tone}
       className={cn(
-        "rounded-lg border p-5 sm:p-7",
-        tone === "violation" && "border-red/20 bg-red-bg",
-        tone === "warning" && "border-amber/25 bg-amber-bg",
-        tone === "ready" && "border-green/20 bg-green-bg",
+        "relative overflow-hidden rounded-lg border bg-surface",
+        tone === "violation" && "border-red/25",
+        tone === "warning" && "border-amber/30",
+        tone === "ready" && "border-green/25",
       )}
     >
-      <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
-        <div className="flex min-w-0 gap-4">
+      <span
+        aria-hidden="true"
+        className={cn(
+          "absolute inset-x-0 top-0 h-1",
+          tone === "violation" && "bg-red",
+          tone === "warning" && "bg-amber",
+          tone === "ready" && "bg-green",
+        )}
+      />
+      <div className="flex flex-col gap-5 p-5 sm:p-7 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex min-w-0 gap-4 sm:gap-5">
           <span
             className={cn(
-              "grid size-12 shrink-0 place-items-center rounded-full text-white sm:size-14 [&_svg]:size-7",
-              tone === "violation" && "bg-red",
-              tone === "warning" && "bg-amber",
-              tone === "ready" && "bg-green",
+              "grid size-12 shrink-0 place-items-center rounded-full sm:size-16 [&_svg]:size-6 sm:[&_svg]:size-8",
+              tone === "violation" && "bg-red-bg text-red",
+              tone === "warning" && "bg-amber-bg text-amber-text",
+              tone === "ready" && "bg-green-bg text-green",
             )}
           >
             <Icon aria-hidden="true" />
           </span>
-          <div className="min-w-0">
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <p className="text-xs font-medium tracking-wide text-fg-muted">
+              {t("flow.verdict.eyebrow")}
+            </p>
             <h1
               id="report-status"
               className={cn(
-                "text-3xl font-bold sm:text-4xl",
+                "text-2xl leading-tight font-bold text-fg sm:text-3xl",
                 lang === "ar" ? "font-display" : "tracking-tight",
-                tone === "violation" && "text-red",
-                tone === "warning" && "text-amber-text",
-                tone === "ready" && "text-ready",
               )}
             >
-              {title}
+              {t(`flow.verdict.${status}` as "flow.verdict.ready")}
             </h1>
-            <p className="mt-1 text-lg text-fg">{summary}</p>
+            <p className="text-base text-fg-muted">{summary}</p>
+            <div className="mt-1.5 flex flex-wrap gap-2">
+              {counts.violations > 0 && (
+                <StatusChip tone="violation" size="sm">
+                  {tn("count.violations", counts.violations)}
+                </StatusChip>
+              )}
+              {counts.warnings > 0 && (
+                <StatusChip tone="warning" size="sm">
+                  {tn("count.warnings", counts.warnings)}
+                </StatusChip>
+              )}
+              {counts.passed !== null && counts.passed > 0 && (
+                <StatusChip tone="ready" size="sm">
+                  {t("flow.verdict.passed", { n: counts.passed })}
+                </StatusChip>
+              )}
+            </div>
           </div>
         </div>
-        <div className="hidden shrink-0 flex-wrap gap-2 md:flex">{actions}</div>
+        {actions && <div className="hidden shrink-0 flex-wrap gap-2 md:flex">{actions}</div>}
       </div>
-      <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-3 border-t border-ink/10 pt-4 sm:grid-cols-3 lg:grid-cols-5">
-        {facts.map((f) => (
-          <div key={f.label} className="min-w-0">
-            <dt className="text-xs text-fg-muted">{f.label}</dt>
-            {/* Value sits directly under its label; LTR values (model ids) are isolated, not flipped. */}
-            <dd className="m-0 truncate text-start text-sm font-medium text-fg">
-              {f.ltr ? <bdi dir="ltr">{f.value}</bdi> : f.value}
-            </dd>
-          </div>
-        ))}
-      </dl>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border bg-sunken/50 px-5 py-2.5 text-xs text-fg-muted sm:px-7">
+        {meta}
+      </div>
     </section>
   );
 }
@@ -142,27 +166,26 @@ function ReadyComparison({ bundle }: { bundle: ReportBundle }) {
         ? "warning"
         : "violation";
   return (
-    <Card className="flex flex-col gap-4">
+    <section className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-5">
       <div>
-        <h2 className="text-xl font-bold">{t("report.fixedHeading")}</h2>
+        <h2 className="text-lg font-bold">{t("report.fixedHeading")}</h2>
         <p className="text-sm text-fg-muted">
           {t("report.fixedBody", { date: formatDate(parent.analyzed_at ?? parent.created_at) })}
         </p>
       </div>
       {fixedViews.length === 0 ? (
-        <p className="text-fg-muted">{t("report.fixedEmpty")}</p>
+        <p className="text-sm text-fg-muted">{t("report.fixedEmpty")}</p>
       ) : (
-        <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
+        <ul className="flex flex-col gap-2">
           {fixedViews.map((f) => (
-            <li key={f.id} className="flex items-start gap-3 px-4 py-3">
-              <CircleCheck aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-green" />
-              <div className="min-w-0 flex-1 basis-56">
-                <p className="font-medium text-fg">{f.ruleTitle}</p>
-                <p className="text-sm text-fg-muted line-through decoration-fg-muted/50">
+            <li key={f.id} className="flex items-start gap-2.5 text-sm">
+              <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-green" />
+              <span className="min-w-0">
+                <span className="font-medium text-fg">{f.ruleTitle}</span>
+                <span className="block text-fg-muted line-through decoration-fg-muted/50">
                   {f.title}
-                </p>
-              </div>
-              <Badge mono>{f.ruleCode}</Badge>
+                </span>
+              </span>
             </li>
           ))}
         </ul>
@@ -175,111 +198,123 @@ function ReadyComparison({ bundle }: { bundle: ReportBundle }) {
       <Link
         to="/checks/$id"
         params={{ id: parent.id }}
-        className="group flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-border bg-sunken px-4 py-3 hover:border-border-strong"
+        className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-sunken px-4 py-3 text-sm hover:bg-line/40"
       >
-        <div className="min-w-0 flex-1 basis-56">
-          <p className="text-xs text-fg-muted">{t("report.previousVersion")}</p>
-          <p className="truncate font-medium text-fg">{parent.title}</p>
-          <div className="mt-1 flex flex-wrap gap-2">
-            <StatusChip tone={parentTone} size="sm">
-              {t(`status.${parent.overall_status ?? "needs_fixes"}`)}
-            </StatusChip>
-            <span className="text-xs text-fg-muted">
-              {tn("count.violations", parentCounts.violations)} ·{" "}
-              {tn("count.warnings", parentCounts.warnings)}
-            </span>
-          </div>
-        </div>
-        <span className="text-sm font-medium text-green">{t("report.openPrevious")}</span>
-        <ArrowLeft aria-hidden="true" className="size-4 text-green ltr:rotate-180" />
+        <span className="min-w-0 flex-1">
+          <span className="block text-xs text-fg-muted">{t("report.previousVersion")}</span>
+          <span className="font-medium text-fg">{parent.title}</span>
+        </span>
+        <StatusChip tone={parentTone} size="sm">
+          {tn("count.violations", parentCounts.violations)}
+        </StatusChip>
+        <span className="inline-flex items-center gap-1 font-medium text-green">
+          {t("report.openPrevious")}
+          <ArrowLeft aria-hidden="true" className="size-4 ltr:rotate-180" />
+        </span>
       </Link>
-    </Card>
+    </section>
   );
 }
 
-/** Compact automated-result summary for the advertisement workspace (replaces the large banner there). */
-function ResultSummary({ bundle }: { bundle: ReportBundle }) {
-  const { t, formatDate } = useI18n();
-  const { submission: sub, findings, run } = bundle;
-  const groups = groupFindings(findings);
-  const violations = groups.filter((g) => g.severity === "violation").length;
-  const warnings = groups.length - violations;
-  const checks = bundle.ruleChecks;
-  const passed = checks.filter((c) => c.outcome === "passed").length;
-  const manual = checks.filter(
-    (c) =>
-      c.outcome === "unable_to_verify" ||
-      c.reason_code === "document_required" ||
-      c.reason_code === "reviewer_checklist",
-  ).length;
-  const coverage = coverageOf(bundle);
-  const status = sub.overall_status ?? "ready";
-  const tiles: { label: string; value: ReactNode; tone?: string }[] = [
-    {
-      label: t("ws.summary.violations"),
-      value: violations,
-      tone: violations ? "text-red" : undefined,
-    },
-    {
-      label: t("ws.summary.warnings"),
-      value: warnings,
-      tone: warnings ? "text-amber-text" : undefined,
-    },
-    { label: t("ws.summary.passed"), value: checks.length ? passed : "—" },
-    { label: t("ws.summary.manual"), value: checks.length ? manual : "—" },
-    {
-      label: t("ws.summary.coverage"),
-      value: coverage
-        ? t(
-            coverage.status === "partial"
-              ? "ws.summary.coveragePartial"
-              : "ws.summary.coverageComplete",
-          )
-        : "—",
-      tone: coverage?.status === "partial" ? "text-amber-text" : undefined,
-    },
-  ];
-  const model = [run?.llm_model, run?.asr_model].filter(Boolean).join(" · ");
+/** What to do next, for whoever may change the advertisement. */
+function NextSteps({
+  bundle,
+  hasIssues,
+  org,
+  standaloneOwner,
+}: {
+  bundle: ReportBundle;
+  hasIssues: boolean;
+  org: boolean;
+  standaloneOwner: boolean;
+}) {
+  const { t } = useI18n();
+  const sub = bundle.submission;
+  const promotionId = sub.promotion_id;
+  const items: { key: string; title: string; body: string; action: ReactNode }[] = [];
+  if (hasIssues && promotionId)
+    items.push({
+      key: "fix",
+      title: t("flow.next.fixTitle"),
+      body: t("flow.next.fixBody"),
+      action: (
+        <Button asChild icon={<Wand2 />} data-testid="next-fix">
+          <Link to="/promotions/$id/fix" params={{ id: promotionId }}>
+            {t("flow.next.fix")}
+          </Link>
+        </Button>
+      ),
+    });
+  items.push({
+    key: "upload",
+    title: hasIssues ? t("flow.next.uploadTitle") : t("flow.next.newVersionTitle"),
+    body: hasIssues ? t("flow.next.uploadBody") : t("flow.next.newVersionBody"),
+    action: (
+      <Button
+        asChild
+        variant={hasIssues && promotionId ? "secondary" : "primary"}
+        icon={<Upload />}
+      >
+        <Link
+          to="/new"
+          search={promotionId ? { promotion: promotionId } : { parent: sub.id }}
+          data-testid="next-upload"
+        >
+          {hasIssues ? t("report.uploadFixed") : t("flow.next.newVersion")}
+        </Link>
+      </Button>
+    ),
+  });
+  if (org)
+    items.push({
+      key: "review",
+      title: t("flow.next.reviewTitle"),
+      body: t("flow.next.reviewBody"),
+      action: (
+        <Button variant="secondary" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>
+          {t("flow.next.review")}
+        </Button>
+      ),
+    });
+  if (standaloneOwner)
+    items.push({
+      key: "log",
+      title: t("flow.next.logTitle"),
+      body: t("flow.next.logBody"),
+      action: (
+        <Button asChild variant="secondary" icon={<FileCheck2 />}>
+          <Link to="/checks/$id/log" params={{ id: sub.id }}>
+            {t("report.complianceLog")}
+          </Link>
+        </Button>
+      ),
+    });
   return (
     <section
-      aria-label={t("ws.summary.title")}
-      data-testid="result-summary"
-      className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4 sm:p-5"
+      aria-labelledby="next-steps"
+      data-testid="next-steps"
+      className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-5"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-lg font-bold">
-          {t("ws.summary.title")}
-          <StatusChip
-            tone={status === "ready" ? "ready" : status === "review" ? "warning" : "violation"}
-            size="sm"
+      <h2 id="next-steps" className="text-lg font-bold">
+        {t("flow.next.title")}
+      </h2>
+      <ol className="flex flex-col divide-y divide-border">
+        {items.map((it, i) => (
+          <li
+            key={it.key}
+            className="flex flex-col gap-3 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center"
           >
-            {t(`status.${status}`)}
-          </StatusChip>
-        </h2>
-        <p className="text-xs text-fg-muted">
-          {t("ws.summary.meta", {
-            date: formatDate(sub.analyzed_at ?? sub.created_at, true),
-            rulebook: bundle.rulebookVersion ?? "—",
-          })}
-          {model ? (
-            <>
-              {" · "}
-              <bdi dir="ltr">{model}</bdi>
-            </>
-          ) : null}
-        </p>
-      </div>
-      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-        {tiles.map((x) => (
-          <div key={x.label} className="rounded-md bg-sunken px-3 py-2">
-            <dt className="text-xs text-fg-muted">{x.label}</dt>
-            <dd className={cn("tabular text-xl font-bold", x.tone)}>{x.value}</dd>
-          </div>
+            <span className="tabular grid size-7 shrink-0 place-items-center rounded-full bg-sunken text-sm font-bold text-fg">
+              {i + 1}
+            </span>
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="font-medium text-fg">{it.title}</span>
+              <span className="text-sm text-fg-muted">{it.body}</span>
+            </span>
+            <span className="shrink-0">{it.action}</span>
+          </li>
         ))}
-      </dl>
-      <p className="text-xs text-fg-muted">
-        {t("ws.summary.groupedNote", { groups: groups.length, raw: findings.length })}
-      </p>
+      </ol>
     </section>
   );
 }
@@ -291,7 +326,7 @@ export function ReportView({
 }: {
   bundle: ReportBundle;
   startAt?: number;
-  /** Inside the advertisement page: compact summary, grouped findings with review actions, no page-level CTAs. */
+  /** Inside the advertisement page: no page-level CTAs (the page header has them), review answers on the issues. */
   workspace?: WorkspaceContext | null;
 }) {
   const { t, tn, lang, formatDate } = useI18n();
@@ -299,12 +334,13 @@ export function ReportView({
   const qc = useQueryClient();
   const { submission: sub, findings, run, transcript, rules } = bundle;
   const videoRef = useRef<HTMLVideoElement>(null);
-  const issueRefs = useRef(new Map<string, HTMLElement>());
   const [time, setTime] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const currentVersion = useRulebook().data?.version?.version_label;
+  const ruleVersion =
+    (run as { rulebook_version_id?: string | null } | null)?.rulebook_version_id ?? null;
   const rerun = useMutation({
     mutationFn: () => rerunSubmission(sub.id),
     onSuccess: () => {
@@ -326,10 +362,16 @@ export function ReportView({
       ),
     [findings, rules, lang, bundle.frameUrls, bundle.rulesById, bundle.sources, sub.version_no],
   );
-  const { violations, warnings } = countBySeverity(findings);
+  const groups = useMemo(() => groupFindings(findings), [findings]);
+  const gViolations = groups.filter((g) => g.severity === "violation").length;
+  const gWarnings = groups.length - gViolations;
+  const outcome = ruleOutcomeCounts(bundle.ruleChecks);
   const status = sub.overall_status ?? "ready";
   const tone: Tone = status === "ready" ? "ready" : status === "review" ? "warning" : "violation";
   const isOwner = Boolean(user && sub.user_id === user.id && !sub.is_demo);
+  const changer = canChangeAd(workspace ?? null, isOwner);
+  const org = Boolean(workspace?.promotion.org_id);
+  const checklist = bundle.ruleChecks.filter((c) => c.reason_code === "reviewer_checklist");
 
   const duration = useMemo(() => {
     const fromFindings = Math.max(0, ...findings.map((f) => Number(f.t_end ?? f.t_start ?? 0)));
@@ -351,20 +393,27 @@ export function ReportView({
       v.currentTime = startAt;
       return;
     }
-    {
-      const go = () => (v.currentTime = startAt);
-      v.addEventListener("loadedmetadata", go, { once: true });
-      return () => v.removeEventListener("loadedmetadata", go);
-    }
+    const go = () => (v.currentTime = startAt);
+    v.addEventListener("loadedmetadata", go, { once: true });
+    return () => v.removeEventListener("loadedmetadata", go);
   }, [startAt]);
 
+  const mediaRef = useRef<HTMLDivElement>(null);
   const selectIssue = useCallback(
-    (id: string, scroll: boolean) => {
+    (id: string, fromMedia: boolean) => {
       setSelectedId(id);
       const issue = issues.find((i) => i.id === id);
       if (issue?.time != null) seek(issue.time);
-      if (scroll)
-        issueRefs.current.get(id)?.scrollIntoView({ behavior: "smooth", block: "center" });
+      if (fromMedia)
+        setTimeout(
+          () =>
+            document
+              .querySelector(`[data-testid="finding-group"][aria-current="true"]`)
+              ?.scrollIntoView({ behavior: "smooth", block: "center" }),
+          60,
+        );
+      else if (window.matchMedia("(max-width: 1023px)").matches)
+        mediaRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     },
     [issues, seek],
   );
@@ -381,62 +430,70 @@ export function ReportView({
 
   const summary =
     status === "ready"
-      ? t("report.summaryReady", { rules: tn("count.rules", rules.size) })
+      ? t("report.summaryReady", { rules: tn("count.rules", outcome.passed || rules.size) })
       : status === "review"
-        ? t("report.summaryReview", { warnings: tn("count.warnings", warnings) })
-        : warnings > 0
+        ? t("report.summaryReview", { warnings: tn("count.warnings", gWarnings) })
+        : gWarnings > 0
           ? t("report.summaryNeedsFixes", {
-              violations: tn("count.violations", violations),
-              warnings: tn("count.warnings", warnings),
+              violations: tn("count.violations", gViolations),
+              warnings: tn("count.warnings", gWarnings),
             })
-          : t("report.summaryNeedsFixesOnly", { violations: tn("count.violations", violations) });
+          : t("report.summaryNeedsFixesOnly", { violations: tn("count.violations", gViolations) });
 
-  const model = [run?.llm_model, run?.asr_model].filter(Boolean).join(" · ");
   const audioMode =
     sub.kind === "video"
       ? (run?.audio_mode as "speech" | "music_no_speech" | "no_audio" | null)
       : null;
   const noSpeech = audioMode === "music_no_speech" || audioMode === "no_audio";
-  const facts = [
-    { label: t("report.factContent"), value: sub.title || t("dashboard.untitled") },
-    { label: t("report.factPlatform"), value: t(`platforms.${sub.platform}`) },
-    { label: t("report.factDate"), value: formatDate(sub.analyzed_at ?? sub.created_at) },
-    { label: t("report.factRulebook"), value: bundle.rulebookVersion ?? "—", ltr: true },
-    { label: t("report.factModel"), value: model || "—", ltr: true },
-    ...(audioMode ? [{ label: t("audioMode.label"), value: t(`audioMode.${audioMode}`) }] : []),
-  ];
 
-  const primary =
-    status === "ready" ? (
-      <Button asChild>
-        <Link to="/checks/$id/log" params={{ id: sub.id }}>
-          <FileCheck2 aria-hidden="true" />
-          {t("report.complianceLog")}
+  const meta = (
+    <>
+      <span className="min-w-0 truncate font-medium text-fg">
+        {sub.title || t("dashboard.untitled")}
+      </span>
+      <span>{t(`kinds.${sub.kind}`)}</span>
+      <span>{t(`platforms.${sub.platform}`)}</span>
+      <span>{formatDate(sub.analyzed_at ?? sub.created_at)}</span>
+      {audioMode && <span>{t(`audioMode.${audioMode}`)}</span>}
+      {sub.parent_id && <Badge variant="outline">{t("report.recheckOf")}</Badge>}
+    </>
+  );
+
+  const hasIssues = groups.length > 0;
+  const primary = hasIssues ? (
+    sub.promotion_id && isOwner ? (
+      <Button asChild icon={<Wand2 />}>
+        <Link to="/promotions/$id/fix" params={{ id: sub.promotion_id }}>
+          {t("flow.next.fix")}
         </Link>
       </Button>
     ) : (
-      <Button asChild>
+      <Button asChild icon={<Upload />}>
         <Link to="/new" search={{ parent: sub.id }}>
-          <Upload aria-hidden="true" />
           {t("report.uploadFixed")}
         </Link>
       </Button>
-    );
-  const secondary =
-    status === "ready" ? (
-      <Button asChild variant="secondary">
-        <Link to="/new">
-          <Plus aria-hidden="true" />
-          {t("report.newCheck")}
-        </Link>
-      </Button>
-    ) : (
-      <Button asChild variant="secondary">
-        <Link to="/checks/$id/log" params={{ id: sub.id }}>
-          {t("report.complianceLog")}
-        </Link>
-      </Button>
-    );
+    )
+  ) : (
+    <Button asChild icon={<FileCheck2 />}>
+      <Link to="/checks/$id/log" params={{ id: sub.id }}>
+        {t("report.complianceLog")}
+      </Link>
+    </Button>
+  );
+  const secondary = hasIssues ? (
+    <Button asChild variant="secondary" icon={<Upload />}>
+      <Link to="/new" search={{ parent: sub.id }}>
+        {t("report.uploadFixed")}
+      </Link>
+    </Button>
+  ) : (
+    <Button asChild variant="secondary" icon={<Plus />}>
+      <Link to="/new">{t("report.newCheck")}</Link>
+    </Button>
+  );
+  const menuItem =
+    "flex h-11 cursor-pointer items-center gap-2.5 rounded-sm px-3 text-sm outline-none data-[highlighted]:bg-sunken";
   const more = isOwner && (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
@@ -450,21 +507,11 @@ export function ReportView({
           sideOffset={6}
           className="z-50 min-w-60 rounded-md border border-border bg-surface p-1.5 shadow-overlay"
         >
-          <DropdownMenu.Item
-            onSelect={() => setShareOpen(true)}
-            className={
-              "flex h-11 cursor-pointer items-center gap-2.5 rounded-sm px-3 text-sm outline-none data-[highlighted]:bg-sunken"
-            }
-          >
+          <DropdownMenu.Item onSelect={() => setShareOpen(true)} className={menuItem}>
             <Share2 aria-hidden="true" className="size-4" />
             {t("report.share")}
           </DropdownMenu.Item>
-          <DropdownMenu.Item
-            onSelect={() => rerun.mutate()}
-            className={
-              "flex h-11 cursor-pointer items-center gap-2.5 rounded-sm px-3 text-sm outline-none data-[highlighted]:bg-sunken"
-            }
-          >
+          <DropdownMenu.Item onSelect={() => rerun.mutate()} className={menuItem}>
             <RefreshCw aria-hidden="true" className="size-4" />
             {t("report.rerun")}
           </DropdownMenu.Item>
@@ -481,35 +528,35 @@ export function ReportView({
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
   );
+  const quotes = findings
+    .filter((f) => f.evidence_text)
+    .map((f) => ({ id: f.id, quote: f.evidence_text!, severity: f.severity }));
 
   return (
     <Page
       wide={Boolean(workspace)}
-      className={cn("flex flex-col gap-6 sm:gap-8", workspace && "pt-4 sm:pt-6")}
+      className={cn("flex flex-col gap-5 sm:gap-6", workspace && "pt-4 sm:pt-6")}
     >
-      {sub.parent_id && (
-        <Badge variant="outline" className="self-start">
-          {t("report.recheckOf")}
-          {bundle.parent?.title ? ` · ${bundle.parent.title}` : ""}
-        </Badge>
-      )}
-      {workspace ? (
-        <ResultSummary bundle={bundle} />
-      ) : (
-        <StatusBand
-          tone={tone}
-          title={`${t("report2.resultPrefix")} ${t(`status.${status}`)}`}
-          summary={summary}
-          facts={facts}
-          actions={
+      <Verdict
+        tone={tone}
+        status={status}
+        summary={summary}
+        counts={{
+          violations: gViolations,
+          warnings: gWarnings,
+          passed: bundle.ruleChecks.length ? outcome.passed : null,
+        }}
+        meta={meta}
+        actions={
+          workspace ? undefined : (
             <>
               {primary}
               {secondary}
               {more}
             </>
-          }
-        />
-      )}
+          )
+        }
+      />
 
       {!workspace && (
         <MobileActionBar>
@@ -520,16 +567,20 @@ export function ReportView({
         </MobileActionBar>
       )}
 
+      <HonestyNotice bundle={bundle} />
+
       {isOwner &&
         currentVersion &&
         bundle.rulebookVersion &&
         currentVersion !== bundle.rulebookVersion && (
-          <p className="flex flex-wrap items-center gap-3 rounded-md border border-amber/25 bg-amber-bg px-4 py-3 text-sm">
-            {t("report.rerunHint", { old: bundle.rulebookVersion, current: currentVersion })}
+          <p className="flex flex-wrap items-center gap-3 rounded-md border border-border bg-surface px-4 py-3 text-sm">
+            <RefreshCw aria-hidden="true" className="size-4 text-fg-muted" />
+            <span className="min-w-0 flex-1">
+              {t("report.rerunHint", { old: bundle.rulebookVersion, current: currentVersion })}
+            </span>
             <Button
               size="sm"
               variant="secondary"
-              icon={<RefreshCw />}
               loading={rerun.isPending}
               onClick={() => rerun.mutate()}
             >
@@ -538,13 +589,49 @@ export function ReportView({
           </p>
         )}
 
-      <CoverageBanner bundle={bundle} />
-
-      {/* Re-check of a parent check (not a promotion version): its «what you fixed» panel stays useful. */}
       {status === "ready" && (!workspace || bundle.parent) && <ReadyComparison bundle={bundle} />}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start">
-        <div className="flex flex-col gap-4 lg:sticky lg:top-24">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-start lg:gap-6">
+        <div className="flex min-w-0 flex-col gap-5">
+          {noSpeech && (
+            <p
+              role="note"
+              className="flex items-start gap-2 rounded-md bg-sunken px-4 py-3 text-sm text-fg"
+            >
+              <VolumeX aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-fg-muted" />
+              {t("report.noSpeechNote")}
+            </p>
+          )}
+          <IssueList
+            findings={findings}
+            issues={issues}
+            ws={workspace ?? null}
+            selectedId={selectedId}
+            onSelect={(id) => selectIssue(id, false)}
+            submissionId={sub.id}
+            ruleVersion={ruleVersion}
+            checklist={checklist}
+            rulesById={bundle.rulesById}
+          />
+          {sub.kind === "video" && selectedId && (
+            <p className="sr-only" aria-live="polite">
+              {formatClock(issues.find((i) => i.id === selectedId)?.time)}
+            </p>
+          )}
+          {changer && (
+            <NextSteps
+              bundle={bundle}
+              hasIssues={hasIssues}
+              org={org}
+              standaloneOwner={!workspace && isOwner}
+            />
+          )}
+        </div>
+
+        <div
+          ref={mediaRef}
+          className="order-first flex scroll-mt-20 flex-col gap-4 lg:sticky lg:top-24 lg:order-last"
+        >
           <MediaPanel
             ref={videoRef}
             submission={sub}
@@ -556,6 +643,7 @@ export function ReportView({
             onTime={setTime}
             onSeek={seek}
             onSelectIssue={(id) => selectIssue(id, true)}
+            quotes={quotes}
           />
           {sub.kind === "video" && (
             <TranscriptPanel
@@ -567,38 +655,11 @@ export function ReportView({
             />
           )}
         </div>
-
-        <div className="flex flex-col gap-3">
-          {noSpeech && (
-            <p
-              role="note"
-              className="flex items-start gap-2 rounded-md border border-border bg-sunken px-4 py-3 text-sm text-fg"
-            >
-              <VolumeX aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-fg-muted" />
-              {t("report.noSpeechNote")}
-            </p>
-          )}
-          <FindingsWorkspace
-            findings={findings}
-            issues={issues}
-            ws={workspace ?? null}
-            selectedId={selectedId}
-            onSelect={(id) => selectIssue(id, false)}
-            submissionId={sub.id}
-          />
-          {sub.kind === "video" && selectedId && (
-            <p className="sr-only" aria-live="polite">
-              {formatClock(issues.find((i) => i.id === selectedId)?.time)}
-            </p>
-          )}
-        </div>
       </div>
-
-      <RegulatoryCoverageSection bundle={bundle} />
 
       <RuleOutcomes bundle={bundle} />
 
-      <Disclaimer className="border-t border-border pt-5" />
+      <Disclaimer className="pt-1" />
 
       {isOwner && (
         <ShareDialog submissionId={sub.id} open={shareOpen} onOpenChange={setShareOpen} />
@@ -621,31 +682,5 @@ export function ReportView({
         }
       />
     </Page>
-  );
-}
-
-/**
- * D217: the regulatory coverage of this analysis — every supported authority, considered automatically, for
- * individuals and organisations alike. Plain-language summary first, then one row per authority.
- */
-function RegulatoryCoverageSection({ bundle }: { bundle: ReportBundle }) {
-  const { t } = useI18n();
-  const run =
-    (bundle.run?.step_outputs as { authorities?: RunCoverage | null } | null | undefined)
-      ?.authorities ?? null;
-  return (
-    <section
-      aria-labelledby="reg-coverage"
-      className="flex flex-col gap-3"
-      data-testid="regulatory-coverage"
-    >
-      <div>
-        <h2 id="reg-coverage" className="text-lg font-bold">
-          {t("coverageRun.title")}
-        </h2>
-        <p className="text-sm text-fg-muted">{t("coverageRun.howItWorks")}</p>
-      </div>
-      <RunCoverageTable run={run} />
-    </section>
   );
 }

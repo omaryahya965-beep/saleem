@@ -7,8 +7,39 @@ import {
 } from "@/lib/api/promotions";
 import type { ProductCategory } from "@/lib/api/data";
 
-export const STEPS = ["content", "details", "context", "review"] as const;
+/** D249 (FLOW redesign): three steps — the ad itself, what it is about (details + publication context), review. */
+export const STEPS = ["content", "details", "review"] as const;
 export type Step = (typeof STEPS)[number];
+
+/** Drafts saved by the four-step wizard keep working: their step index is clamped to the three steps. */
+export const clampStep = (n: unknown) =>
+  Math.min(STEPS.length - 1, Math.max(0, Math.trunc(Number(n) || 0)));
+
+/** The content category an individual never has to pick twice: derived from the sector they chose. */
+export function personalCategory(sector: string): ProductCategory {
+  return (
+    (CATEGORY_OF_SECTOR[sector] as ProductCategory | undefined) ??
+    ({ healthcare: "health", real_estate: "real_estate" } as Record<string, ProductCategory>)[
+      sector
+    ] ??
+    "other"
+  );
+}
+
+/** The blocking problems of a step, before any AI request is spent. Pure; the page translates the keys. */
+export function stepErrors(
+  step: number,
+  s: { kind: string; hasFile: boolean; text: string; blocking: boolean; consent: boolean },
+): ("file" | "text" | "channels" | "consent")[] {
+  const out: ("file" | "text" | "channels" | "consent")[] = [];
+  if (step === 0) {
+    if (s.kind !== "text" && !s.hasFile) out.push("file");
+    if (s.kind === "text" && !s.text.trim()) out.push("text");
+  }
+  if (step === 1 && s.blocking) out.push("channels");
+  if (step === 2 && !s.consent) out.push("consent");
+  return out;
+}
 
 /** Communication type that fits a product: never a financial promotion for a non-financial product. */
 export function defaultCommunication(

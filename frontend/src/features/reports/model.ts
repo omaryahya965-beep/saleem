@@ -188,3 +188,132 @@ export function pipelineErrorText(message: string, t: (key: TKey) => string): st
   const text = t(key);
   return text === key ? t("pipelineErrors.pipeline_unexpected") : text;
 }
+
+// ---------------------------------------------------------------- results page (FLOW redesign, D249)
+
+/** Rule-check outcomes counted for the light «what was checked» summary. not_evaluated / needs_human_review are never passed (D234). */
+export function ruleOutcomeCounts(checks: Pick<RuleCheck, "outcome" | "reason_code">[]) {
+  const m = {
+    passed: 0,
+    failed: 0,
+    needs_human_review: 0,
+    unable_to_verify: 0,
+    not_evaluated: 0,
+    not_applicable: 0,
+    checklist: 0,
+  };
+  for (const c of checks) {
+    if (c.reason_code === "reviewer_checklist") {
+      m.checklist++;
+      continue;
+    }
+    const o = c.outcome as keyof typeof m;
+    if (o in m) m[o]++;
+  }
+  return m;
+}
+
+/** Where a finding appeared, from the stored location (modality, page) and evidence type. */
+export type WhereKind = "speech" | "screen" | "visual" | "caption" | "page" | "text" | "details";
+export function whereOf(f: {
+  evidence_type: string;
+  location?: unknown;
+  evidence_frame_id?: string | null;
+}): { kind: WhereKind; page: number | null } {
+  const loc = (f.location ?? {}) as { modality?: string | null; page?: number | null };
+  const page = typeof loc.page === "number" ? loc.page : null;
+  if (page !== null || loc.modality === "pdf_pages") return { kind: "page", page };
+  if (f.evidence_type === "transcript" || loc.modality === "audio") return { kind: "speech", page };
+  if (loc.modality === "on_screen_text") return { kind: "screen", page };
+  if (f.evidence_type === "frame" || loc.modality === "frames") return { kind: "visual", page };
+  if (f.evidence_type === "caption" || loc.modality === "caption") return { kind: "caption", page };
+  if (f.evidence_type === "metadata") return { kind: "details", page };
+  return { kind: "text", page };
+}
+
+const EVIDENCE_RANK: Record<string, number> = { verified: 0, model_visual: 1, not_applicable: 1 };
+
+/**
+ * Most important first: violations before warnings, then findings whose evidence was found in the ad before
+ * unverified ones, then non-advisory before advisory, then by time. Stable for equal keys.
+ */
+export function prioritize<
+  G extends {
+    severity: "violation" | "warning";
+    time: number | null;
+    members: { evidence_status?: string | null; advisory?: boolean | null }[];
+  },
+>(groups: G[]): G[] {
+  const ev = (g: G) =>
+    Math.min(
+      ...g.members.map(
+        (m) =>
+          EVIDENCE_RANK[m.evidence_status ?? ""] ?? (m.evidence_status === "unverified" ? 3 : 2),
+      ),
+    );
+  const adv = (g: G) => (g.members.every((m) => m.advisory) ? 1 : 0);
+  return groups
+    .map((g, i) => ({ g, i }))
+    .sort(
+      (a, b) =>
+        (a.g.severity === b.g.severity ? 0 : a.g.severity === "violation" ? -1 : 1) ||
+        ev(a.g) - ev(b.g) ||
+        adv(a.g) - adv(b.g) ||
+        (a.g.time ?? Infinity) - (b.g.time ?? Infinity) ||
+        a.i - b.i,
+    )
+    .map((x) => x.g);
+}
+
+/** Authority gaps and sector mismatch recorded by the run (D213/D217): relevant authorities without approved rules. */
+export function runAuthorityNotes(stepOutputs: unknown): {
+  gaps: string[];
+  mismatch: string[];
+  selected: string | null;
+  authorities: { authority: string; status: string; relevant: boolean }[];
+} {
+  const a = (stepOutputs as { authorities?: unknown } | null)?.authorities as
+    | {
+        selected_sector?: string | null;
+        sector_mismatch?: string[];
+        authorities?: { authority: string; status: string; relevant: boolean }[];
+      }
+    | null
+    | undefined;
+  const list = a?.authorities ?? [];
+  return {
+    gaps: list
+      .filter((x) => x.relevant && x.status === "insufficient_coverage")
+      .map((x) => x.authority),
+    mismatch: a?.sector_mismatch ?? [],
+    selected: a?.selected_sector ?? null,
+    authorities: list,
+  };
+}
+
+/** Splits a text around quoted evidence so the checked text can highlight where each issue appeared. */
+export function highlightSpans(
+  text: string,
+  quotes: { id: string; quote: string; severity: "violation" | "warning" }[],
+): { text: string; id?: string; severity?: "violation" | "warning" }[] {
+  const marks: { start: number; end: number; id: string; severity: "violation" | "warning" }[] = [];
+  for (const q of quotes) {
+    const needle = q.quote.trim();
+    if (needle.length < 3) continue;
+    const at = text.indexOf(needle);
+    if (at < 0) continue;
+    const end = at + needle.length;
+    if (marks.some((m) => at < m.end && end > m.start)) continue;
+    marks.push({ start: at, end, id: q.id, severity: q.severity });
+  }
+  marks.sort((a, b) => a.start - b.start);
+  const out: { text: string; id?: string; severity?: "violation" | "warning" }[] = [];
+  let pos = 0;
+  for (const m of marks) {
+    if (m.start > pos) out.push({ text: text.slice(pos, m.start) });
+    out.push({ text: text.slice(m.start, m.end), id: m.id, severity: m.severity });
+    pos = m.end;
+  }
+  if (pos < text.length) out.push({ text: text.slice(pos) });
+  return out;
+}

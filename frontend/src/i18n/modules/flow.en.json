@@ -1,3 +1,180 @@
 {
-  "flow": {}
+  "flow": {
+    "verdict": {
+      "eyebrow": "Automated check result",
+      "needs_fixes": "Needs changes before publishing",
+      "review": "Worth a review before publishing",
+      "ready": "No automated findings",
+      "passed": "{n} rules passed"
+    },
+    "issues": {
+      "title": "Issues, most important first",
+      "titleNone": "Issues",
+      "count": {
+        "one": "1 issue",
+        "other": "{n} issues"
+      },
+      "where": "Where it appeared",
+      "missingFromAd": "A required element is missing from the ad",
+      "morePlaces": "{n} more places",
+      "fewerPlaces": "Show fewer",
+      "showInAd": "Show it in the ad",
+      "showIssue": "Show the issue",
+      "companyPolicy": "Your company policy",
+      "viewRule": "View rule",
+      "whatToDo": "What to do:",
+      "noFix": "Read the rule and change this part of the ad to meet it.",
+      "moreDetails": "Details",
+      "lessDetails": "Hide details",
+      "ruleCode": "Rule code",
+      "source": "Reference",
+      "sourceStatus": "Source status",
+      "kind": "Issue type",
+      "yourAnswer": "Your answer to this issue",
+      "yourAssessment": "Your assessment of this issue",
+      "checklistTitle": "Needs a document or a human check",
+      "emptyTitle": "No issues in this check",
+      "emptyBody": "The rules this ad was checked against found nothing to change. The check is automated and advisory; the final decision is yours or an authorised reviewer's."
+    },
+    "where": {
+      "speech": "Spoken",
+      "screen": "On-screen text",
+      "visual": "In the visuals",
+      "caption": "In the caption",
+      "page": "Page {n}",
+      "document": "In the document",
+      "text": "In the ad text",
+      "details": "In the ad details"
+    },
+    "honesty": {
+      "partial": "Part of the content was not checked ({list}); there may be issues in it.",
+      "partOfContent": "part of the content",
+      "incomplete": "Not every rule was evaluated automatically: {parts}. This result is not a guarantee of compliance.",
+      "notEvaluated": "{n} not evaluated",
+      "needsReview": "{n} need human review",
+      "unable": "{n} could not be verified",
+      "gaps": "Authorities relevant to your ad that have no approved rules in SALEEM yet: {list}. Check their requirements yourself.",
+      "mismatch": "The ad's content also points to: {detected}, so it was checked against those rules too.",
+      "seeChecked": "What was checked?"
+    },
+    "checked": {
+      "summary": "Passed {passed} of {total} applicable rules · {failed} with findings",
+      "content": "Content read",
+      "authorities": "Authorities considered",
+      "authoritiesNote": "You did not pick authorities: SALEEM considers every supported one, and only their approved rules produce findings."
+    },
+    "next": {
+      "title": "What next",
+      "fixTitle": "Fix the ad with SALEEM",
+      "fixBody": "Suggested edits for each issue, which you review and accept yourself.",
+      "fix": "Fix with SALEEM",
+      "uploadTitle": "Upload the corrected version",
+      "uploadBody": "We check it as a new version and show what was fixed and what remains.",
+      "newVersionTitle": "Changed the ad?",
+      "newVersionBody": "Upload the new version so we can check it before you publish.",
+      "newVersion": "Upload a new version",
+      "reviewTitle": "Send it for review",
+      "reviewBody": "Approval is a decision for an authorised reviewer in your organisation. Send the ad from the review step at the top of the page.",
+      "review": "Go to the review step",
+      "logTitle": "Compliance log",
+      "logBody": "A signed record of this check's findings and digital fingerprint."
+    },
+    "report": {
+      "openPdf": "Open the checked document",
+      "segments": "{n} segments"
+    },
+    "processing": {
+      "title": "Checking your ad",
+      "subtitle": "We are checking the content against the rulebook. You can leave this page; the result will be in your ads.",
+      "cancelledBody": "No report was created for this check. You can start again at any time.",
+      "readImage": "Reading the image and its text",
+      "readPdf": "Reading the document pages",
+      "readText": "Reading the text",
+      "llmText": "Analysing meaning and context",
+      "now": "Now",
+      "elapsed": "{time} elapsed",
+      "notCharged": "A check that cannot be completed does not count against your allowance.",
+      "failedHint": "SALEEM keeps your upload, so a retry continues from where the check stopped."
+    },
+    "new": {
+      "eyebrow": "New ad",
+      "eyebrowVersion": "New version",
+      "eyebrowRecheck": "Re-check",
+      "title": "Check your ad before you publish it",
+      "titleVersion": "Upload the new version of your ad",
+      "titleRecheck": "Check the corrected version",
+      "subtitle": "Three short steps: add your ad, tell us about it, then start the check.",
+      "studioQuestion": "No ad yet?",
+      "studioAction": "Create one with SALEEM Studio",
+      "step": {
+        "content": "Your ad",
+        "details": "Details",
+        "review": "Review and start"
+      },
+      "kindQuestion": "What kind of ad is it?",
+      "kindSpec": {
+        "video": "A clip up to 90 seconds",
+        "image": "A post, poster or story",
+        "text": "A post, tweet or message",
+        "pdf": "A brochure or deck, up to 30 pages"
+      },
+      "uploadTitle": {
+        "video": "Upload the video",
+        "image": "Upload the image",
+        "pdf": "Upload the file"
+      },
+      "fileKept": "Your file stays here while you move between steps",
+      "chars": "{n} characters",
+      "captionTitleText": "Hashtags or extra description",
+      "workspaceTitle": "Who is this ad for?",
+      "useTitle": "How are you related to this ad?",
+      "whereTitle": "Where will it be published?",
+      "contextTitle": "Ad and publication context",
+      "automatic": "You don't need to pick regulators: SALEEM considers every supported authority and selects the applicable rules from the sector, the ad's content and where it is published.",
+      "declTitle": "Disclosures",
+      "nameTitle": "Ad name",
+      "moreOptions": "More options",
+      "lessOptions": "Hide more options",
+      "notesTitle": "Notes before you start",
+      "paid": "Paid",
+      "notPaid": "Not paid",
+      "aiUsed": "AI used",
+      "edit": "Edit",
+      "whatNext": "What happens when you start",
+      "next1": "We prepare the content in your browser and upload it securely",
+      "next2": "We check it against the Saudi rulebook",
+      "next3": "You get the issues, where they appear and how to fix them",
+      "usage": "This check counts toward your plan: {used} of {limit} checks used this month.",
+      "usageOut": "You have used all of this month's checks ({used} of {limit}).",
+      "plans": "See plans",
+      "nextDetails": "Next: details",
+      "nextReview": "Next: review",
+      "start": "Start the check",
+      "preparingTitle": "Preparing your ad",
+      "preparingBody": "Keep this page open until the upload finishes; then we take you to the check.",
+      "side": {
+        "title": "Your ad",
+        "empty": "Your ad will appear here",
+        "imageText": "Text written on the image",
+        "imageVisual": "Products and claims shown in the image",
+        "textClaims": "Claims and absolute wording",
+        "pdfPages": "Each page's text and images (up to 30 pages)"
+      }
+    },
+    "upload": {
+      "title": {
+        "video": "Drag and drop the video here",
+        "image": "Drag and drop the image here",
+        "pdf": "Drag and drop the PDF here"
+      },
+      "or": "or",
+      "browse": "choose from your device",
+      "reading": "Reading the file…",
+      "maxSize": "Up to 25 MB",
+      "maxDuration": "Up to {s} seconds",
+      "pdfPages": "The first 30 pages are checked",
+      "previewAlt": "Preview of the chosen file",
+      "errorType": "This format isn't supported here. Accepted formats: {formats}."
+    }
+  }
 }

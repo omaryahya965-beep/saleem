@@ -1,18 +1,12 @@
+// Processing view (FLOW redesign, D249): one calm card with an honest progress ring, the real pipeline stages for this
+// kind of content, elapsed time, and the only action that makes sense now (cancel). Failures are shown as failures,
+// with the stored reason, the stage where it stopped, automatic retry for transient provider errors, and a manual retry.
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { CircleX, RotateCcw, ScanSearch } from "lucide-react";
+import { Check, CircleX, RotateCcw, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import {
-  Button,
-  Card,
-  Dialog,
-  Page,
-  ProgressBar,
-  Stepper,
-  toast,
-  type StepState,
-} from "@/components/ui";
-import { useI18n, type TKey } from "@/i18n";
+import { Button, Dialog, Page, Spinner, toast } from "@/components/ui";
+import { formatClock, useI18n, type TKey } from "@/i18n";
 import { useAuth } from "@/lib/api/auth";
 import {
   cancelSubmission,
@@ -21,16 +15,30 @@ import {
   startFailed,
   type Submission,
 } from "@/lib/api/data";
+import { cn } from "@/lib/utils";
 import { analysisStartStalled, pipelineErrorText } from "./model";
 import { qk } from "@/lib/api/hooks";
 
-const STEPS: { key: string; label: TKey }[] = [
-  { key: "upload", label: "processing.stepUpload" },
-  { key: "transcribe", label: "processing.stepTranscribe" },
-  { key: "deterministic", label: "processing.stepDeterministic" },
-  { key: "llm", label: "processing.stepLlm" },
-  { key: "merge", label: "processing.stepMerge" },
-];
+const STEPS = ["upload", "transcribe", "deterministic", "llm", "merge"] as const;
+type StepKey = (typeof STEPS)[number];
+
+/** Stage labels that match the content: «transcribing speech» only for video. */
+function stepLabel(key: StepKey, kind: string): TKey {
+  if (key === "transcribe")
+    return kind === "video"
+      ? "processing.stepTranscribe"
+      : kind === "pdf"
+        ? "flow.processing.readPdf"
+        : kind === "image"
+          ? "flow.processing.readImage"
+          : "flow.processing.readText";
+  return {
+    upload: "processing.stepUpload",
+    deterministic: "processing.stepDeterministic",
+    llm: kind === "text" ? "flow.processing.llmText" : "processing.stepLlm",
+    merge: "processing.stepMerge",
+  }[key] as TKey;
+}
 
 export const CANCELLED = "cancelled_by_user";
 
@@ -47,7 +55,7 @@ const autoRetries = new Map<string, number>();
 
 function stepIndex(sub: Submission): number {
   if (sub.status === "queued") return 1;
-  const i = STEPS.findIndex((s) => s.key === sub.current_step);
+  const i = STEPS.findIndex((s) => s === sub.current_step);
   return i < 0 ? (sub.current_step === "done" ? STEPS.length : 1) : i;
 }
 
@@ -58,6 +66,40 @@ function useNow(intervalMs: number) {
     return () => clearInterval(id);
   }, [intervalMs]);
   return now;
+}
+
+function Ring({ value, failed }: { value: number; failed: boolean }) {
+  const r = 52;
+  const c = 2 * Math.PI * r;
+  return (
+    <div className="relative grid size-36 place-items-center">
+      <svg viewBox="0 0 120 120" className="absolute inset-0 -rotate-90" aria-hidden="true">
+        <circle cx="60" cy="60" r={r} fill="none" strokeWidth="8" className="stroke-sunken" />
+        <circle
+          cx="60"
+          cy="60"
+          r={r}
+          fill="none"
+          strokeWidth="8"
+          strokeLinecap="round"
+          strokeDasharray={c}
+          strokeDashoffset={c * (1 - Math.min(100, Math.max(0, value)) / 100)}
+          className={cn(
+            "transition-[stroke-dashoffset] duration-700 ease-out",
+            failed ? "stroke-red" : "stroke-green",
+          )}
+        />
+      </svg>
+      {failed ? (
+        <CircleX aria-hidden="true" className="size-10 text-red" />
+      ) : (
+        <span className="tabular text-3xl font-bold text-fg">
+          {Math.round(value)}
+          <span className="text-lg text-fg-muted">٪</span>
+        </span>
+      )}
+    </div>
+  );
 }
 
 export function ProcessingView({ submission: sub }: { submission: Submission }) {
@@ -72,7 +114,7 @@ export function ProcessingView({ submission: sub }: { submission: Submission }) 
   const progress = failed ? sub.progress : Math.max(sub.progress, 3);
   const isOwner = Boolean(user && sub.user_id === user.id);
 
-  const elapsed = (now - new Date(sub.created_at).getTime()) / 1000;
+  const elapsed = Math.max(0, (now - new Date(sub.created_at).getTime()) / 1000);
   const slow = elapsed > 240;
 
   const refresh = () => qc.invalidateQueries({ queryKey: qk.submission(sub.id) });
@@ -127,68 +169,57 @@ export function ProcessingView({ submission: sub }: { submission: Submission }) 
     onError: () => toast.error(t("processing.startFailedTitle")),
   });
 
-  const steps = STEPS.map((s, i) => {
-    let state: StepState = i < current ? "done" : i === current ? "current" : "upcoming";
-    if (failed && i === current) state = cancelled ? "upcoming" : "failed";
-    return { key: s.key, label: t(s.label), state };
-  });
-
-  const failedStage = t(STEPS[Math.min(current, STEPS.length - 1)]!.label);
+  const failedStage = t(stepLabel(STEPS[Math.min(current, STEPS.length - 1)]!, sub.kind));
 
   return (
     <Page narrow className="flex flex-col gap-6">
-      <Card className="flex flex-col gap-6 sm:p-8">
-        <div className="flex items-start gap-4">
-          <span
-            className={
-              failed
-                ? "grid size-12 shrink-0 place-items-center rounded-full bg-red-bg text-red"
-                : "grid size-12 shrink-0 place-items-center rounded-full bg-green-bg text-green"
-            }
-          >
-            {failed ? (
-              <CircleX aria-hidden="true" className="size-6" />
-            ) : (
-              <ScanSearch aria-hidden="true" className="size-6" />
-            )}
-          </span>
-          <div className="min-w-0">
+      <section
+        className="flex flex-col overflow-hidden rounded-lg border border-border bg-surface"
+        data-testid="processing-view"
+        data-state={failed ? (cancelled ? "cancelled" : "failed") : "running"}
+      >
+        <div className="flex flex-col items-center gap-4 px-5 pt-8 pb-6 text-center sm:px-10 sm:pt-10">
+          <Ring value={progress} failed={failed} />
+          <div className="flex flex-col gap-1.5">
             <h1 className="text-2xl font-bold sm:text-3xl" aria-live="polite">
               {cancelled
                 ? t("processing.cancelledTitle")
                 : failed
                   ? t("processing.failedTitle")
-                  : t("processing.title")}
+                  : t("flow.processing.title")}
             </h1>
-            <p className="mt-1 text-fg-muted">
+            <p className="prose-measure text-fg-muted">
               {failed
                 ? cancelled
-                  ? null
+                  ? t("flow.processing.cancelledBody")
                   : t("processing.failedBody", { stage: failedStage })
-                : t("processing.subtitle")}
+                : t("flow.processing.subtitle")}
             </p>
-            {sub.title && <p className="mt-2 font-medium text-fg">{sub.title}</p>}
+            {sub.title && (
+              <p className="mt-1 inline-flex self-center rounded-full bg-sunken px-3 py-1 text-sm font-medium text-fg">
+                <bdi>{sub.title}</bdi>
+              </p>
+            )}
           </div>
+          {!failed && (
+            <span
+              className="sr-only"
+              role="progressbar"
+              aria-valuenow={progress}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label={t("processing.progressLabel")}
+            />
+          )}
         </div>
 
-        {!failed && (
-          <div className="flex flex-col gap-2">
-            <div className="text-sm">
-              <span className="tabular font-medium text-fg">
-                {t("processing.progress", { p: progress })}
-              </span>
-            </div>
-            <ProgressBar value={progress} label={t("processing.progressLabel")} />
-            {slow && <p className="text-sm text-amber-text">{t("processing.slow")}</p>}
-          </div>
-        )}
-
         {failed && !cancelled && sub.error_message && (
-          <div className="rounded-md border border-red/20 bg-red-bg/60 p-4 text-sm">
+          <div className="mx-5 rounded-md border border-red/20 bg-red-bg/60 p-4 text-sm sm:mx-10">
             <p className="font-bold text-red">{t("processing.reason")}</p>
             <p dir="auto" className="mt-1 break-words text-fg">
               {pipelineErrorText(sub.error_message, t)}
             </p>
+            <p className="mt-2 text-xs text-fg-muted">{t("flow.processing.notCharged")}</p>
             {retryIn !== null && (
               <p
                 data-testid="auto-retry"
@@ -209,7 +240,7 @@ export function ProcessingView({ submission: sub }: { submission: Submission }) 
           <div
             role="alert"
             data-testid="start-failed"
-            className="flex flex-col gap-3 rounded-md border border-red/20 bg-red-bg/60 p-4 text-sm sm:flex-row sm:items-center sm:justify-between"
+            className="mx-5 flex flex-col gap-3 rounded-md border border-red/20 bg-red-bg/60 p-4 text-sm sm:mx-10 sm:flex-row sm:items-center sm:justify-between"
           >
             <div>
               <p className="font-bold text-red">{t("processing.startFailedTitle")}</p>
@@ -227,33 +258,102 @@ export function ProcessingView({ submission: sub }: { submission: Submission }) 
           </div>
         )}
 
-        <Stepper steps={steps} />
+        <ol
+          className="mx-5 my-6 flex flex-col gap-1 sm:mx-10"
+          aria-label={t("processing.progressLabel")}
+        >
+          {STEPS.map((key, i) => {
+            const state =
+              failed && i === current
+                ? cancelled
+                  ? "upcoming"
+                  : "failed"
+                : i < current
+                  ? "done"
+                  : i === current && !failed
+                    ? "current"
+                    : "upcoming";
+            return (
+              <li
+                key={key}
+                data-state={state}
+                aria-current={state === "current" ? "step" : undefined}
+                className={cn(
+                  "flex items-center gap-3 rounded-md px-3 py-2.5 text-sm",
+                  state === "current" && "bg-green-bg/60",
+                  state === "failed" && "bg-red-bg/60",
+                )}
+              >
+                <span
+                  className={cn(
+                    "grid size-7 shrink-0 place-items-center rounded-full",
+                    state === "done" && "bg-green text-white",
+                    state === "current" && "bg-surface text-green",
+                    state === "failed" && "bg-red text-white",
+                    state === "upcoming" && "border border-border text-fg-muted",
+                  )}
+                >
+                  {state === "done" ? (
+                    <Check aria-hidden="true" className="size-4" />
+                  ) : state === "current" ? (
+                    <Spinner className="size-4" />
+                  ) : state === "failed" ? (
+                    <X aria-hidden="true" className="size-4" />
+                  ) : (
+                    <span className="tabular text-xs">{i + 1}</span>
+                  )}
+                </span>
+                <span
+                  className={cn(
+                    "flex-1",
+                    state === "upcoming" ? "text-fg-muted" : "font-medium text-fg",
+                    state === "failed" && "text-red",
+                  )}
+                >
+                  {t(stepLabel(key, sub.kind))}
+                </span>
+                {state === "current" && (
+                  <span className="text-xs text-green">{t("flow.processing.now")}</span>
+                )}
+              </li>
+            );
+          })}
+        </ol>
 
-        <div className="flex flex-col-reverse gap-2 border-t border-border pt-5 sm:flex-row sm:justify-end">
+        <div className="flex flex-col gap-3 border-t border-border bg-sunken/40 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-10">
           {failed ? (
             <>
-              <Button asChild variant="secondary">
-                <Link to="/new">{t("processing.startOver")}</Link>
-              </Button>
+              <p className="text-xs text-fg-muted">{t("flow.processing.failedHint")}</p>
+              <div className="flex flex-col-reverse gap-2 sm:flex-row">
+                <Button asChild variant="secondary">
+                  <Link to="/new">{t("processing.startOver")}</Link>
+                </Button>
+                {isOwner && (
+                  <Button
+                    icon={<RotateCcw />}
+                    loading={retry.isPending}
+                    onClick={() => retry.mutate()}
+                  >
+                    {t("processing.retry")}
+                  </Button>
+                )}
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="tabular text-xs text-fg-muted">
+                {t("flow.processing.elapsed", { time: formatClock(elapsed) })}
+                {slow && <span className="ms-2 text-amber-text">{t("processing.slow")}</span>}
+              </p>
               {isOwner && (
-                <Button
-                  icon={<RotateCcw />}
-                  loading={retry.isPending}
-                  onClick={() => retry.mutate()}
-                >
-                  {t("processing.retry")}
+                <Button variant="ghost" size="sm" onClick={() => setConfirmCancel(true)}>
+                  {t("processing.cancel")}
                 </Button>
               )}
             </>
-          ) : (
-            isOwner && (
-              <Button variant="ghost" onClick={() => setConfirmCancel(true)}>
-                {t("processing.cancel")}
-              </Button>
-            )
           )}
         </div>
-      </Card>
+      </section>
 
       <Dialog
         open={confirmCancel}

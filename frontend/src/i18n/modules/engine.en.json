@@ -1,8 +1,8 @@
 {
   "engine": {
     "outcomes": {
-      "title": "Rules this ad was checked against, and why",
-      "body": "The regulatory packs and company policies applied to this ad, each rule's result and why it applied or was excluded.",
+      "title": "What was checked",
+      "body": "The rules applied to this ad and each result, the content that was read, and the authorities considered.",
       "failed": "Rules with findings",
       "passed": "Rules the ad passed",
       "review": "Need human review",

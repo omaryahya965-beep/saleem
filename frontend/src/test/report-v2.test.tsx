@@ -140,14 +140,18 @@ describe("rule outcomes and coverage", () => {
       ar.report2.reason.model_output_invalid,
     );
   });
-  it("partial coverage banner lists the gaps; drafts excluded shows the call to action", () => {
+  it("partial coverage: a light notice lists the gaps; drafts excluded is explained in «what was checked»", () => {
+    // D249: the coverage notice is one calm line under the verdict; the draft call to action moved into the
+    // collapsed «what was checked» section.
     render(
       <I18nProvider initialLang="ar">
         <CoverageBanner bundle={bundle} />
+        <RuleOutcomes bundle={bundle} />
       </I18nProvider>,
     );
     expect(screen.getByTestId("coverage-banner")).toHaveTextContent(ar.report2.coverage_partial);
     expect(screen.getByTestId("coverage-banner")).toHaveTextContent(ar.report2.modality.model);
+    expect(screen.getByTestId("coverage-banner")).toHaveTextContent("1 تعذّر التحقق منها");
     expect(screen.getByTestId("draft-cta")).toBeInTheDocument();
   });
   it("helpers", () => {

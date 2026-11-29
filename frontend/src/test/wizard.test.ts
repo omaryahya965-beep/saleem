@@ -7,6 +7,10 @@ import {
   defaultCommunication,
   platformFromChannels,
   showsCreatorFields,
+  STEPS,
+  clampStep,
+  personalCategory,
+  stepErrors,
 } from "@/features/submissions/wizard";
 import { PLATFORMS } from "@/lib/api/data";
 
@@ -57,5 +61,30 @@ describe("new advertisement wizard", () => {
   it("derives the version platform from the channels (one representation)", () => {
     expect(platformFromChannels(["website", "tiktok"], PLATFORMS, "snapchat")).toBe("tiktok");
     expect(platformFromChannels(["website"], PLATFORMS, "snapchat")).toBe("snapchat");
+  });
+});
+
+describe("three-step flow (D249)", () => {
+  it("has three steps and clamps old four-step drafts", () => {
+    expect(STEPS).toEqual(["content", "details", "review"]);
+    expect(clampStep(3)).toBe(2);
+    expect(clampStep(-1)).toBe(0);
+    expect(clampStep("x")).toBe(0);
+  });
+  it("derives an individual's content category from the sector", () => {
+    expect(personalCategory("cosmetics")).toBe("beauty");
+    expect(personalCategory("banking")).toBe("finance");
+    expect(personalCategory("healthcare")).toBe("health");
+    expect(personalCategory("real_estate")).toBe("real_estate");
+    expect(personalCategory("general")).toBe("other");
+  });
+  it("validates each step before any analysis is requested", () => {
+    const base = { kind: "video", hasFile: false, text: "", blocking: false, consent: false };
+    expect(stepErrors(0, base)).toEqual(["file"]);
+    expect(stepErrors(0, { ...base, kind: "text", text: "  " })).toEqual(["text"]);
+    expect(stepErrors(0, { ...base, hasFile: true })).toEqual([]);
+    expect(stepErrors(1, { ...base, blocking: true })).toEqual(["channels"]);
+    expect(stepErrors(2, base)).toEqual(["consent"]);
+    expect(stepErrors(2, { ...base, consent: true })).toEqual([]);
   });
 });

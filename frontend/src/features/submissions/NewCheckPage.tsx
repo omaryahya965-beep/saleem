@@ -1,7 +1,12 @@
-// New advertisement — guided four-step flow (V2 upgrade §7, D179): 1 content · 2 advertisement information ·
-// 3 organisational and publication context · 4 review and start. One representation per fact (paid status,
-// channels → platform), product-driven defaults (a cosmetic product never defaults to a financial promotion),
-// conflicts explained before any AI request, and field-only draft recovery (no duplicate advertisements).
+// New advertisement (FLOW redesign, D249). Three calm steps instead of a four-tab form:
+//   1 «the ad»     — what kind of content, a large upload area with real previews (or the post text), the caption;
+//   2 «details»    — where it is published and what it is (individuals: sector, use, platform; organisations:
+//                    workspace, campaign, product and channels through ContextFields), declarations, an optional name;
+//   3 «review»     — the ad as it will be checked, notes before spending an analysis, consent, one primary action, and
+//                    an in-place «preparing your ad» progress while the browser extracts frames and uploads.
+// Everything the four-step wizard did is kept: wizard.ts logic (product-driven defaults, conflicts, one paid flag,
+// channels → platform), new versions and re-checks, partner uploads, draft recovery (fields only), plan limits
+// (file size and clip length in lib/media, quota and clip_too_long from the server) and every error message.
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -11,25 +16,25 @@ import {
   Check,
   FileImage,
   FileText,
+  FileType2,
   FileVideo,
   Info,
   Lock,
+  Pencil,
   RefreshCw,
+  ScanSearch,
+  Sparkles,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { MobileActionBar } from "@/components/layout/SiteShell";
 import {
   Button,
-  Card,
-  CardTitle,
   Checkbox,
-  Dropzone,
   Field,
   Input,
   Page,
-  PageHeader,
-  SegmentedControl,
   Select,
+  Spinner,
   Switch,
   Textarea,
   toast,
@@ -60,23 +65,28 @@ import {
 import { ContextFields } from "@/features/promotions/ContextFields";
 import { emptyContext, type ContextValue } from "@/features/promotions/model";
 import { useOrgPicker } from "@/features/libraries/orgPicker";
+import { useUsage } from "@/features/settings/UsageMeter";
 import type { InspectedMedia } from "@/lib/media";
 import { cn } from "@/lib/utils";
-import { StartChooser } from "@/features/studio/StartChooser";
+import { UploadArea } from "./UploadArea";
 import {
   STEPS,
   categoryFor,
+  clampStep,
   clearDraft,
   conflicts as findConflicts,
   defaultCommunication,
   loadDraft,
+  personalCategory,
   platformFromChannels,
   saveDraft,
   showsCreatorFields,
+  stepErrors,
   type Draft,
 } from "./wizard";
 
 type Stage = "hashing" | "extracting" | "uploading" | "saving";
+type FieldError = "file" | "text" | "channels" | "consent";
 
 /** D213: the sectors an individual chooses from (the analysis also detects sectors from the content itself). */
 const PERSONAL_SECTORS = [
@@ -93,8 +103,35 @@ const PERSONAL_SECTORS = [
   "other",
 ] as const;
 
+const KINDS: { kind: SubmissionKind; icon: ReactNode }[] = [
+  { kind: "video", icon: <FileVideo aria-hidden="true" /> },
+  { kind: "image", icon: <FileImage aria-hidden="true" /> },
+  { kind: "text", icon: <FileText aria-hidden="true" /> },
+  { kind: "pdf", icon: <FileType2 aria-hidden="true" /> },
+];
+
+/** What SALEEM reads for each kind of content (side panel). */
+const CHECKS: Record<SubmissionKind, TKey[]> = {
+  video: [
+    "newCheck.sideSpeech",
+    "newCheck.sideVisuals",
+    "newCheck.sideCaption",
+    "newCheck.sideDisclosure",
+  ],
+  image: [
+    "flow.new.side.imageText",
+    "flow.new.side.imageVisual",
+    "newCheck.sideCaption",
+    "newCheck.sideDisclosure",
+  ],
+  text: ["flow.new.side.textClaims", "newCheck.sideCaption", "newCheck.sideDisclosure"],
+  pdf: ["flow.new.side.pdfPages", "newCheck.sideClaims", "newCheck.sideDisclosure"],
+};
+
+const STAGES: Stage[] = ["hashing", "extracting", "uploading", "saving"];
+
 export function NewCheckPage() {
-  const { t, lang } = useI18n();
+  const { t, lang, formatBytes } = useI18n();
   const { user } = useAuth();
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -120,6 +157,7 @@ export function NewCheckPage() {
     enabled: Boolean(orgId),
   });
   const profile = useProfile(user?.id);
+  const usage = useUsage();
   const parent = useQuery({
     queryKey: ["submission", parentId],
     queryFn: () => fetchSubmission(parentId!),
@@ -139,10 +177,12 @@ export function NewCheckPage() {
   const [aiUsed, setAiUsed] = useState(false);
   const [license, setLicense] = useState("");
   const [consent, setConsent] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errors, setErrors] = useState<FieldError[]>([]);
   const [context, setContext] = useState<ContextValue | null>(null);
   const [commTouched, setCommTouched] = useState(false);
   const [restored, setRestored] = useState<Draft | null>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const topRef = useRef<HTMLDivElement>(null);
   const settings = useOrgSettings(orgId || null);
   const products = useProducts(orgId || null);
   const myRole = orgs.data
@@ -171,6 +211,18 @@ export function NewCheckPage() {
     if (pUse === "personal") setIsPaidAd(false);
     if (pUse === "sponsored") setIsPaidAd(true);
   }, [pUse]);
+  // An individual chooses a sector once; the content category follows it.
+  useEffect(() => {
+    if (personalNew) setCategory(personalCategory(pSector));
+  }, [personalNew, pSector]);
+
+  // The page owns the preview URL (shown in the upload area, the side preview and the summary).
+  useEffect(
+    () => () => {
+      if (media?.previewUrl) URL.revokeObjectURL(media.previewUrl);
+    },
+    [media],
+  );
 
   useEffect(() => {
     if (!withContext) {
@@ -301,6 +353,8 @@ export function NewCheckPage() {
     }
     setCampaignId(d.campaignId);
     if (d.context) setContext(d.context as ContextValue);
+    // Files are never stored: a restored media draft starts on the content step.
+    setStep(d.kind === "text" ? clampStep(d.step) : 0);
     setRestored(null);
   };
 
@@ -328,8 +382,7 @@ export function NewCheckPage() {
   const submit = useMutation({
     mutationFn: async () => {
       if (!user) throw new ApiError("signed out", "unauthorized");
-      // D207: the stored poster Blob, never the preview URL (revoked once the dropzone unmounts after step 1,
-      // which made every video upload through the wizard fail before it started). A missing poster is optional.
+      // D207: the stored poster Blob, never the preview URL. A missing poster is optional.
       const poster =
         media?.kind === "video"
           ? (media.poster ??
@@ -415,6 +468,7 @@ export function NewCheckPage() {
       if (user) clearDraft(user.id);
       void qc.invalidateQueries({ queryKey: ["submissions"] });
       void qc.invalidateQueries({ queryKey: ["promotions"] });
+      void qc.invalidateQueries({ queryKey: ["usage"] });
       void navigate({ to: "/checks/$id", params: { id } });
     },
     onError: (err) => {
@@ -433,559 +487,715 @@ export function NewCheckPage() {
     },
   });
 
-  /** Validates the current step; the uploaded file is kept whatever fails elsewhere. */
-  const validate = (s: number): string | null => {
-    if (s === 0) {
-      if (kind !== "text" && !media) return t("newCheck.errFile");
-      if (kind === "text" && !text.trim()) return t("newCheck.errText");
-    }
-    if (s === 2 && withContext && issues.some((i) => i.level === "blocking"))
-      return t("wiz.conflict.no_channels");
-    if (s === 3 && !consent) return t("newCheck.errConsent");
-    return null;
-  };
+  const errorsOf = (s: number) =>
+    stepErrors(s, {
+      kind,
+      hasFile: Boolean(media),
+      text,
+      blocking: withContext && issues.some((i) => i.level === "blocking"),
+      consent,
+    });
+  const message = (e: FieldError) =>
+    e === "file"
+      ? t("newCheck.errFile")
+      : e === "text"
+        ? t("newCheck.errText")
+        : e === "channels"
+          ? t("wiz.conflict.no_channels")
+          : t("newCheck.errConsent");
+  const scrollTop = () => topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   const go = (to: number) => {
     if (to > step) {
       for (let s = step; s < to; s++) {
-        const e = validate(s);
-        if (e) {
+        const e = errorsOf(s);
+        if (e.length) {
           setStep(s);
-          setError(e);
+          setErrors(e);
           return;
         }
       }
     }
-    setError(null);
+    setErrors([]);
     setStep(to);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    scrollTop();
   };
   const start = () => {
     for (let s = 0; s < STEPS.length; s++) {
-      const e = validate(s);
-      if (e) {
+      const e = errorsOf(s);
+      if (e.length) {
         setStep(s);
-        setError(e);
-        toast.error(e);
+        setErrors(e);
+        toast.error(message(e[0]!));
         return;
       }
     }
     submit.mutate();
   };
+  // Fixing a field clears its error.
+  useEffect(() => {
+    setErrors((es) =>
+      es.filter(
+        (e) =>
+          !(
+            (e === "file" && media) ||
+            (e === "text" && text.trim()) ||
+            (e === "consent" && consent) ||
+            (e === "channels" && !issues.some((i) => i.level === "blocking"))
+          ),
+      ),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [media, text, consent, context?.channels.length]);
 
   const busy = submit.isPending;
-  const stageLabel = stage
-    ? `${t(`newCheck.stage${stage[0]!.toUpperCase()}${stage.slice(1)}` as TKey)}${stage === "extracting" && stageDetail ? ` ${Math.round((stageDetail.done / stageDetail.total) * 100)}٪` : ""}`
-    : t("wiz.start");
   const last = step === STEPS.length - 1;
+  const nextLabel =
+    step === 0 ? t("flow.new.nextDetails") : step === 1 ? t("flow.new.nextReview") : "";
   const primary = last ? (
-    <Button size="lg" block loading={busy} onClick={start} data-testid="start-analysis">
-      {busy ? stageLabel : t("wiz.start")}
+    <Button
+      size="lg"
+      block
+      loading={busy}
+      onClick={start}
+      icon={<ScanSearch />}
+      data-testid="start-analysis"
+    >
+      {t("flow.new.start")}
     </Button>
   ) : (
     <Button
       size="lg"
       block
-      icon={<ArrowLeft className="ltr:rotate-180" />}
       onClick={() => go(step + 1)}
+      data-testid="wizard-next"
+      className="flex-row-reverse"
+      icon={<ArrowLeft className="ltr:rotate-180" />}
     >
-      {t("wiz.next")}
+      {nextLabel}
     </Button>
   );
   const productName = product ? (lang === "en" && product.name_en) || product.name_ar : null;
   const org = orgs.data?.find((o) => o.id === orgId);
   const campaign = orgDetail.data?.campaigns?.find((c) => c.id === campaignId);
+  const showStudio =
+    !parentId && !addingVersion && (!orgId || ["owner", "admin", "creator"].includes(myRole ?? ""));
+  const contentLine =
+    kind === "text"
+      ? text.trim().slice(0, 80) || "—"
+      : media
+        ? `${media.file.name} · ${formatBytes(media.bytes)}`
+        : "—";
+  const errorId = (e: FieldError) => `new-ad-error-${e}`;
+  const fieldError = (e: FieldError) =>
+    errors.includes(e) ? (
+      <p id={errorId(e)} role="alert" className="text-sm font-medium text-red">
+        {message(e)}
+      </p>
+    ) : null;
+  const u = usage.data;
+  const outOfChecks = Boolean(u && u.monthly_checks > 0 && u.used >= u.monthly_checks);
+
+  const heading = parentId
+    ? t("flow.new.titleRecheck")
+    : addingVersion
+      ? t("flow.new.titleVersion")
+      : t("flow.new.title");
 
   return (
-    <Page>
-      <PageHeader
-        title={
-          parentId
-            ? t("newCheck.recheckTitle")
-            : addingVersion
-              ? t("wiz.titleVersion")
-              : t("wiz.title")
-        }
-        description={t("wiz.subtitle")}
-        className="mb-5"
-      />
-      {!parentId &&
-        !addingVersion &&
-        (!orgId || ["owner", "admin", "creator"].includes(myRole ?? "")) && <StartChooser />}
-      {target.data && (
-        <p
-          data-testid="new-version-banner"
-          className="mb-5 flex items-start gap-3 rounded-md border border-green/20 bg-green-bg px-4 py-3 text-fg"
-        >
-          <RefreshCw aria-hidden="true" className="mt-1 size-4 shrink-0 text-green" />
-          {t("promo.newVersionBanner", {
-            title: target.data.promotion.title,
-            n: (target.data.versions.at(-1)?.version_no ?? 0) + 1,
-          })}
-        </p>
-      )}
-      {parent.data && (
-        <p className="mb-5 flex items-start gap-3 rounded-md border border-green/20 bg-green-bg px-4 py-3 text-fg">
-          <RefreshCw aria-hidden="true" className="mt-1 size-4 shrink-0 text-green" />
-          {t("newCheck.recheckBanner", { title: parent.data.title ?? "" })}
-        </p>
-      )}
-      {restored && (
-        <div
-          role="status"
-          className="mb-5 flex flex-col gap-2 rounded-md border border-border bg-sunken px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between"
-        >
-          <span>{t("wiz.draftFound")}</span>
-          <div className="flex gap-2">
-            <Button size="sm" onClick={() => applyDraft(restored)}>
-              {t("wiz.draftRestore")}
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                if (user) clearDraft(user.id);
-                setRestored(null);
-              }}
-            >
-              {t("wiz.draftDiscard")}
-            </Button>
-          </div>
-        </div>
-      )}
-
-      <ol className="mb-6 grid grid-cols-4 gap-2" aria-label={t("wiz.stepsLabel")}>
-        {STEPS.map((s, i) => (
-          <li key={s}>
-            <button
-              type="button"
-              onClick={() => go(i)}
-              aria-current={i === step ? "step" : undefined}
+    <Page className="flex flex-col gap-6">
+      <div ref={topRef} className="flex scroll-mt-24 flex-col gap-5">
+        <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div className="flex flex-col gap-1.5">
+            <p className="text-sm font-medium text-green">
+              {parentId
+                ? t("flow.new.eyebrowRecheck")
+                : addingVersion
+                  ? t("flow.new.eyebrowVersion")
+                  : t("flow.new.eyebrow")}
+            </p>
+            <h1
               className={cn(
-                "flex w-full flex-col items-start gap-1 rounded-md border-t-4 px-1 pt-2 text-start text-sm transition-colors",
-                i === step
-                  ? "border-ink font-bold text-fg"
-                  : i < step
-                    ? "border-green text-fg"
-                    : "border-border text-fg-muted",
+                "text-3xl leading-tight font-bold text-fg sm:text-4xl",
+                lang === "ar" ? "font-display" : "tracking-tight",
               )}
             >
-              <span className="flex items-center gap-1.5 text-xs">
-                {i < step ? (
-                  <Check aria-hidden="true" className="size-3.5 text-green" />
-                ) : (
-                  <span className="tabular">{i + 1}</span>
-                )}
-                <span className="sr-only">
-                  {t("wiz.stepOf", { n: i + 1, total: STEPS.length })}
-                </span>
+              {heading}
+            </h1>
+            <p className="text-fg-muted">{t("flow.new.subtitle")}</p>
+          </div>
+          {showStudio && (
+            <Link
+              to="/studio"
+              data-testid="start-studio"
+              className="group inline-flex items-center gap-3 self-start rounded-full border border-border bg-surface py-1.5 ps-1.5 pe-4 text-sm hover:border-ink sm:self-auto"
+            >
+              <span className="grid size-8 place-items-center rounded-full bg-ink text-mint">
+                <Sparkles aria-hidden="true" className="size-4" />
               </span>
-              <span className="hidden sm:block">{t(`wiz.step.${s}` as TKey)}</span>
-            </button>
-          </li>
-        ))}
-      </ol>
-      <h2 className="mb-4 text-xl font-bold sm:hidden">{t(`wiz.step.${STEPS[step]}` as TKey)}</h2>
+              <span className="flex flex-col leading-tight">
+                <span className="text-xs text-fg-muted">{t("flow.new.studioQuestion")}</span>
+                <span className="font-medium text-fg">{t("flow.new.studioAction")}</span>
+              </span>
+            </Link>
+          )}
+        </header>
 
-      {error && (
-        <p
-          role="alert"
-          className="mb-4 rounded-md border border-red/30 bg-red-bg px-4 py-2 text-sm font-medium text-red"
-        >
-          {error}
-        </p>
-      )}
-
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
-        <div className="flex flex-col gap-6">
-          {step === 0 && (
-            <Card className="flex flex-col gap-5">
-              <CardTitle>{t("wiz.step.content")}</CardTitle>
-              <SegmentedControl
-                label={t("newCheck.contentType")}
-                value={kind}
-                onValueChange={(k) => {
-                  setKind(k);
-                  setMedia(null);
-                  setError(null);
+        {target.data && (
+          <Notice testId="new-version-banner" icon={<RefreshCw />}>
+            {t("promo.newVersionBanner", {
+              title: target.data.promotion.title,
+              n: (target.data.versions.at(-1)?.version_no ?? 0) + 1,
+            })}
+          </Notice>
+        )}
+        {parent.data && (
+          <Notice icon={<RefreshCw />}>
+            {t("newCheck.recheckBanner", { title: parent.data.title ?? "" })}
+          </Notice>
+        )}
+        {restored && (
+          <div
+            role="status"
+            className="flex flex-col gap-2 rounded-md border border-border bg-surface px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between"
+          >
+            <span>{t("wiz.draftFound")}</span>
+            <div className="flex gap-2">
+              <Button size="sm" onClick={() => applyDraft(restored)}>
+                {t("wiz.draftRestore")}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  if (user) clearDraft(user.id);
+                  setRestored(null);
                 }}
-                options={[
-                  {
-                    value: "video",
-                    label: t("kinds.video"),
-                    icon: <FileVideo aria-hidden="true" />,
-                  },
-                  {
-                    value: "image",
-                    label: t("kinds.image"),
-                    icon: <FileImage aria-hidden="true" />,
-                  },
-                  { value: "text", label: t("kinds.text"), icon: <FileText aria-hidden="true" /> },
-                  { value: "pdf", label: t("kinds.pdf"), icon: <FileText aria-hidden="true" /> },
-                ]}
-              />
-              {kind === "text" ? (
-                <Field label={t("newCheck.textLabel")}>
-                  <Textarea
-                    rows={8}
-                    value={text}
-                    onChange={(e) => setText(e.target.value)}
-                    placeholder={t("newCheck.textPlaceholder")}
-                    dir="auto"
-                  />
-                </Field>
-              ) : (
-                <Dropzone
-                  kind={kind}
-                  value={media}
-                  onChange={(m) => {
-                    setMedia(m);
-                    if (m) setError(null);
-                  }}
-                />
-              )}
-              <p className="text-xs text-fg-muted">{t("wiz.formats")}</p>
-            </Card>
-          )}
-
-          {step === 1 && (
-            <Card className="flex flex-col gap-5">
-              <CardTitle>{t("wiz.step.details")}</CardTitle>
-              <Field
-                label={t("newCheck.titleLabel")}
-                hint={t("newCheck.titleHint")}
-                optional
-                optionalLabel={t("common.optional")}
               >
-                <Input
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder={t("newCheck.titlePlaceholder")}
-                  maxLength={120}
-                  dir="auto"
-                />
-              </Field>
-              <Field label={t("newCheck.captionLabel")} hint={t("newCheck.captionHint")}>
-                <Textarea
-                  rows={3}
-                  value={caption}
-                  onChange={(e) => setCaption(e.target.value)}
-                  placeholder={t("newCheck.captionPlaceholder")}
-                  dir="auto"
-                />
-              </Field>
-              <div className="grid gap-5 sm:grid-cols-2">
-                <Field
-                  label={t("newCheck.category")}
-                  hint={product ? t("wiz.categoryFromProduct") : undefined}
-                >
-                  <Select
-                    value={category}
-                    onChange={(e) => setCategory(e.target.value as ProductCategory)}
+                {t("wiz.draftDiscard")}
+              </Button>
+            </div>
+          </div>
+        )}
+
+        <StepProgress step={step} onGo={go} disabled={busy} />
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
+        <div className="flex min-w-0 flex-col gap-6">
+          {busy ? (
+            <Preparing stage={stage} detail={stageDetail} kind={kind} />
+          ) : (
+            <>
+              {step === 0 && (
+                <Panel>
+                  <Section title={t("flow.new.kindQuestion")}>
+                    <div
+                      role="radiogroup"
+                      aria-label={t("newCheck.contentType")}
+                      className="grid grid-cols-2 gap-2.5 sm:grid-cols-4"
+                    >
+                      {KINDS.map((k) => {
+                        const on = kind === k.kind;
+                        return (
+                          <button
+                            key={k.kind}
+                            type="button"
+                            role="radio"
+                            aria-checked={on}
+                            onClick={() => {
+                              if (k.kind === kind) return;
+                              setKind(k.kind);
+                              setMedia(null);
+                              setErrors([]);
+                            }}
+                            className={cn(
+                              "relative flex flex-col items-start gap-2 rounded-md border p-3.5 text-start transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
+                              on
+                                ? "border-green bg-green-bg/60 ring-1 ring-green"
+                                : "border-border bg-surface hover:border-border-strong hover:bg-sunken/60",
+                            )}
+                          >
+                            <span
+                              className={cn(
+                                "grid size-9 place-items-center rounded-full [&_svg]:size-[18px]",
+                                on ? "bg-green text-white" : "bg-sunken text-fg-muted",
+                              )}
+                            >
+                              {k.icon}
+                            </span>
+                            <span className="font-bold text-fg">{t(`kinds.${k.kind}`)}</span>
+                            <span className="text-xs leading-snug text-fg-muted">
+                              {t(`flow.new.kindSpec.${k.kind}` as TKey)}
+                            </span>
+                            {on && (
+                              <Check
+                                aria-hidden="true"
+                                className="absolute end-3 top-3 size-4 text-green"
+                              />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </Section>
+
+                  {kind === "text" ? (
+                    <Section title={t("newCheck.textLabel")}>
+                      <div className="flex flex-col gap-1.5">
+                        <Textarea
+                          aria-label={t("newCheck.textLabel")}
+                          rows={8}
+                          value={text}
+                          onChange={(e) => setText(e.target.value)}
+                          placeholder={t("newCheck.textPlaceholder")}
+                          dir="auto"
+                          aria-invalid={errors.includes("text") || undefined}
+                          aria-describedby={errors.includes("text") ? errorId("text") : undefined}
+                          className="min-h-48 text-base leading-relaxed"
+                        />
+                        <div className="flex items-center justify-between gap-2">
+                          {fieldError("text") ?? <span />}
+                          <span className="tabular text-xs text-fg-muted">
+                            {t("flow.new.chars", { n: text.length })}
+                          </span>
+                        </div>
+                      </div>
+                    </Section>
+                  ) : (
+                    <Section
+                      title={t(`flow.new.uploadTitle.${kind}` as TKey)}
+                      aside={t("flow.new.fileKept")}
+                    >
+                      <UploadArea
+                        kind={kind}
+                        value={media}
+                        onChange={(m) => setMedia(m)}
+                        invalid={errors.includes("file")}
+                        describedBy={errors.includes("file") ? errorId("file") : undefined}
+                      />
+                      {fieldError("file")}
+                    </Section>
+                  )}
+
+                  <Section
+                    title={
+                      kind === "text" ? t("flow.new.captionTitleText") : t("newCheck.captionLabel")
+                    }
+                    optional
                   >
-                    {CATEGORIES.map((c) => (
-                      <option key={c} value={c}>
-                        {t(`categories.${c}`)}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
-                {!withContext && (
-                  <Field label={t("newCheck.platform")}>
-                    <Select
-                      value={platform}
-                      onChange={(e) => setPlatform(e.target.value as Platform)}
-                    >
-                      {PLATFORMS.map((p) => (
-                        <option key={p} value={p}>
-                          {t(`platforms.${p}`)}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-                )}
-              </div>
-              <div className="divide-y divide-border rounded-md border border-border px-4">
-                <Switch
-                  checked={isPaidAd}
-                  onCheckedChange={setIsPaidAd}
-                  label={t("newCheck.paidAd")}
-                  hint={t("newCheck.paidAdHint")}
-                />
-                <Switch
-                  checked={aiUsed}
-                  onCheckedChange={setAiUsed}
-                  label={t("newCheck.aiUsed")}
-                  hint={t("newCheck.aiUsedHint")}
-                />
-                {creatorFields && isPaidAd && (
-                  <Switch
-                    checked={hasContract}
-                    onCheckedChange={setHasContract}
-                    label={t("newCheck.contract")}
-                    hint={t("newCheck.contractHint")}
-                  />
-                )}
-              </div>
-              {creatorFields && (
-                <Field
-                  label={t("newCheck.license")}
-                  hint={t("wiz.licenseHint")}
-                  optional
-                  optionalLabel={t("common.optional")}
-                >
-                  <Input
-                    value={license}
-                    onChange={(e) => setLicense(e.target.value)}
-                    placeholder="MW-0000-00000"
-                    dir="ltr"
-                    className="text-start rtl:text-end"
-                  />
-                </Field>
+                    <Textarea
+                      aria-label={t("newCheck.captionLabel")}
+                      rows={3}
+                      value={caption}
+                      onChange={(e) => setCaption(e.target.value)}
+                      placeholder={t("newCheck.captionPlaceholder")}
+                      dir="auto"
+                    />
+                    <p className="text-xs text-fg-muted">{t("newCheck.captionHint")}</p>
+                  </Section>
+                </Panel>
               )}
-              {!creatorFields && (
-                <p className="text-xs text-fg-muted">{t("wiz.creatorFieldsHidden")}</p>
-              )}
-            </Card>
-          )}
 
-          {step === 2 && (
-            <Card className="flex flex-col gap-5" data-testid="promotion-context">
-              <CardTitle>{t("wiz.step.context")}</CardTitle>
-              {!promotionParam && (orgs.data?.length ?? 0) > 0 && (
-                <div className="grid gap-5 sm:grid-cols-2">
-                  <Field label={t("newCheck.workspace")}>
-                    <Select
-                      value={orgId}
-                      onChange={(e) => {
-                        setOrgPicked(true);
-                        setOrgId(e.target.value);
-                        setCampaignId("");
-                        setContext(null);
-                      }}
-                    >
-                      <option value="">{t("newCheck.personal")}</option>
-                      {orgs.data!.map((o) => (
-                        <option key={o.id} value={o.id}>
-                          {o.name}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-                  {orgId && (
-                    <Field label={t("newCheck.campaign")}>
-                      <Select value={campaignId} onChange={(e) => setCampaignId(e.target.value)}>
-                        <option value="">{t("newCheck.none")}</option>
-                        {(orgDetail.data?.campaigns ?? []).map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name}
-                          </option>
-                        ))}
-                      </Select>
-                    </Field>
+              {step === 1 && (
+                <Panel testId="promotion-context">
+                  {!promotionParam && (orgs.data?.length ?? 0) > 0 && (
+                    <Section title={t("flow.new.workspaceTitle")}>
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <Field label={t("newCheck.workspace")}>
+                          <Select
+                            value={orgId}
+                            onChange={(e) => {
+                              setOrgPicked(true);
+                              setOrgId(e.target.value);
+                              setCampaignId("");
+                              setContext(null);
+                            }}
+                          >
+                            <option value="">{t("newCheck.personal")}</option>
+                            {orgs.data!.map((o) => (
+                              <option key={o.id} value={o.id}>
+                                {o.name}
+                              </option>
+                            ))}
+                          </Select>
+                        </Field>
+                        {orgId && (
+                          <Field label={t("newCheck.campaign")}>
+                            <Select
+                              value={campaignId}
+                              onChange={(e) => setCampaignId(e.target.value)}
+                            >
+                              <option value="">{t("newCheck.none")}</option>
+                              {(orgDetail.data?.campaigns ?? []).map((c) => (
+                                <option key={c.id} value={c.id}>
+                                  {c.name}
+                                </option>
+                              ))}
+                            </Select>
+                          </Field>
+                        )}
+                      </div>
+                    </Section>
                   )}
-                </div>
-              )}
-              {personalNew ? (
-                <div className="flex flex-col gap-6" data-testid="personal-context">
-                  <div className="grid gap-5 sm:grid-cols-2">
-                    <Field label={t("personalCheck.sector")} hint={t("personalCheck.sectorHint")}>
-                      <Select
-                        value={pSector}
-                        onChange={(e) => setPSector(e.target.value)}
-                        data-testid="personal-sector"
-                      >
-                        {PERSONAL_SECTORS.map((x) => (
-                          <option key={x} value={x}>
-                            {t(`ws.sector.${x}` as TKey)}
-                          </option>
-                        ))}
-                      </Select>
-                    </Field>
-                    <Field label={t("personalCheck.use")}>
-                      <Select
-                        value={pUse}
-                        onChange={(e) => setPUse(e.target.value as typeof pUse)}
-                        data-testid="personal-use"
-                      >
-                        {(["own", "sponsored", "personal"] as const).map((x) => (
-                          <option key={x} value={x}>
-                            {t(`personalCheck.useOption.${x}` as TKey)}
-                          </option>
-                        ))}
-                      </Select>
-                    </Field>
-                  </div>
-                  <p className="-mt-3 text-xs leading-relaxed text-fg-muted">
-                    {t(`personalCheck.useHint.${pUse}` as TKey)}
-                  </p>
-                  <div className="border-t border-border pt-5" data-testid="automatic-authorities">
-                    <p className="text-sm leading-relaxed">{t("personalCheck.automatic")}</p>
-                  </div>
-                </div>
-              ) : context ? (
-                <ContextFields
-                  value={context}
-                  onChange={(v) => {
-                    if (v.communicationType !== context.communicationType) setCommTouched(true);
-                    setContext(v);
-                  }}
-                  products={products.data ?? []}
-                  omit={["isPaid", "creatorLicenseNo"]}
-                />
-              ) : (
-                <p className="text-sm text-fg-muted">
-                  {addingVersion ? t("wiz.versionContextNote") : t("wiz.personalContextNote")}
-                </p>
-              )}
-            </Card>
-          )}
 
-          {step === 3 && (
-            <div className="flex flex-col gap-5">
-              <Card className="flex flex-col gap-3" data-testid="review-summary">
-                <CardTitle>{t("wiz.step.review")}</CardTitle>
-                <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
-                  <Row label={t("wiz.sum.content")}>
-                    {kind === "text"
-                      ? t("kinds.text")
-                      : media
-                        ? `${media.file.name} · ${(media.file.size / 1048576).toFixed(1)} MB${media.duration ? ` · ${Math.round(media.duration)} ث` : ""}`
-                        : "—"}
-                  </Row>
-                  <Row label={t("newCheck.titleLabel")}>{title || caption.slice(0, 60) || "—"}</Row>
-                  <Row label={t("newCheck.workspace")}>{org?.name ?? t("newCheck.personal")}</Row>
-                  {!personalNew && (
-                    <>
-                      <Row label={t("newCheck.campaign")}>
-                        {campaign?.name ?? t("newCheck.none")}
-                      </Row>
-                      <Row label={t("promo.product")}>{productName ?? t("promo.noProduct")}</Row>
-                    </>
+                  {personalNew ? (
+                    <div className="flex flex-col gap-7" data-testid="personal-context">
+                      <Section title={t("flow.new.useTitle")}>
+                        <div
+                          role="radiogroup"
+                          aria-label={t("personalCheck.use")}
+                          className="grid gap-2.5 sm:grid-cols-3"
+                          data-testid="personal-use"
+                        >
+                          {(["own", "sponsored", "personal"] as const).map((x) => (
+                            <ChoiceCard
+                              key={x}
+                              checked={pUse === x}
+                              onSelect={() => setPUse(x)}
+                              title={t(`personalCheck.useOption.${x}` as TKey)}
+                              body={t(`personalCheck.useHint.${x}` as TKey)}
+                            />
+                          ))}
+                        </div>
+                      </Section>
+                      <Section title={t("flow.new.whereTitle")}>
+                        <div
+                          role="radiogroup"
+                          aria-label={t("newCheck.platform")}
+                          className="flex flex-wrap gap-2"
+                        >
+                          {PLATFORMS.map((p) => (
+                            <Chip key={p} checked={platform === p} onSelect={() => setPlatform(p)}>
+                              {t(`platforms.${p}`)}
+                            </Chip>
+                          ))}
+                        </div>
+                      </Section>
+                      <Section
+                        title={t("personalCheck.sector")}
+                        hint={t("personalCheck.sectorHint")}
+                      >
+                        <Select
+                          aria-label={t("personalCheck.sector")}
+                          value={pSector}
+                          onChange={(e) => setPSector(e.target.value)}
+                          data-testid="personal-sector"
+                          className="sm:max-w-sm"
+                        >
+                          {PERSONAL_SECTORS.map((x) => (
+                            <option key={x} value={x}>
+                              {t(`ws.sector.${x}` as TKey)}
+                            </option>
+                          ))}
+                        </Select>
+                        <p
+                          className="flex items-start gap-2 rounded-md bg-sunken px-3 py-2.5 text-xs leading-relaxed text-fg-muted"
+                          data-testid="automatic-authorities"
+                        >
+                          <Info aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+                          {t("flow.new.automatic")}
+                        </p>
+                      </Section>
+                    </div>
+                  ) : context ? (
+                    <Section title={t("flow.new.contextTitle")}>
+                      <ContextFields
+                        value={context}
+                        onChange={(v) => {
+                          if (v.communicationType !== context.communicationType)
+                            setCommTouched(true);
+                          setContext(v);
+                        }}
+                        products={products.data ?? []}
+                        omit={["isPaid", "creatorLicenseNo"]}
+                      />
+                      {fieldError("channels")}
+                    </Section>
+                  ) : (
+                    <Section title={t("flow.new.whereTitle")}>
+                      <div
+                        role="radiogroup"
+                        aria-label={t("newCheck.platform")}
+                        className="flex flex-wrap gap-2"
+                      >
+                        {PLATFORMS.map((p) => (
+                          <Chip key={p} checked={platform === p} onSelect={() => setPlatform(p)}>
+                            {t(`platforms.${p}`)}
+                          </Chip>
+                        ))}
+                      </div>
+                      <p className="text-xs text-fg-muted">
+                        {addingVersion ? t("wiz.versionContextNote") : t("wiz.personalContextNote")}
+                      </p>
+                    </Section>
                   )}
-                  {personalNew && (
-                    <>
-                      <Row label={t("personalCheck.use")}>
-                        {t(`personalCheck.useOption.${pUse}` as TKey)}
-                      </Row>
-                      <Row label={t("authority.title")}>{t("personalCheck.allAuthorities")}</Row>
-                    </>
-                  )}
-                  <Row label={t("ws.info.sector")}>
-                    {t(
-                      `ws.sector.${personalNew ? pSector : (product?.sector ?? orgSector ?? "other")}` as TKey,
+
+                  <Section title={t("flow.new.declTitle")}>
+                    <div className="divide-y divide-border rounded-md border border-border px-4">
+                      <Switch
+                        checked={isPaidAd}
+                        onCheckedChange={setIsPaidAd}
+                        label={t("newCheck.paidAd")}
+                        hint={t("newCheck.paidAdHint")}
+                      />
+                      <Switch
+                        checked={aiUsed}
+                        onCheckedChange={setAiUsed}
+                        label={t("newCheck.aiUsed")}
+                        hint={t("newCheck.aiUsedHint")}
+                      />
+                      {creatorFields && isPaidAd && (
+                        <Switch
+                          checked={hasContract}
+                          onCheckedChange={setHasContract}
+                          label={t("newCheck.contract")}
+                          hint={t("newCheck.contractHint")}
+                        />
+                      )}
+                    </div>
+                    {creatorFields && (
+                      <Field
+                        label={t("newCheck.license")}
+                        hint={t("wiz.licenseHint")}
+                        optional
+                        optionalLabel={t("common.optional")}
+                      >
+                        <Input
+                          value={license}
+                          onChange={(e) => setLicense(e.target.value)}
+                          placeholder="MW-0000-00000"
+                          dir="ltr"
+                          className="text-start rtl:text-end sm:max-w-xs"
+                        />
+                      </Field>
                     )}
-                    {!product && withContext && ` (${t("wiz.sum.orgSector")})`}
-                  </Row>
-                  <Row label={t("promo.communicationType")}>
-                    {context
-                      ? t(`promo.commType.${context.communicationType}` as TKey)
-                      : personalNew
-                        ? t(`promo.commType.${pCommunication}` as TKey)
-                        : "—"}
-                  </Row>
-                  <Row label={t("promo.channels")}>
-                    {context?.channels.length
-                      ? context.channels.map((c) => t(`promo.channel.${c}` as TKey)).join("، ")
-                      : t(`platforms.${effectivePlatform}`)}
-                  </Row>
-                  <Row label={t("newCheck.paidAd")}>
-                    {isPaidAd ? t("common.yes") : t("common.no")}
-                  </Row>
-                  <Row label={t("newCheck.aiUsed")}>
-                    {aiUsed ? t("common.yes") : t("common.no")}
-                  </Row>
-                </dl>
-              </Card>
-              {issues.length > 0 && (
-                <Card className="flex flex-col gap-2" data-testid="wizard-conflicts">
-                  <CardTitle>{t("wiz.checksTitle")}</CardTitle>
-                  <ul className="flex flex-col gap-2">
-                    {issues.map((c) => (
-                      <li
-                        key={c.key}
+                  </Section>
+
+                  <Section title={t("flow.new.nameTitle")} optional>
+                    <Input
+                      aria-label={t("newCheck.titleLabel")}
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      placeholder={t("newCheck.titlePlaceholder")}
+                      maxLength={120}
+                      dir="auto"
+                    />
+                    <p className="text-xs text-fg-muted">{t("newCheck.titleHint")}</p>
+                  </Section>
+
+                  {!personalNew && (
+                    <div className="border-t border-border pt-4">
+                      <button
+                        type="button"
+                        aria-expanded={moreOpen}
+                        onClick={() => setMoreOpen((x) => !x)}
+                        className="text-sm font-medium text-green underline-offset-4 hover:underline"
+                      >
+                        {moreOpen ? t("flow.new.lessOptions") : t("flow.new.moreOptions")}
+                      </button>
+                      {moreOpen && (
+                        <div className="mt-4 sm:max-w-sm">
+                          <Field
+                            label={t("newCheck.category")}
+                            hint={product ? t("wiz.categoryFromProduct") : undefined}
+                          >
+                            <Select
+                              value={category}
+                              onChange={(e) => setCategory(e.target.value as ProductCategory)}
+                            >
+                              {CATEGORIES.map((c) => (
+                                <option key={c} value={c}>
+                                  {t(`categories.${c}`)}
+                                </option>
+                              ))}
+                            </Select>
+                          </Field>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {issues.length > 0 && <Conflicts issues={issues} />}
+                </Panel>
+              )}
+
+              {step === 2 && (
+                <div className="flex flex-col gap-5">
+                  <Panel testId="review-summary">
+                    <div className="flex flex-col gap-4 sm:flex-row">
+                      <AdThumb kind={kind} media={media} text={text} className="sm:w-40" />
+                      <div className="flex min-w-0 flex-1 flex-col gap-3">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="text-xs font-medium text-fg-muted">
+                              {t(`kinds.${kind}`)}
+                            </p>
+                            <p className="truncate text-lg font-bold text-fg" dir="auto">
+                              {title ||
+                                caption.slice(0, 60) ||
+                                text.slice(0, 60) ||
+                                media?.file.name ||
+                                "—"}
+                            </p>
+                          </div>
+                          <EditLink onClick={() => go(0)} />
+                        </div>
+                        <p className="truncate text-sm text-fg-muted" dir="auto">
+                          {contentLine}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-start justify-between gap-3 border-t border-border pt-4">
+                      <dl className="grid flex-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+                        <Row label={t("newCheck.workspace")}>
+                          {org?.name ?? t("newCheck.personal")}
+                        </Row>
+                        {!personalNew && campaign && (
+                          <Row label={t("newCheck.campaign")}>{campaign.name}</Row>
+                        )}
+                        {!personalNew && withContext && (
+                          <Row label={t("promo.product")}>
+                            {productName ?? t("promo.noProduct")}
+                          </Row>
+                        )}
+                        {personalNew && (
+                          <Row label={t("personalCheck.use")}>
+                            {t(`personalCheck.useOption.${pUse}` as TKey)}
+                          </Row>
+                        )}
+                        <Row label={t("ws.info.sector")}>
+                          {t(
+                            `ws.sector.${personalNew ? pSector : (product?.sector ?? orgSector ?? "other")}` as TKey,
+                          )}
+                        </Row>
+                        <Row label={t("promo.channels")}>
+                          {context?.channels.length
+                            ? context.channels
+                                .map((c) => t(`promo.channel.${c}` as TKey))
+                                .join("، ")
+                            : t(`platforms.${effectivePlatform}`)}
+                        </Row>
+                        <Row label={t("promo.communicationType")}>
+                          {context
+                            ? t(`promo.commType.${context.communicationType}` as TKey)
+                            : personalNew
+                              ? t(`promo.commType.${pCommunication}` as TKey)
+                              : "—"}
+                        </Row>
+                        <Row label={t("flow.new.declTitle")}>
+                          {[
+                            isPaidAd ? t("flow.new.paid") : t("flow.new.notPaid"),
+                            aiUsed ? t("flow.new.aiUsed") : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </Row>
+                        {personalNew && (
+                          <Row label={t("authority.title")}>
+                            {t("personalCheck.allAuthorities")}
+                          </Row>
+                        )}
+                      </dl>
+                      <EditLink onClick={() => go(1)} />
+                    </div>
+                  </Panel>
+
+                  {issues.length > 0 && <Conflicts issues={issues} onFix={() => go(1)} />}
+
+                  <Panel>
+                    <Section title={t("flow.new.whatNext")}>
+                      <ol className="grid gap-3 sm:grid-cols-3">
+                        {(["next1", "next2", "next3"] as const).map((k, i) => (
+                          <li key={k} className="flex items-start gap-3 text-sm sm:flex-col">
+                            <span className="tabular grid size-7 shrink-0 place-items-center rounded-full bg-green-bg text-xs font-bold text-green">
+                              {i + 1}
+                            </span>
+                            <span className="text-fg">{t(`flow.new.${k}`)}</span>
+                          </li>
+                        ))}
+                      </ol>
+                    </Section>
+                    {u && u.monthly_checks > 0 && (
+                      <p
+                        data-testid="usage-note"
                         className={cn(
-                          "flex items-start gap-2 rounded-md px-3 py-2 text-sm",
-                          c.level === "info" ? "bg-sunken" : "bg-amber-bg",
+                          "flex flex-wrap items-center gap-x-2 rounded-md px-3 py-2 text-sm",
+                          outOfChecks ? "bg-amber-bg text-amber-text" : "bg-sunken text-fg-muted",
                         )}
                       >
-                        {c.level === "info" ? (
-                          <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-                        ) : (
-                          <AlertTriangle
-                            aria-hidden="true"
-                            className="mt-0.5 size-4 shrink-0 text-amber-text"
-                          />
+                        {outOfChecks
+                          ? t("flow.new.usageOut", { used: u.used, limit: u.monthly_checks })
+                          : t("flow.new.usage", { used: u.used, limit: u.monthly_checks })}
+                        {outOfChecks && (
+                          <Link to="/billing" className="font-medium underline underline-offset-4">
+                            {t("flow.new.plans")}
+                          </Link>
                         )}
-                        <span>
-                          <span className="sr-only">{t(`wiz.level.${c.level}` as TKey)}: </span>
-                          {t(`wiz.conflict.${c.key}` as TKey)}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    className="self-start"
-                    onClick={() => go(2)}
-                  >
-                    {t("wiz.fixContext")}
-                  </Button>
-                </Card>
+                      </p>
+                    )}
+                    <div className="flex flex-col gap-2 border-t border-border pt-4">
+                      <Checkbox
+                        checked={consent}
+                        onChange={(e) => setConsent(e.target.checked)}
+                        label={t("newCheck.consent")}
+                        aria-invalid={errors.includes("consent") || undefined}
+                        aria-describedby={
+                          errors.includes("consent") ? errorId("consent") : undefined
+                        }
+                      />
+                      {fieldError("consent")}
+                    </div>
+                  </Panel>
+                </div>
               )}
-              <Card className="flex flex-col gap-3">
-                <p className="text-sm">{t("wiz.whatHappens")}</p>
-                <Checkbox
-                  checked={consent}
-                  onChange={(e) => setConsent(e.target.checked)}
-                  label={t("newCheck.consent")}
-                />
-              </Card>
+            </>
+          )}
+
+          {!busy && (
+            <div className="hidden items-center justify-between gap-3 md:flex">
+              <Button
+                variant="ghost"
+                disabled={step === 0}
+                icon={<ArrowRight className="ltr:rotate-180" />}
+                onClick={() => go(step - 1)}
+                className={cn(step === 0 && "invisible")}
+              >
+                {t("common.back")}
+              </Button>
+              <div className="w-80">{primary}</div>
             </div>
           )}
-
-          <div className="hidden items-center justify-between gap-3 md:flex">
-            <Button
-              variant="secondary"
-              disabled={step === 0 || busy}
-              icon={<ArrowRight className="ltr:rotate-180" />}
-              onClick={() => go(step - 1)}
-            >
-              {t("common.back")}
-            </Button>
-            <div className="w-72">{primary}</div>
-          </div>
         </div>
 
-        <aside className="flex flex-col gap-4 lg:sticky lg:top-24">
-          <Card className="border-transparent bg-ink text-paper">
-            <h2 className="text-lg font-bold text-paper">{t("newCheck.sideTitle")}</h2>
+        <aside className="hidden flex-col gap-4 lg:sticky lg:top-24 lg:flex">
+          <section className="overflow-hidden rounded-lg border border-border bg-surface">
+            <AdThumb kind={kind} media={media} text={text} className="rounded-none" tall />
+            <div className="flex flex-col gap-1 p-4">
+              <p className="text-xs text-fg-muted">{t("flow.new.side.title")}</p>
+              <p className="truncate font-bold text-fg" dir="auto">
+                {title ||
+                  caption.slice(0, 50) ||
+                  text.slice(0, 50) ||
+                  media?.file.name ||
+                  t("flow.new.side.empty")}
+              </p>
+            </div>
+          </section>
+          <section className="rounded-lg bg-ink p-5 text-paper">
+            <h2 className="text-base font-bold text-paper">{t("newCheck.sideTitle")}</h2>
             <ul className="mt-3 flex flex-col gap-2.5 text-sm text-paper/90">
-              {(
-                [
-                  "sideSpeech",
-                  "sideVisuals",
-                  "sideCaption",
-                  "sideDisclosure",
-                  "sideClaims",
-                ] as const
-              ).map((k) => (
+              {CHECKS[kind].map((k) => (
                 <li key={k} className="flex items-start gap-2.5">
                   <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-mint" />
-                  {t(`newCheck.${k}` as TKey)}
+                  {t(k)}
                 </li>
               ))}
             </ul>
-            <div className="mt-5 border-t border-paper/15 pt-4">
-              <h3 className="flex items-center gap-2 text-sm font-bold text-mint">
-                <Lock aria-hidden="true" className="size-4" />
-                {t("newCheck.privacyTitle")}
-              </h3>
-              <p className="mt-1.5 text-sm leading-relaxed text-paper/80">
-                {t("newCheck.privacyBody")}
-              </p>
-            </div>
-          </Card>
+            <p className="mt-4 flex items-start gap-2 border-t border-paper/15 pt-4 text-xs leading-relaxed text-paper/75">
+              <Lock aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-mint" />
+              {t("newCheck.privacyBody")}
+            </p>
+          </section>
           {addingVersion && target.data && (
             <Link
               to="/promotions/$id"
@@ -999,26 +1209,394 @@ export function NewCheckPage() {
       </div>
 
       <MobileActionBar>
-        <div className="flex gap-2">
-          {step > 0 && (
-            <Button variant="secondary" disabled={busy} onClick={() => go(step - 1)}>
-              {t("common.back")}
-            </Button>
-          )}
-          <div className="flex-1">{primary}</div>
-        </div>
+        {!busy && (
+          <div className="flex gap-2">
+            {step > 0 && (
+              <Button variant="secondary" size="lg" onClick={() => go(step - 1)}>
+                {t("common.back")}
+              </Button>
+            )}
+            <div className="flex-1">{primary}</div>
+          </div>
+        )}
       </MobileActionBar>
     </Page>
   );
 }
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+function StepProgress({
+  step,
+  onGo,
+  disabled,
+}: {
+  step: number;
+  onGo: (n: number) => void;
+  disabled: boolean;
+}) {
+  const { t } = useI18n();
   return (
-    <div className="flex flex-col border-b border-border py-1.5">
+    <nav aria-label={t("wiz.stepsLabel")}>
+      <ol className="flex items-center gap-2 sm:gap-3" data-testid="wizard-steps">
+        {STEPS.map((s, i) => {
+          const done = i < step;
+          const current = i === step;
+          return (
+            <li key={s} className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => onGo(i)}
+                aria-current={current ? "step" : undefined}
+                className="flex min-w-0 items-center gap-2 rounded-full text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+              >
+                <span
+                  className={cn(
+                    "tabular grid size-8 shrink-0 place-items-center rounded-full text-sm font-bold transition-colors",
+                    current && "bg-ink text-paper",
+                    done && "bg-green text-white",
+                    !current && !done && "border border-border-strong text-fg-muted",
+                  )}
+                >
+                  {done ? <Check aria-hidden="true" className="size-4" /> : i + 1}
+                </span>
+                <span
+                  className={cn(
+                    "truncate text-sm",
+                    current ? "font-bold text-fg" : "text-fg-muted",
+                    !current && "hidden sm:inline",
+                  )}
+                >
+                  <span className="sr-only">
+                    {t("wiz.stepOf", { n: i + 1, total: STEPS.length })} ·{" "}
+                  </span>
+                  {t(`flow.new.step.${s}` as TKey)}
+                </span>
+              </button>
+              {i < STEPS.length - 1 && (
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "h-0.5 min-w-4 flex-1 rounded-full",
+                    i < step ? "bg-green" : "bg-border",
+                  )}
+                />
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
+  );
+}
+
+function Panel({ children, testId }: { children: ReactNode; testId?: string }) {
+  return (
+    <section
+      data-testid={testId}
+      className="flex flex-col gap-7 rounded-lg border border-border bg-surface p-5 sm:p-7"
+    >
+      {children}
+    </section>
+  );
+}
+
+function Section({
+  title,
+  hint,
+  aside,
+  optional,
+  children,
+}: {
+  title: string;
+  hint?: string;
+  aside?: string;
+  optional?: boolean;
+  children: ReactNode;
+}) {
+  const { t } = useI18n();
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+        <h2 className="text-base font-bold text-fg">
+          {title}
+          {optional && (
+            <span className="ms-2 text-xs font-normal text-fg-muted">{t("common.optional")}</span>
+          )}
+        </h2>
+        {aside && <span className="text-xs text-fg-muted">{aside}</span>}
+      </div>
+      {hint && <p className="-mt-2 text-xs text-fg-muted">{hint}</p>}
+      {children}
+    </div>
+  );
+}
+
+function Notice({
+  children,
+  icon,
+  testId,
+}: {
+  children: ReactNode;
+  icon: ReactNode;
+  testId?: string;
+}) {
+  return (
+    <p
+      data-testid={testId}
+      className="flex items-start gap-3 rounded-md border border-green/20 bg-green-bg px-4 py-3 text-sm text-fg [&_svg]:mt-0.5 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-green"
+    >
+      {icon}
+      <span>{children}</span>
+    </p>
+  );
+}
+
+function ChoiceCard({
+  checked,
+  onSelect,
+  title,
+  body,
+}: {
+  checked: boolean;
+  onSelect: () => void;
+  title: string;
+  body: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={checked}
+      onClick={onSelect}
+      className={cn(
+        "flex flex-col items-start gap-1 rounded-md border p-3.5 text-start transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
+        checked
+          ? "border-green bg-green-bg/60 ring-1 ring-green"
+          : "border-border bg-surface hover:border-border-strong",
+      )}
+    >
+      <span className="flex w-full items-start justify-between gap-2 text-sm font-bold text-fg">
+        {title}
+        <span
+          aria-hidden="true"
+          className={cn(
+            "mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border",
+            checked ? "border-green bg-green" : "border-border-strong",
+          )}
+        >
+          {checked && <span className="size-1.5 rounded-full bg-white" />}
+        </span>
+      </span>
+      <span className="text-xs leading-relaxed text-fg-muted">{body}</span>
+    </button>
+  );
+}
+
+function Chip({
+  checked,
+  onSelect,
+  children,
+}: {
+  checked: boolean;
+  onSelect: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={checked}
+      onClick={onSelect}
+      className={cn(
+        "inline-flex min-h-10 items-center gap-1.5 rounded-full border px-4 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
+        checked
+          ? "border-ink bg-ink text-paper"
+          : "border-border bg-surface text-fg hover:border-border-strong",
+      )}
+    >
+      {checked && <Check aria-hidden="true" className="size-3.5" />}
+      {children}
+    </button>
+  );
+}
+
+function Conflicts({
+  issues,
+  onFix,
+}: {
+  issues: { key: string; level: "warning" | "info" | "blocking" }[];
+  onFix?: () => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <div className="flex flex-col gap-2" data-testid="wizard-conflicts">
+      <h2 className="text-sm font-bold text-fg">{t("flow.new.notesTitle")}</h2>
+      <ul className="flex flex-col gap-1.5">
+        {issues.map((c) => (
+          <li
+            key={c.key}
+            className={cn(
+              "flex items-start gap-2 rounded-md px-3 py-2 text-sm",
+              c.level === "info" ? "bg-sunken text-fg" : "bg-amber-bg text-fg",
+            )}
+          >
+            {c.level === "info" ? (
+              <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-fg-muted" />
+            ) : (
+              <AlertTriangle
+                aria-hidden="true"
+                className="mt-0.5 size-4 shrink-0 text-amber-text"
+              />
+            )}
+            <span>
+              <span className="sr-only">{t(`wiz.level.${c.level}` as TKey)}: </span>
+              {t(`wiz.conflict.${c.key}` as TKey)}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {onFix && (
+        <Button size="sm" variant="secondary" className="self-start" onClick={onFix}>
+          {t("wiz.fixContext")}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function AdThumb({
+  kind,
+  media,
+  text,
+  className,
+  tall,
+}: {
+  kind: SubmissionKind;
+  media: InspectedMedia | null;
+  text: string;
+  className?: string;
+  tall?: boolean;
+}) {
+  const { t } = useI18n();
+  const base = cn(
+    "relative grid shrink-0 place-items-center overflow-hidden rounded-md",
+    tall ? "h-48" : "h-32",
+    className,
+  );
+  if (kind === "text")
+    return (
+      <div className={cn(base, "place-items-stretch bg-sunken p-4")}>
+        <p dir="auto" className="line-clamp-6 text-sm leading-relaxed text-fg">
+          {text || <span className="text-fg-muted">{t("flow.new.side.empty")}</span>}
+        </p>
+      </div>
+    );
+  if (media?.previewUrl)
+    return (
+      <div className={cn(base, "bg-ink")}>
+        <img src={media.previewUrl} alt="" className="size-full object-cover" />
+      </div>
+    );
+  const Icon = kind === "video" ? FileVideo : kind === "pdf" ? FileType2 : FileImage;
+  return (
+    <div className={cn(base, media ? "bg-green-bg text-green" : "bg-sunken text-fg-muted")}>
+      <span className="flex flex-col items-center gap-2 text-xs">
+        <Icon aria-hidden="true" className="size-8" />
+        {!media && t("flow.new.side.empty")}
+      </span>
+    </div>
+  );
+}
+
+function EditLink({ onClick }: { onClick: () => void }) {
+  const { t } = useI18n();
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-xs font-medium text-green hover:bg-green-bg"
+    >
+      <Pencil aria-hidden="true" className="size-3.5" />
+      {t("flow.new.edit")}
+    </button>
+  );
+}
+
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col">
       <dt className="text-xs text-fg-muted">{label}</dt>
-      <dd className="font-medium break-words" dir="auto">
+      <dd className="font-medium break-words text-fg" dir="auto">
         {children}
       </dd>
     </div>
+  );
+}
+
+/** In-place progress while the browser prepares and uploads the ad (before the analysis page takes over). */
+function Preparing({
+  stage,
+  detail,
+  kind,
+}: {
+  stage: Stage | null;
+  detail: { done: number; total: number } | null;
+  kind: SubmissionKind;
+}) {
+  const { t } = useI18n();
+  const stages = kind === "text" ? (["hashing", "saving"] as Stage[]) : STAGES;
+  const at = stage ? stages.indexOf(stage) : 0;
+  return (
+    <section
+      className="flex flex-col items-center gap-6 rounded-lg border border-border bg-surface px-5 py-10 text-center sm:px-10"
+      data-testid="preparing"
+      aria-live="polite"
+    >
+      <span className="grid size-16 place-items-center rounded-full bg-green-bg text-green">
+        <Spinner className="size-7" />
+      </span>
+      <div className="flex flex-col gap-1">
+        <h2 className="text-2xl font-bold">{t("flow.new.preparingTitle")}</h2>
+        <p className="text-fg-muted">{t("flow.new.preparingBody")}</p>
+      </div>
+      <ol className="flex w-full max-w-md flex-col gap-1 text-start">
+        {stages.map((s, i) => {
+          const done = i < at;
+          const current = i === at;
+          return (
+            <li
+              key={s}
+              className={cn(
+                "flex items-center gap-3 rounded-md px-3 py-2 text-sm",
+                current && "bg-green-bg/60",
+              )}
+            >
+              <span
+                className={cn(
+                  "grid size-6 shrink-0 place-items-center rounded-full",
+                  done && "bg-green text-white",
+                  current && "text-green",
+                  !done && !current && "border border-border",
+                )}
+              >
+                {done ? (
+                  <Check aria-hidden="true" className="size-3.5" />
+                ) : current ? (
+                  <Spinner className="size-3.5" />
+                ) : null}
+              </span>
+              <span className={cn("flex-1", done || current ? "text-fg" : "text-fg-muted")}>
+                {t(`newCheck.stage${s[0]!.toUpperCase()}${s.slice(1)}` as TKey)}
+              </span>
+              {current && s === "extracting" && detail && detail.total > 0 && (
+                <span className="tabular text-xs font-medium text-green">
+                  {Math.round((detail.done / detail.total) * 100)}٪
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </section>
   );
 }
