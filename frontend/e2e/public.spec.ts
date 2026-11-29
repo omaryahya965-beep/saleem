@@ -110,11 +110,13 @@ test("demo report: summary, grouped findings, seek and transcript sync", async (
   await com.getByRole("button", { name: /00:12/ }).click();
   await expect(page.getByRole("slider")).toHaveAttribute("aria-valuetext", "00:12");
   await expect(com).toHaveAttribute("aria-current", "true");
-  // D249 (FLOW): the transcript is collapsed under the media; open it, then seek from one of its lines.
-  const transcript = page
-    .locator("details")
-    .filter({ hasText: tr(lang, "النص المستخرج من الكلام", "Speech transcript") });
-  await transcript.locator("summary").click();
+  // D251 (VIDEO): the transcript panel under the media is open by default when it has timed segments; seek from one
+  // of its lines (opened first if a viewport/state renders it collapsed).
+  const transcript = page.getByTestId("transcript-panel");
+  await expect(transcript.locator("summary")).toContainText(
+    tr(lang, "النص المفرّغ من الكلام", "Transcript of the speech"),
+  );
+  if ((await transcript.getAttribute("open")) === null) await transcript.locator("summary").click();
   await transcript.locator("ol button", { hasText: "00:24" }).click();
   await expect(page.getByRole("slider")).toHaveAttribute("aria-valuetext", "00:24");
   await expect(

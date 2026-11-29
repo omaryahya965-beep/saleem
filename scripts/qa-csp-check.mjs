@@ -131,6 +131,44 @@ async function demo(persona, routes) {
 await demo("owner", ["/dashboard", "/promotions", "/new", "/queue", "/rules", "/rules/COM-01", "/roles", "/features", "/billing", "/billing?plan=business&interval=month", "/pricing", "/settings", "/ask", "/company-rules", "/analytics", "/audit", "/checks/d0000000-0000-0000-0000-000000000001"]);
 await demo("individual", ["/dashboard", "/new", "/promotions", "/archive", "/billing", "/billing?plan=creator&interval=month", "/studio", "/ask", "/settings", "/rules", "/rules/MAW-01"]);
 
+// QA-3: a real video upload through /new under the policy (browser frame/audio extraction: blob:, workers, wasm,
+// storage upload), then its report with the video played and seeked. The isolated stack runs the deterministic test
+// provider (no paid AI): the report must say the speech was not transcribed in test mode, never «no speech».
+if (!process.argv.includes("--no-upload")) {
+  const { ctx, page } = await newPage("upload-individual");
+  await page.goto(`${base}/login`);
+  await page.locator("html[data-app-ready]").waitFor({ state: "attached" });
+  await page.getByTestId("demo-audience-individual").click();
+  await page.getByTestId("demo-enter-individual").click();
+  await page.waitForURL(/\/dashboard/, { timeout: 30000 });
+  await page.goto(`${base}/new`);
+  await page.locator("html[data-app-ready]").waitFor({ state: "attached" });
+  await page.locator('input[type="file"]').first().setInputFiles(path.resolve("backend/tests/fixtures/synthetic/slimming-tea-ar.webm"));
+  const next = page.locator("[data-testid=wizard-next]:visible");
+  await next.click({ timeout: 60000 });
+  await page.getByRole("checkbox", { name: /سناب|Snapchat/ }).first().check();
+  await next.click();
+  await page.getByTestId("review-summary").waitFor({ timeout: 30000 });
+  await page.getByRole("checkbox").last().check();
+  await page.locator("[data-testid=start-analysis]:visible").first().click();
+  await page.waitForURL(/\/(checks|promotions)\//, { timeout: 180000 });
+  visited++;
+  const landed = page.url();
+  // Wait for the analysis to finish and the report (with its video) to render.
+  await page.getByTestId("transcript-panel").or(page.locator("main video")).first().waitFor({ timeout: 180000 }).catch(() => errors.push(`upload: no report after 180 s at ${page.url()}`));
+  await page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {});
+  const v = page.locator("main video").first();
+  if (await v.count()) {
+    await v.evaluate((el) => { el.muted = true; return el.play().catch(() => {}); }).catch(() => {});
+    await page.waitForTimeout(1500);
+    await v.evaluate((el) => { el.currentTime = 1; }).catch(() => {});
+  } else errors.push("upload: report has no video element");
+  const text = await page.locator("main").innerText().catch(() => "");
+  console.log(`upload landed on ${landed.replace(base, "")}; test-mode note: ${/test mode|وضع الاختبار|الاختبار/.test(text) ? "yes" : "NO"}; «لا يوجد كلام»: ${text.includes("لا يوجد كلام") ? "PRESENT (bug)" : "absent"}`);
+  await page.screenshot({ path: "D:\\saleem-shots\\qa3\\csp-upload-report.png", fullPage: false }).catch(() => {});
+  await ctx.close();
+}
+
 await browser.close();
 server.close();
 console.log(`visited ${visited} page loads`);

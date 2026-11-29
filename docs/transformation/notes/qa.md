@@ -57,3 +57,24 @@ Results (each line written right after its run):
   `a/../../etc` → calm not-found state, no page error.
   Note (by design, not a bug): `/checks/d000…01` (public demo report) redirects to `/promotions/<demo id>?v=1`
   (v2: a check is a version of a promotion); QA-2's sweep flagged it as a redirect.
+- **4. E2E** (production build on 4183, `E2E_BASE_URL=… isolated-stack run -- node scripts/e2e-iso.mjs`, 1 worker,
+  3 projects): full run **63/66** in 3.9 min; the 3 failures were one test (demo report, all 3 projects): D251 made
+  the transcript panel `data-testid=transcript-panel`, **open by default** when it has segments, heading «النص
+  المفرّغ من الكلام» / «Transcript of the speech»; the spec looked for the old heading and clicked the summary
+  (which would now close it). Spec updated (same intent: open transcript, seek 00:24, slider follows) → **3/3**.
+  Suite total **66/66**. (Use `file:line` to select tests: `-g "two words"` loses its quotes through
+  `isolated-stack run` → «No tests found».)
+- **Historical failures** (final report §30: «compliance log and public verification», «protected pages …; invalid
+  share link is explained»; one-minute timeouts, attributed to memory pressure, unproven). Root cause: **the runs used
+  the shared Vite dev server (:3200), not the app**. Evidence: (1) a4db06a's message: «Full suite (3 projects,
+  dev server, isolated stack): 51 passed, 3 timed out»; (2) QA-2's run1 against :3200 (`D:\saleem-shots\qa2\run1.txt`)
+  failed the compliance-log test with `appReady: the app script did not run within 30 s on /checks/d000…02/log`
+  and the failed-request attachment shows the dev server's pre-bundled deps aborted mid-load
+  (`net::ERR_ABORTED …/node_modules/.vite/deps/@tanstack_react-router.js?v=8dce57e5`, `react_jsx-dev-runtime.js`,
+  `/src/lib/prerender.ts`): the page was torn down by a Vite full reload (dependency re-optimisation / HMR while
+  other streams edit `frontend/src`), so the app JS never executed — no backend request was even made; (3) the three
+  pages need only plain RPC/REST (`compliance_logs`, `verify_compliance_log`, `get_shared_report`, no Edge
+  Function), and `get_shared_report('not-a-token')` answers `{valid:false}` at once (security probe); (4) a cold
+  `vite optimize` (own cache on D:) pre-bundles `qrcode` (LogPage's only extra dep), so it is not a first-visit
+  dependency discovery in today's code; (5) on the static production build both tests pass **30/30**
+  (`--repeat-each=5` × 3 projects, 35 s). Not an application bug; never run verdict suites against a dev server.

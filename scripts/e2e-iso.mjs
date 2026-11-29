@@ -24,7 +24,7 @@ const args = process.argv
   .map((a) => (/[\s|&<>^]/.test(a) ? `"${a}"` : a));
 const output =
   process.env.E2E_OUTPUT ??
-  (existsSync("D:\\") ? "D:\\saleem-shots\\qa2\\e2e-results" : "");
+  (existsSync("D:\\") ? "D:\\saleem-shots\\qa3\\e2e-results" : "");
 const extra = ["--workers=1", ...(output ? ["--output", output] : [])];
 if (process.env.E2E_BASE_URL) extra.push("-c", "playwright.dev.config.ts");
 const child = spawn("npx", ["playwright", "test", ...extra, ...args], {

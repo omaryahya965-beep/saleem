@@ -214,6 +214,22 @@ const B = await persona("individual");
   const ck = await A.db.rpc("simulate_checkout", { _plan: "business", _interval: "month" });
   check("individual cannot buy a business plan for a personal workspace", Boolean(ck.error), msg(ck));
   if (ws.data) console.log(`      (A workspace: demo=${ws.data.is_demo})`);
+  // QA-3: AI allowance and self-upgrade. B cannot spend AI on A's advertisement; a demo session cannot raise its own
+  // AI allowance through the (simulated) checkout (plans of the demo workspace stay what the sandbox gave it).
+  const aSub = aSubs.data?.[0]?.id;
+  if (aSub) {
+    const an = await B.db.functions.invoke("analyze", { body: { submission_id: aSub } });
+    const st = an.error?.context?.status ?? (an.error ? "error" : 200);
+    check("individual B cannot run an analysis on A's advertisement", Boolean(an.error) && st !== 500, `HTTP ${st}`);
+  }
+  const before = await A.db.rpc("my_usage");
+  const up2 = await A.db.rpc("simulate_checkout", { _plan: "creator_pro", _interval: "month" });
+  const after = await A.db.rpc("my_usage");
+  check(
+    "individual demo cannot raise its AI allowance via simulated checkout",
+    Boolean(up2.error) || Number(after.data?.monthly_checks) <= Number(before.data?.monthly_checks),
+    up2.error ? msg(up2) : `checkout accepted: monthly checks ${before.data?.monthly_checks} → ${after.data?.monthly_checks}`,
+  );
   // Cross-organisation: an individual is no member of the sandbox and reads nothing of it.
   if (sandboxOrg) {
     for (const t of ["promotions", "org_members", "org_invites", "internal_rules", "webhook_endpoints", "campaigns", "products", "submissions"]) {

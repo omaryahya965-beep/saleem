@@ -16,7 +16,7 @@ const args = process.argv.slice(2);
 const base = args.find((a) => !a.startsWith("--")) ?? "http://localhost:3200";
 const visitPages = !args.includes("--no-pages");
 const only = args.find((a) => a.startsWith("--only="))?.slice(7).split(",");
-const shots = process.env.QA_SHOTS ?? (existsSync("D:\\") ? "D:\\saleem-shots\\qa2\\personas" : "");
+const shots = process.env.QA_SHOTS ?? (existsSync("D:\\") ? "D:\\saleem-shots\\qa3\\personas" : "");
 if (shots) mkdirSync(shots, { recursive: true });
 
 const ar = JSON.parse(readFileSync(new URL("../frontend/src/i18n/ar.json", import.meta.url), "utf8"));
