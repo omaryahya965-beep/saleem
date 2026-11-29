@@ -8,6 +8,7 @@ vi.mock("@/lib/api/auth", () => ({ useAuth: () => ({ user: null, session: null, 
 import {
   amountDueNow,
   billingErrorCode,
+  billingErrorMessage,
   monthlyEquivalent,
   planChangeKind,
   seatDetail,
@@ -122,6 +123,15 @@ describe("seats", () => {
     expect(billingErrorCode(new Error("permission denied for function x"))).toBe("forbidden");
     expect(billingErrorCode(new Error("boom"))).toBe("generic");
     expect(seatDetail(new BillingError("code:seat_limit", "not json"))).toBeNull();
+    const t = (k: string, p?: Record<string, string | number>) =>
+      p ? `${k}:${JSON.stringify(p)}` : k;
+    expect(billingErrorMessage(e, t as never)).toBe(
+      'billing.errors.seat_limit_detail:{"used":4,"reserved":1,"limit":5}',
+    );
+    expect(billingErrorMessage(new Error("code:seats_over_limit"), t as never)).toBe(
+      "billing.errors.seats_over_limit",
+    );
+    expect(billingErrorMessage(new Error("code:weird"), t as never)).toBe("billing.errors.generic");
   });
 });
 

@@ -3,6 +3,7 @@
 // `plan_catalog()` is granted to anon.
 // The Supabase client is imported lazily so the public pages never wait for it on first paint.
 import { useQuery } from "@tanstack/react-query";
+import type { TKey } from "@/i18n";
 
 export type PlanAudience = "individual" | "business";
 export type PlanInterval = "month" | "year";
@@ -300,4 +301,30 @@ export function seatDetail(e: unknown): { used: number; reserved: number; limit:
   } catch {
     return null;
   }
+}
+
+const KNOWN_ERRORS = [
+  "forbidden",
+  "seat_limit",
+  "seats_over_limit",
+  "already_on_plan",
+  "contact_sales",
+  "plan_audience",
+  "plan_not_available",
+  "nothing_to_resume",
+  "already_canceled",
+  "no_subscription",
+] as const;
+
+/** The message for a billing/membership error (server code:…), with seat numbers when the server sent them. */
+export function billingErrorMessage(
+  e: unknown,
+  t: (k: TKey, p?: Record<string, string | number>) => string,
+): string {
+  const code = billingErrorCode(e);
+  const seats = code === "seat_limit" ? seatDetail(e) : null;
+  if (seats) return t("billing.errors.seat_limit_detail", seats);
+  return (KNOWN_ERRORS as readonly string[]).includes(code)
+    ? t(`billing.errors.${code as (typeof KNOWN_ERRORS)[number]}`)
+    : t("billing.errors.generic");
 }

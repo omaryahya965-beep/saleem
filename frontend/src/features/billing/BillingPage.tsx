@@ -28,11 +28,10 @@ import { useOrgPicker } from "@/features/libraries/orgPicker";
 import { planFeatureLines } from "@/features/pricing/PricingPage";
 import {
   amountDueNow,
-  billingErrorCode,
+  billingErrorMessage,
   billingKey,
   planChangeKind,
   planPrice,
-  seatDetail,
   seatsOver,
   simulateCancel,
   simulateCheckout,
@@ -58,32 +57,6 @@ const USAGE_ORDER: UsageCapability[] = [
   "rule_draft",
   "rule_test",
 ];
-
-const KNOWN_ERRORS = [
-  "forbidden",
-  "seat_limit",
-  "seats_over_limit",
-  "already_on_plan",
-  "contact_sales",
-  "plan_audience",
-  "plan_not_available",
-  "nothing_to_resume",
-  "already_canceled",
-  "no_subscription",
-] as const;
-
-/** The message for a billing/membership error (server code:…), with seat numbers when the server sent them. */
-export function billingErrorMessage(
-  e: unknown,
-  t: (k: TKey, p?: Record<string, string | number>) => string,
-): string {
-  const code = billingErrorCode(e);
-  const seats = code === "seat_limit" ? seatDetail(e) : null;
-  if (seats) return t("billing.errors.seat_limit_detail", seats);
-  return (KNOWN_ERRORS as readonly string[]).includes(code)
-    ? t(`billing.errors.${code as (typeof KNOWN_ERRORS)[number]}`)
-    : t("billing.errors.generic");
-}
 
 function UsageMeter({ label, used, limit }: { label: string; used: number; limit: number | null }) {
   const { t, formatNumber } = useI18n();

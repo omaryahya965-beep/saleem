@@ -47,7 +47,7 @@ Status: **done** (2026-11-29), pending only the coordinator-owned changes listed
 - `backend/supabase/tests/p23_seat_limits.test.sql`, `backend/supabase/tests/p24_entitlements.test.sql`
 - `frontend/src/lib/api/billing.ts` (`BillingError`, `planChangeKind`, `amountDueNow`, `seatsOver`,
   `monthlyEquivalent`, `billingErrorCode`, `seatDetail`; entitlements type)
-- `frontend/src/features/billing/BillingPage.tsx` (+ exported `billingErrorMessage(e, t)`),
+- `frontend/src/features/billing/BillingPage.tsx` (error messages via `billingErrorMessage(e, t)` in `lib/api/billing.ts`),
   `frontend/src/features/billing/billing.test.ts`
 - `frontend/src/features/pricing/PricingPage.tsx`
 - `frontend/src/i18n/modules/billing.{ar,en}.json`
@@ -61,9 +61,11 @@ Status: **done** (2026-11-29), pending only the coordinator-owned changes listed
 | Rollback dry run (transaction, rolled back) on the isolated stack | OK (functions dropped, catalogue restored) |
 | `p23_seat_limits` alone | ok 1 |
 | `p24_entitlements` alone | ok 1 |
-| Full pgTAP `node scripts/isolated-stack.mjs test` (with p23, before p24 existed) | **33 files, 285 tests, PASS** |
+| Full pgTAP `node scripts/isolated-stack.mjs test` (with p23 and p24) | **34 files, 286 tests, PASS** |
+| Frontend `tsc --noEmit` (whole frontend) | clean |
+| `eslint` on billing, pricing, `lib/api/billing.ts` | 0 errors (1 pre-existing fast-refresh warning in PricingPage) |
 | Two-session concurrency test (isolated stack) | second invite waited and was refused |
-| `vitest src/features/billing/billing.test.ts` | 11 passed |
+| `vitest src/features/billing/billing.test.ts` | 11 passed (+ error-message cases) |
 | `vitest src/test/pricing.test.tsx src/test/i18n-parity.test.ts` | 5 passed |
 
 The migration was applied to the isolated stack with psql (not recorded in `supabase_migrations.schema_migrations`);
@@ -77,7 +79,7 @@ the next coordinator reset applies it normally.
 2. **Invite / role-change error messages** (`frontend/src/lib/api/features.ts` `errorCode` known list +
    `quota.*` in `ar.json`/`en.json`): add `seat_limit` and `seats_over_limit`. Suggested text = `billing.errors.seat_limit`
    / `billing.errors.seats_over_limit` (already in the billing module), or call
-   `billingErrorMessage(e, t)` from `@/features/billing/BillingPage` in `OrgPages.tsx` (FE) for the seat numbers.
+   `billingErrorMessage(e, t)` from `@/lib/api/billing` in `OrgPages.tsx` (FE) for the seat numbers.
 3. **Regenerated DB types** (`node scripts/gen-db-types.mjs`): new RPCs `org_seat_limit(_org)` and
    `seat_check_applies()` are granted to `authenticated`; `my_subscription` is jsonb (no type change).
 4. FE (optional): the members page could show "x of y seats" from `my_subscription(org).entitlements` and disable
