@@ -165,9 +165,11 @@ function WorkDashboard() {
     return () => clearTimeout(id);
   }, [term, search.q, navigate]);
 
+  const picker = useOrgPicker();
   const list = useSubmissions(
     {
       userId: user?.id ?? null,
+      orgId: picker.mode === "organization" ? picker.orgId : null,
       filter,
       search: search.q ?? "",
       page,
@@ -180,7 +182,6 @@ function WorkDashboard() {
   const filtered = filter !== "all" || Boolean(search.q);
 
   // Only roles that create advertisements get the create action (the reviewer, legal, viewer and externals do not).
-  const picker = useOrgPicker();
   const canCreate = canSeePage("new", { role: picker.role, flags: {}, platformAdmin: false });
   const newButton = canCreate && (
     <Button asChild>

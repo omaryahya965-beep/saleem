@@ -73,6 +73,8 @@ export type DashboardFilter = "all" | "needs_fixes" | "review" | "ready" | "proc
 
 export interface SubmissionListParams {
   userId: string | null;
+  /** D241: the active workspace — an organisation id, or null for the personal workspace (undefined: no filter). */
+  orgId?: string | null;
   filter: DashboardFilter;
   search: string;
   page: number;
@@ -90,6 +92,8 @@ export async function fetchSubmissions(
   if (p.userId && IS_DEMO_MODE) q = q.or(`user_id.eq.${p.userId},is_demo.eq.true`);
   else if (p.userId) q = q.eq("user_id", p.userId);
   else q = q.eq("is_demo", true);
+  if (p.orgId) q = q.eq("org_id", p.orgId);
+  else if (p.orgId === null) q = q.is("org_id", null);
 
   if (p.filter === "processing")
     q = q.in("status", ["queued", "extracting", "transcribing", "analyzing"]);

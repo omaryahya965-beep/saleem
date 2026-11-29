@@ -4437,6 +4437,10 @@ export type Database = {
         Args: { _action: string | null; _role: Database["public"]["Enums"]["org_role"] | null };
         Returns: string;
       };
+      org_role_enabled: {
+        Args: { _org: string | null; _role: Database["public"]["Enums"]["org_role"] | null };
+        Returns: boolean;
+      };
       org_role_of: {
         Args: { _org: string | null; _uid?: string | null };
         Returns: Database["public"]["Enums"]["org_role"];
@@ -4794,6 +4798,10 @@ export type Database = {
       set_ai_limit: {
         Args: { _capability: string | null; _limit: number | null; _org: string | null };
         Returns: undefined;
+      };
+      set_enabled_roles: {
+        Args: { _org: string | null; _roles: Database["public"]["Enums"]["org_role"][] | null };
+        Returns: Json;
       };
       set_evergreen: {
         Args: { _evergreen: boolean | null; _next_review: string | null; _pid: string | null };

@@ -34,6 +34,13 @@ export function errorCode(e: unknown): string {
     "campaign_mismatch",
     "transfer_ownership_first",
     "confirmation_mismatch",
+    // D235/D236 (C4/C5): plan gating, demo protection, metering.
+    "demo_protected",
+    "plan_feature_missing",
+    "feature_off",
+    "usage_unavailable",
+    "demo_quota",
+    "role_disabled",
   ];
   return (
     known.find((k) => msg.includes(k)) ??

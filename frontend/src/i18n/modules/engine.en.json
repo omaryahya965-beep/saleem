@@ -1,1 +1,40 @@
-{ "engine": { "_": "\u200b" } }
+{
+  "engine": {
+    "outcomes": {
+      "title": "Rules this ad was checked against, and why",
+      "body": "The regulatory packs and company policies applied to this ad, each rule's result and why it applied or was excluded.",
+      "failed": "Rules with findings",
+      "passed": "Rules the ad passed",
+      "review": "Need human review",
+      "unable": "Need evidence or information",
+      "notEvaluated": "Not evaluated in this run",
+      "notApplicable": "Do not apply to this ad",
+      "packs": "Regulatory packs applied",
+      "packReason": "Why it applies: {reason}",
+      "company": "Company policies",
+      "companyPolicy": "Internal company policy",
+      "companyNone": "No company policy findings in this analysis. Approved company policies are checked only when the «Company policies» feature is on and the organisation has approved policies.",
+      "checklist": "Rules that need a document or a human review",
+      "evidenceNeeded": "Evidence needed: {policy}",
+      "reviewList": "Rules that need human review",
+      "notEvaluatedList": "Rules the automated analysis did not evaluate (not counted as passed)",
+      "unableList": "Rules that could not be verified automatically",
+      "notApplicableList": "Rules excluded because they do not fit the ad's context",
+      "incompleteNotice": "Not every rule was evaluated automatically in this analysis, so this report is not a guarantee of compliance."
+    },
+    "finding": {
+      "advisory": "Advisory",
+      "advisoryHint": "Advisory rule: checked automatically but not yet legally approved, so the finding is a caution, not a legal violation.",
+      "evidence": {
+        "verified": "Evidence found in the ad",
+        "unverified": "Evidence not verified",
+        "model_visual": "Visual observation by the analyser"
+      },
+      "evidenceHint": {
+        "verified": "The quoted text was found in the ad's content (caption, speech or on-screen text).",
+        "unverified": "The quoted text was not found in the ad's content, so the finding was lowered and needs human confirmation.",
+        "model_visual": "The analyser's reading of a video frame or image, not a word-for-word match."
+      }
+    }
+  }
+}

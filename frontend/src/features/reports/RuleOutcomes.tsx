@@ -1,14 +1,6 @@
 import { Link } from "@tanstack/react-router";
-import {
-  AlertTriangle,
-  BookOpen,
-  CheckCircle2,
-  FileText,
-  Info,
-  Layers,
-  ShieldCheck,
-} from "lucide-react";
-import { Badge, Button, Card } from "@/components/ui";
+import { AlertTriangle, BookOpen, FileText, Info, Layers, ShieldCheck } from "lucide-react";
+import { Badge, Button } from "@/components/ui";
 import { useI18n, type TKey } from "@/i18n";
 import type { ReportBundle } from "@/lib/api/data";
 import { coverageGaps, reasonKey, type CoverageView } from "./model";
@@ -16,7 +8,15 @@ import { coverageGaps, reasonKey, type CoverageView } from "./model";
 type CheckRow = ReportBundle["ruleChecks"][number];
 
 function outcomeCounts(checks: CheckRow[]) {
-  const m = { passed: 0, failed: 0, unable_to_verify: 0, not_applicable: 0 };
+  // D234: not_evaluated (the model did not evaluate the rule) and needs_human_review are never counted as passed.
+  const m = {
+    passed: 0,
+    failed: 0,
+    needs_human_review: 0,
+    unable_to_verify: 0,
+    not_evaluated: 0,
+    not_applicable: 0,
+  };
   for (const c of checks) {
     const o = c.outcome as keyof typeof m;
     if (o in m) m[o]++;
@@ -42,10 +42,10 @@ function stateLabel(t: (k: TKey, v?: Record<string, string | number>) => string,
   return t(`report2.state.${name}` as TKey);
 }
 
-/** Coverage banner (first thing above the findings) and the draft-rules call to action. */
 /** D211: a report of a personal advertisement (a version without an organisation). */
 const isPersonalReport = (b: ReportBundle) => Boolean(b.submission) && !b.submission.org_id;
 
+/** Coverage banner (first thing above the findings) and the draft-rules call to action. */
 export function CoverageBanner({ bundle }: { bundle: ReportBundle }) {
   const { t } = useI18n();
   const coverage = coverageOf(bundle);
@@ -109,31 +109,26 @@ export function CoverageBanner({ bundle }: { bundle: ReportBundle }) {
   );
 }
 
-/** Per-rule outcomes & «القواعد والحزم المطبقة ولماذا». */
+/** Per-rule outcomes: packs applied, company policies, rules needing review, not evaluated, excluded (D240). */
 export function RuleOutcomes({ bundle }: { bundle: ReportBundle }) {
   const { t, lang } = useI18n();
   const checks = bundle.ruleChecks;
-
   const counts = outcomeCounts(checks);
   const title = (ruleId: string) => {
     const r = bundle.rulesById.get(ruleId);
     return r ? `${r.code} · ${lang === "en" ? r.title_en : r.title_ar}` : ruleId;
   };
-
   const reason = (code: string | null) => {
     const { key, signal, code: dup } = reasonKey(code);
     if (dup) return t(key, { code: dup });
     return t(key, signal ? { signal: t(`report2.signal.${signal}` as TKey) } : undefined);
   };
-
   const checklist = checks.filter((c) => c.reason_code === "reviewer_checklist");
   const policy = (ruleId: string) =>
     (bundle.rulesById.get(ruleId) as { evidence_policy_ar?: string | null } | undefined)
       ?.evidence_policy_ar ?? null;
-
   const packs = coverageOf(bundle)?.packs ?? [];
-
-  // Internal company rules identified in findings
+  // Company (INT-*) policies that produced findings in this run.
   const companyFindings = bundle.findings.filter(
     (f) =>
       f.rule_code.startsWith("INT-") ||
@@ -141,9 +136,10 @@ export function RuleOutcomes({ bundle }: { bundle: ReportBundle }) {
   );
 
   const list = (
-    outcome: "not_applicable" | "unable_to_verify",
+    outcome: "not_applicable" | "unable_to_verify" | "not_evaluated" | "needs_human_review",
     heading: string,
     testId: string,
+    open = false,
   ) => {
     const rows = checks.filter(
       (c) => c.outcome === outcome && c.reason_code !== "reviewer_checklist",
@@ -153,6 +149,7 @@ export function RuleOutcomes({ bundle }: { bundle: ReportBundle }) {
       <details
         data-testid={testId}
         className="rounded-lg border border-border bg-surface px-4 py-3"
+        open={open}
       >
         <summary className="cursor-pointer font-bold text-fg">
           {heading} ({rows.length})
@@ -163,7 +160,7 @@ export function RuleOutcomes({ bundle }: { bundle: ReportBundle }) {
               key={c.id}
               className="flex flex-col gap-0.5 border-b border-border/40 pb-1.5 last:border-b-0"
             >
-              <span className="text-fg font-medium">
+              <span className="font-medium text-fg">
                 <bdi>{title(c.rule_id)}</bdi>
               </span>
               <span className="text-xs text-fg-muted">{reason(c.reason_code)}</span>
@@ -174,60 +171,80 @@ export function RuleOutcomes({ bundle }: { bundle: ReportBundle }) {
     );
   };
 
+  const incomplete = counts.not_evaluated + counts.needs_human_review + counts.unable_to_verify > 0;
+  const explanation = (f: (typeof companyFindings)[number]) =>
+    lang === "en" ? f.explanation_en || f.explanation_ar : f.explanation_ar;
+
   return (
     <section
       aria-labelledby="rule-outcomes"
       className="flex flex-col gap-4 border-t border-border pt-6"
     >
       <div className="flex flex-col gap-1">
-        <h2 id="rule-outcomes" className="text-xl font-bold flex items-center gap-2 text-fg">
+        <h2 id="rule-outcomes" className="flex items-center gap-2 text-xl font-bold text-fg">
           <Layers className="size-5 text-green" />
-          القواعد والحزم المطبقة ولماذا
+          {t("engine.outcomes.title")}
         </h2>
-        <p className="text-xs text-fg-muted">
-          تفصيل شامل للحزم والأنظمة السعودية وقواعد الشركة التي تم فحص الإعلان بموجبها وأسباب
-          انطباقها أو استبعادها.
-        </p>
+        <p className="text-xs text-fg-muted">{t("engine.outcomes.body")}</p>
       </div>
 
-      {/* Outcome count badges */}
       {checks.length > 0 && (
-        <div className="flex flex-wrap gap-2 text-xs">
+        <div className="flex flex-wrap gap-2 text-xs" data-testid="outcome-counts">
           <Badge variant="inverse">
-            مخالفات وملاحظات رُصدت: <bdi className="font-bold">{counts.failed}</bdi>
+            {t("engine.outcomes.failed")}: <bdi className="ms-1 font-bold">{counts.failed}</bdi>
           </Badge>
           <Badge variant="green">
-            قواعد محققة بنجاح: <bdi className="font-bold">{counts.passed}</bdi>
+            {t("engine.outcomes.passed")}: <bdi className="ms-1 font-bold">{counts.passed}</bdi>
           </Badge>
+          {counts.needs_human_review > 0 && (
+            <Badge variant="amber">
+              {t("engine.outcomes.review")}:{" "}
+              <bdi className="ms-1 font-bold">{counts.needs_human_review}</bdi>
+            </Badge>
+          )}
           <Badge variant="amber">
-            تتطلب دليلاً أو معلومات إضافية:{" "}
-            <bdi className="font-bold">{counts.unable_to_verify}</bdi>
+            {t("engine.outcomes.unable")}:{" "}
+            <bdi className="ms-1 font-bold">{counts.unable_to_verify}</bdi>
           </Badge>
+          {counts.not_evaluated > 0 && (
+            <Badge variant="outline">
+              {t("engine.outcomes.notEvaluated")}:{" "}
+              <bdi className="ms-1 font-bold">{counts.not_evaluated}</bdi>
+            </Badge>
+          )}
           <Badge variant="outline">
-            قواعد مستبعدة لعدم الانطباق: <bdi className="font-bold">{counts.not_applicable}</bdi>
+            {t("engine.outcomes.notApplicable")}:{" "}
+            <bdi className="ms-1 font-bold">{counts.not_applicable}</bdi>
           </Badge>
         </div>
       )}
+      {incomplete && (
+        <p
+          className="flex items-start gap-2 text-xs text-amber-text"
+          data-testid="outcomes-incomplete"
+        >
+          <AlertTriangle aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+          {t("engine.outcomes.incompleteNotice")}
+        </p>
+      )}
 
-      {/* 1. Applied Regulatory Packages */}
       {packs.length > 0 && (
         <details
           data-testid="packs-applied"
           className="rounded-lg border border-border bg-surface px-4 py-3"
-          open
         >
-          <summary className="cursor-pointer font-bold text-fg flex items-center gap-2">
+          <summary className="flex cursor-pointer items-center gap-2 font-bold text-fg">
             <ShieldCheck className="size-4 text-green" />
-            الحزم التنظيمية الحكومية المطبقة ({packs.length})
+            {t("engine.outcomes.packs")} ({packs.length})
           </summary>
-          <ul className="mt-3 grid gap-2.5 sm:grid-cols-2 text-sm">
+          <ul className="mt-3 grid gap-2.5 text-sm sm:grid-cols-2">
             {packs.map((p) => (
               <li
                 key={p.code}
                 className="flex flex-col gap-1 rounded-md border border-border bg-sunken/30 p-2.5"
               >
                 <div className="flex items-center justify-between">
-                  <span className="font-mono font-bold text-xs text-fg">
+                  <span className="font-mono text-xs font-bold text-fg">
                     <bdi dir="ltr">{p.code}</bdi>
                   </span>
                   {p.include_drafts && (
@@ -236,8 +253,10 @@ export function RuleOutcomes({ bundle }: { bundle: ReportBundle }) {
                     </Badge>
                   )}
                 </div>
-                <span className="text-xs text-fg font-medium">
-                  سبب الانطباق: {t(`report2.packReason.${p.reason}` as TKey)}
+                <span className="text-xs font-medium text-fg">
+                  {t("engine.outcomes.packReason", {
+                    reason: t(`report2.packReason.${p.reason}` as TKey),
+                  })}
                 </span>
                 <span className="text-[11px] text-fg-muted">
                   {t("report2.packCounts", { a: p.applicable, n: p.not_applicable })}
@@ -248,54 +267,52 @@ export function RuleOutcomes({ bundle }: { bundle: ReportBundle }) {
         </details>
       )}
 
-      {/* 2. Applied Company Rules and Internal Policies */}
-      <details
-        data-testid="company-rules-applied"
-        hidden={isPersonalReport(bundle)}
-        className="rounded-lg border border-border bg-surface px-4 py-3"
-        open
-      >
-        <summary className="cursor-pointer font-bold text-fg flex items-center gap-2">
-          <FileText className="size-4 text-green" />
-          سياسات وقواعد الشركة المفحوصة (
-          {companyFindings.length > 0 ? companyFindings.length : "مطبقة"})
-        </summary>
-        <div className="mt-3 text-sm flex flex-col gap-2">
-          {companyFindings.length > 0 ? (
-            <ul className="flex flex-col gap-2">
-              {companyFindings.map((cf) => (
-                <li
-                  key={cf.id}
-                  className="flex flex-col gap-1 rounded-md border border-border bg-sunken/30 p-2.5"
-                >
-                  <div className="flex items-center gap-2">
-                    <Badge mono>{cf.rule_code}</Badge>
-                    <Badge variant="neutral">سياسة داخلية للمؤسسة</Badge>
-                  </div>
-                  <p className="text-xs text-fg leading-relaxed" dir="auto">
-                    {cf.explanation_ar || "فحص مطابقة سياسات الهوية والعلامة التجارية الداخلية."}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-xs text-fg-muted">
-              تم فحص ومطابقة سياسات الشركة والهوية المعتمدة بنجاح دون رصد أي مخالفات داخلية.
-            </p>
-          )}
-        </div>
-      </details>
+      {!isPersonalReport(bundle) && (
+        <details
+          data-testid="company-rules-applied"
+          className="rounded-lg border border-border bg-surface px-4 py-3"
+          open={companyFindings.length > 0}
+        >
+          <summary className="flex cursor-pointer items-center gap-2 font-bold text-fg">
+            <FileText className="size-4 text-green" />
+            {t("engine.outcomes.company")} ({companyFindings.length})
+          </summary>
+          <div className="mt-3 flex flex-col gap-2 text-sm">
+            {companyFindings.length > 0 ? (
+              <ul className="flex flex-col gap-2">
+                {companyFindings.map((cf) => (
+                  <li
+                    key={cf.id}
+                    className="flex flex-col gap-1 rounded-md border border-border bg-sunken/30 p-2.5"
+                  >
+                    <div className="flex items-center gap-2">
+                      <Badge mono>{cf.rule_code}</Badge>
+                      <Badge variant="neutral">{t("engine.outcomes.companyPolicy")}</Badge>
+                    </div>
+                    {explanation(cf) && (
+                      <p className="text-xs leading-relaxed text-fg" dir="auto">
+                        {explanation(cf)}
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-fg-muted">{t("engine.outcomes.companyNone")}</p>
+            )}
+          </div>
+        </details>
+      )}
 
-      {/* 3. Reviewer Checklist (Evidence Needed) */}
       {checklist.length > 0 && (
         <details
           data-testid="reviewer-checklist"
           className="rounded-lg border border-border bg-surface px-4 py-3"
           open
         >
-          <summary className="cursor-pointer font-bold text-fg flex items-center gap-2">
+          <summary className="flex cursor-pointer items-center gap-2 font-bold text-fg">
             <Info className="size-4 text-amber-text" />
-            قواعد تتطلب توثيقاً أو مراجعة بشرية ({checklist.length})
+            {t("engine.outcomes.checklist")} ({checklist.length})
           </summary>
           <ul className="mt-3 flex flex-col gap-2 text-sm">
             {checklist.map((c) => (
@@ -303,11 +320,13 @@ export function RuleOutcomes({ bundle }: { bundle: ReportBundle }) {
                 key={c.id}
                 className="flex flex-col gap-1 rounded-md border border-border bg-amber-bg/20 p-2.5"
               >
-                <span className="text-fg font-medium">
+                <span className="font-medium text-fg">
                   ☐ <bdi>{title(c.rule_id)}</bdi>
                 </span>
                 {policy(c.rule_id) && (
-                  <span className="text-xs text-fg-muted">الدليل المطلوب: {policy(c.rule_id)}</span>
+                  <span className="text-xs text-fg-muted">
+                    {t("engine.outcomes.evidenceNeeded", { policy: policy(c.rule_id)! })}
+                  </span>
                 )}
               </li>
             ))}
@@ -315,11 +334,10 @@ export function RuleOutcomes({ bundle }: { bundle: ReportBundle }) {
         </details>
       )}
 
-      {/* 4. Unable to Verify list */}
-      {list("unable_to_verify", "قواعد تعذّر التحقق التلقائي منها", "unable-list")}
-
-      {/* 5. Excluded / Not Applicable Rules and Why */}
-      {list("not_applicable", "قواعد استُبعدت لعدم انطباق الشروط والسياق", "not-applicable-list")}
+      {list("needs_human_review", t("engine.outcomes.reviewList"), "review-list", true)}
+      {list("not_evaluated", t("engine.outcomes.notEvaluatedList"), "not-evaluated-list")}
+      {list("unable_to_verify", t("engine.outcomes.unableList"), "unable-list")}
+      {list("not_applicable", t("engine.outcomes.notApplicableList"), "not-applicable-list")}
     </section>
   );
 }

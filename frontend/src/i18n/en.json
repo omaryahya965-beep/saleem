@@ -615,7 +615,13 @@
     "transfer_ownership_first": "Transfer workspace ownership first.",
     "confirmation_mismatch": "The confirmation doesn't match.",
     "forbidden": "You don't have permission to do that.",
-    "generic": "We couldn't complete that. Please try again."
+    "generic": "We couldn't complete that. Please try again.",
+    "demo_protected": "This account belongs to the public demo, so its role, details or account cannot be changed.",
+    "plan_feature_missing": "This feature is not included in the current plan. You can upgrade on the «Plan and usage» page.",
+    "feature_off": "This feature is not enabled for your organisation.",
+    "usage_unavailable": "Usage could not be checked right now, so the request was not sent. Please try again shortly.",
+    "demo_quota": "The demo has reached its daily AI request limit. Try again tomorrow or create an account.",
+    "role_disabled": "This role is not enabled in your organisation. Enable it on the «Roles and permissions» page first."
   },
   "archive": {
     "title": "Archive audit",
@@ -1021,7 +1027,18 @@
       "product_locked": "Approved products can't be edited. Create a new version instead.",
       "product_not_draft": "Only draft products can be approved.",
       "forbidden": "You don't have permission to do this.",
-      "not_found": "Not found."
+      "not_found": "Not found.",
+      "demo_protected": "This account belongs to the public demo, so its role, details or account cannot be changed.",
+      "plan_feature_missing": "This feature is not included in the current plan. You can upgrade on the «Plan and usage» page.",
+      "feature_off": "This feature is not enabled for your organisation.",
+      "usage_unavailable": "Usage could not be checked right now, so the request was not sent. Please try again shortly.",
+      "demo_quota": "The demo has reached its daily AI request limit. Try again tomorrow or create an account.",
+      "quota_exceeded": "You have reached your plan's limit for this month. You can upgrade on the «Plan and usage» page.",
+      "rate_limited": "Too many requests in a short time. Please wait a moment and try again.",
+      "transfer_ownership_first": "Transfer the organisation's ownership to another member first.",
+      "immutable_record": "This record is part of the audit log and cannot be changed.",
+      "invalid_url": "Destination not allowed: it must be https on port 443 and must not point to an internal network.",
+      "last_owner": "The organisation's last owner cannot be removed."
     },
     "listTitle": "Promotions",
     "listSubtitle": "Each promotion holds its versions, context and approval status.",
@@ -1292,7 +1309,14 @@
       "document_required": "Needs a document: not judged from the ad alone",
       "reviewer_checklist": "Reviewer checklist item",
       "coverage_partial": "Analysis incomplete (audio, frames or pages), so unable to verify",
-      "possible_duplicate": "Possible duplicate of {code} — excluded until the mapping is reviewed"
+      "possible_duplicate": "Possible duplicate of {code} — excluded until the mapping is reviewed",
+      "model_omitted": "The automated analysis did not evaluate this rule in this run, so it does not count as passed.",
+      "model_failed_without_finding": "The analysis signalled a failure without specific evidence; the rule needs human review.",
+      "coverage_speech_uncertain": "Parts of the speech are unclear; no finding is not a pass until a human reviews it.",
+      "coverage_pdf_pages": "Some pages of the file could not be read, so coverage is partial.",
+      "evidence_unverified": "The quoted text was not found in the ad; the finding was lowered to a warning and needs review.",
+      "speech_uncertain": "The evidence comes from unclear speech in the transcript; the finding needs human confirmation.",
+      "citation_unverified": "The explanation cited a legal provision other than the rule's own; it was removed and the finding needs review."
     },
     "signal": {
       "mentions_free": "free / no fees",

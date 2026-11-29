@@ -369,6 +369,23 @@ function GroupCard({
             {lead.v2?.draftRule && (
               <Badge variant="neutral">{t("ws.kind.legalConfirmation")}</Badge>
             )}
+            {/* D240 (C2/C3): advisory rule, and whether the quoted evidence was found in the ad. */}
+            {g.members.some((m) => (m as { advisory?: boolean }).advisory) && (
+              <span title={t("engine.finding.advisoryHint")} data-testid="finding-advisory">
+                <Badge variant="amber">{t("engine.finding.advisory")}</Badge>
+              </span>
+            )}
+            {(() => {
+              const ev = (g.members[0] as { evidence_status?: string | null }).evidence_status;
+              if (ev !== "verified" && ev !== "unverified" && ev !== "model_visual") return null;
+              return (
+                <span title={t(`engine.finding.evidenceHint.${ev}`)} data-testid="finding-evidence">
+                  <Badge variant={ev === "unverified" ? "amber" : "outline"}>
+                    {t(`engine.finding.evidence.${ev}`)}
+                  </Badge>
+                </span>
+              );
+            })()}
             {lead.v2?.findingType &&
               ["missing_required", "needs_evidence"].includes(lead.v2.findingType) && (
                 <Badge variant="neutral">{t("ws.kind.missingEvidence")}</Badge>

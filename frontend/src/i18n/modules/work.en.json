@@ -1,1 +1,8 @@
-{ "work": { "_": "\u200b" } }
+{
+  "work": {
+    "internalRules": {
+      "noTextLayer": "This PDF ({n} pages) has no readable text (it looks like scanned images). Paste the policy text into the field instead.",
+      "unsupportedType": "Unsupported file type. Upload a PDF with a text layer or a text file (TXT/MD), or paste the text. For Word files, save them as PDF first."
+    }
+  }
+}
