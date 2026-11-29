@@ -206,8 +206,11 @@ describe.skipIf(!enabled)("RBAC: a new organisation, real users per role, enforc
     expect(await errOf(u.compliance_lead.c.rpc("assign_reviewer", { _pid: pB.id, _user: u.reviewer.id }))).toMatch(/code:forbidden/);
   });
 
-  it("organisation analytics follow view_analytics (no reviewer, legal, creator or external access)", async () => {
+  it("organisation analytics follow view_analytics (no reviewer, legal, creator or external access) and the plan", async () => {
     const args = { _org: orgA, _from: new Date(Date.now() - 864e5).toISOString(), _to: new Date().toISOString() };
+    // C4: analytics is a Business-plan entitlement; a new organisation starts on the Team trial.
+    expect(await errOf(u.owner.c.rpc("org_metrics", args))).toMatch(/feature_off|plan/);
+    expect(await errOf(u.owner.c.rpc("simulate_checkout", { _plan: "business", _interval: "month", _org: orgA }))).toBeNull();
     for (const r of ORG_ROLES) {
       const allowed = ACTIONS.view_analytics.cells[r] === "yes";
       const err = await errOf(u[r].c.rpc("org_metrics", args));

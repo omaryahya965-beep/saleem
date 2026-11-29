@@ -295,7 +295,7 @@ export async function updateVersion(
 ) {
   check(await supabase.from("rulebook_versions").update(patch).eq("id", id));
 }
-export async function updateRule(id: string, patch: Partial<Rule>) {
+export async function updateRule(id: string, patch: Tables["rules"]["Update"]) {
   check(await supabase.from("rules").update(patch).eq("id", id));
 }
 export const rerunSubmission = async (sid: string) => {

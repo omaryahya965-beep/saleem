@@ -56,11 +56,13 @@ const ok = <T>(r: { data: T; error: { message: string } | null }, what: string):
 };
 
 async function ensureUser(p: (typeof PERSONAS)[number]): Promise<string> {
-  const list = ok(await admin.auth.admin.listUsers({ perPage: 1000 }), "listUsers");
-  const found = list.users.find((u) => u.email?.toLowerCase() === p.email);
-  if (found) {
-    ok(await admin.auth.admin.updateUserById(found.id, { password, email_confirm: true, user_metadata: { display_name: p.name }, app_metadata: { demo: true } }), "updateUser");
-    return found.id;
+  // C5: look the persona up by email (listUsers pages stop at 1,000 users), and unlock its auth row for the
+  // seed's own update: the protect_demo_auth trigger refuses password/email changes on demo personas otherwise.
+  const { data: foundId } = await admin.rpc("demo_user_id", { _email: p.email });
+  if (typeof foundId === "string") {
+    ok(await admin.rpc("demo_unlock_auth", { _user: foundId, _seconds: 60 }), "demo_unlock_auth");
+    ok(await admin.auth.admin.updateUserById(foundId, { password, email_confirm: true, user_metadata: { display_name: p.name }, app_metadata: { demo: true } }), "updateUser");
+    return foundId;
   }
   const created = ok(
     await admin.auth.admin.createUser({ email: p.email, password, email_confirm: true, user_metadata: { display_name: p.name }, app_metadata: { demo: true } }),
@@ -265,6 +267,13 @@ async function main() {
     if (target !== "pending") {
       ok(await lead.rpc("assign_reviewer", { _pid: p.id, _user: reviewerId }), "assign");
       ok(await reviewer.rpc("open_review", { _pid: p.id }), "open");
+      // Approval needs a reviewer response on every open finding (require_reviewer_responses). Advisory findings
+      // (C3: technically evaluated, not legally reviewed) are acknowledged as not required for this demo version.
+      if (target === "approved") {
+        const { data: open } = await admin.from("findings").select("id").eq("submission_id", p.current_version_id!).not("status", "in", "(resolved,verified)");
+        for (const f of open ?? [])
+          ok(await reviewer.rpc("respond_finding", { _finding: f.id, _action: "not_required", _comment: "ملاحظة استرشادية، رُوجعت (بيانات تجريبية)" }), "respond");
+      }
       ok(
         await reviewer.rpc("decide_promotion", target === "approved"
           ? { _pid: p.id, _decision: "approve", _comment: "مطابق (بيانات تجريبية)" }

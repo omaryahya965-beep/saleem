@@ -1,11 +1,14 @@
 // SALEEM account — self-service account deletion (PDPL right to erasure).
 // POST { action: "delete", confirm: "<the user's email>" } with the user's JWT.
-// Deletes the user's media, submissions (cascading findings, transcripts, runs, logs, shares),
-// organizations they solely own, and finally the auth user (cascading profile, roles, notifications).
+// C5 (D236): the database part is one transaction (public.delete_account_data): organisations the user owned alone are
+// erased, an organisation with other members needs an ownership transfer first, personal content is erased, org
+// versions the user uploaded stay with the organisation, immutable review rows keep the actor id as a tombstone, and
+// the auth user is deleted. Media is removed last, from the folders the transaction returns. Demo personas are refused.
 import { serviceClient } from "../_shared/clients.ts";
+import { eraseAccount } from "../_shared/erasure.ts";
 import { corsHeaders, json, log } from "../_shared/http.ts";
 
-const env = (k: string) => Deno.env.get(k);
+const REFUSALS: Record<string, number> = { transfer_ownership_first: 409, demo_protected: 403, not_found: 404 };
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -25,47 +28,13 @@ Deno.serve(async (req) => {
   }
 
   try {
-    // Organizations where this user is the only owner but other members remain → block.
-    const { data: owned } = await db.from("org_members").select("org_id").eq("user_id", user.id).eq("role", "owner");
-    for (const o of owned ?? []) {
-      const { count: owners } = await db.from("org_members").select("user_id", { count: "exact", head: true }).eq("org_id", o.org_id).eq("role", "owner");
-      const { count: members } = await db.from("org_members").select("user_id", { count: "exact", head: true }).eq("org_id", o.org_id);
-      if ((owners ?? 0) === 1 && (members ?? 0) > 1) return json({ error: "transfer_ownership_first", org_id: o.org_id }, 409);
-      if ((members ?? 0) === 1) await db.from("organizations").delete().eq("id", o.org_id);
-    }
-
-    // Storage: everything under {user}/
-    let removed = 0;
-    const walk = async (prefix: string): Promise<string[]> => {
-      const { data } = await db.storage.from("media").list(prefix, { limit: 1000 });
-      const out: string[] = [];
-      for (const it of data ?? []) {
-        const p = `${prefix}/${it.name}`;
-        if (it.id === null) out.push(...(await walk(p)));
-        else out.push(p);
-      }
-      return out;
-    };
-    const paths = await walk(user.id);
-    for (let i = 0; i < paths.length; i += 100) {
-      const { data } = await db.storage.from("media").remove(paths.slice(i, i + 100));
-      removed += data?.length ?? 0;
-    }
-
-    const { count } = await db.from("submissions").delete({ count: "exact" }).eq("user_id", user.id);
-    // The user's promotions that are now empty go too. A promotion that still holds versions uploaded
-    // by other org members stays (owner becomes null) so the org keeps its record.
-    const { data: promos } = await db.from("promotions").select("id").eq("owner_id", user.id);
-    for (const p of promos ?? []) {
-      const { count: left } = await db.from("submissions").select("id", { count: "exact", head: true }).eq("promotion_id", p.id);
-      if (!left) await db.from("promotions").delete().eq("id", p.id);
-    }
-    const { error } = await db.auth.admin.deleteUser(user.id);
-    if (error) throw error;
-    log("account_deleted", { user_id: user.id, submissions: count ?? 0, files: removed });
+    const { removed, orgsErased } = await eraseAccount(db, user.id);
+    log("account_deleted", { user_id: user.id, files: removed, orgs_erased: orgsErased });
     return json({ deleted: true });
   } catch (e) {
-    log("account_delete_failed", { user_id: user.id, error: (e as Error).message });
+    const code = /code:([a-z_]+)/.exec((e as Error).message)?.[1] ?? "";
+    if (code in REFUSALS) return json({ error: code }, REFUSALS[code]);
+    log("account_delete_failed", { user_id: user.id, error: (e as Error).message.slice(0, 200) });
     return json({ error: "delete_failed" }, 500);
   }
 });

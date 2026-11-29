@@ -104,6 +104,10 @@ describe.skipIf(!enabled)("real workflows (local stack, demo org)", () => {
     const ack = v2.status.startsWith("failed");
     expect(await errOf(marketer.rpc("submit_promotion", { _pid: ad.pid, _note: "عدّلت المعدل", _ack_failed: ack }))).toBeNull();
     expect(await errOf(reviewer.rpc("open_review", { _pid: ad.pid }))).toBeNull();
+    // Approval needs a reviewer response on every open finding (C3 advisory findings included).
+    const sid = (await admin().from("promotions").select("current_version_id").eq("id", ad.pid).single()).data!.current_version_id;
+    const { data: open } = await admin().from("findings").select("id").eq("submission_id", sid).not("status", "in", "(resolved,verified)");
+    for (const f of open ?? []) expect(await errOf(reviewer.rpc("respond_finding", { _finding: f.id, _action: "not_required", _comment: "رُوجعت" }))).toBeNull();
     expect(await errOf(reviewer.rpc("decide_promotion", { _pid: ad.pid, _decision: "approve", _comment: "مطابق" }))).toBeNull();
     expect(await statusOf(ad.pid)).toBe("approved");
     const { data, error } = await reviewer.rpc("verify_decision_chain", { _pid: ad.pid });
@@ -111,15 +115,23 @@ describe.skipIf(!enabled)("real workflows (local stack, demo org)", () => {
     expect(JSON.stringify(data)).toMatch(/true|valid/);
   }, 120_000);
 
-  it("administrator: change a member's role and back; the change is audited", async () => {
+  it("administrator: change a member's role and back; the change is audited; demo personas keep their role", async () => {
     const viewerId = await uid(viewer);
+    // C5: a public demo persona's sandbox role cannot be changed (the next visitor would get the wrong role).
+    expect(await errOf(ownerC.rpc("set_org_member_role", { _org: cred!.org_id, _user: viewerId, _role: "reviewer" }))).toMatch(/demo_protected/);
+    // Any other member of the sandbox: the role changes and is audited.
+    const { data: made } = await admin().auth.admin.createUser({ email: `wf-member-${Date.now()}@test.local`, password: crypto.randomUUID(), email_confirm: true });
+    const memberId = made.user!.id;
+    expect((await admin().from("org_members").insert({ org_id: cred!.org_id, user_id: memberId, role: "viewer" })).error).toBeNull();
     const since = new Date(Date.now() - 1000).toISOString();
-    expect(await errOf(ownerC.rpc("set_org_member_role", { _org: cred!.org_id, _user: viewerId, _role: "reviewer" }))).toBeNull();
-    expect(await errOf(ownerC.rpc("set_org_member_role", { _org: cred!.org_id, _user: viewerId, _role: "viewer" }))).toBeNull();
+    expect(await errOf(ownerC.rpc("set_org_member_role", { _org: cred!.org_id, _user: memberId, _role: "reviewer" }))).toBeNull();
+    expect(await errOf(ownerC.rpc("set_org_member_role", { _org: cred!.org_id, _user: memberId, _role: "viewer" }))).toBeNull();
     const { data } = await admin().from("audit_events").select("action, target_table").eq("target_table", "org_members").gte("at", since);
     expect((data ?? []).length).toBeGreaterThanOrEqual(2);
     // The compliance lead cannot manage members.
-    expect(await errOf(lead.rpc("set_org_member_role", { _org: cred!.org_id, _user: viewerId, _role: "admin" }))).toMatch(/forbidden/);
+    expect(await errOf(lead.rpc("set_org_member_role", { _org: cred!.org_id, _user: memberId, _role: "admin" }))).toMatch(/forbidden/);
+    await admin().from("org_members").delete().eq("org_id", cred!.org_id).eq("user_id", memberId);
+    await admin().auth.admin.deleteUser(memberId);
   }, 60_000);
 
   it.skipIf(!partnerToken)("agency: submits through its partner link and sees only its own promotions", async () => {

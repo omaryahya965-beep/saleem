@@ -162,7 +162,7 @@ export const saveView = async (v: {
       org_id: v.orgId,
       scope: v.scope,
       name: v.name,
-      filters: v.filters as Json,
+      filters: v.filters as NonNullable<Json>,
       shared: v.shared,
     }),
   );
