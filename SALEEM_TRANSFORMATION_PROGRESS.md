@@ -131,6 +131,16 @@ Streams (fresh agents; previous FE/REG/QA/PERF agents were cut off by session cr
 | REG | source-verification migrations `20261130100000`/`130000`, deep links, verification report, Rules page redesign | `notes/reg.md` | running |
 | QA, PERF | paused (checkpoints `d681561`, `7b94e96`) | | resume after the redesign |
 
+
+**Integration checkpoint after the third session crash (cause: free commit memory reached 65 MB with two 1.6 GB Vite
+dev servers + five agents; the coordinator restarted its own 3200 server and now runs at most two agents):**
+REG test patch, seed applies verified sources, creator settings page, FindingsWorkspace removed (`4a0a8eb`); demo
+seed seat-order fix (`d686d7c`); types regenerated. Isolated stack reset from scratch: 70 migrations + seed + demo
+seed OK. Gate: tsc clean; lint 0 errors (42 warnings); frontend 45 files / 250 pass; backend + DB integration 31 files
+/ 400 pass, 2 skipped; pgTAP 36 files / 288 PASS; deno 12/12; deterministic eval 29 cases, recall 0.82, precision
+1.00; build OK. Next: QA + PERF agents (e2e, personas, security, CSP, measurements), coordinator browser review, final
+reports.
+
 Crash recovery: `git log`, this table, the notes files, `POLISH_CONTRACTS.md` §9, `OWNER_REDESIGN_OVERRIDE.md`.
 
 ## Current task (previous transformation)
