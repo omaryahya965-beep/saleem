@@ -1,7 +1,7 @@
 // Rule engine v2, pure and testable end to end (04_AI_PIPELINE §2, §5–10). The analyze function
 // gathers the inputs (context, release rules, extracted texts, model output) and persists the result.
 import type {
-  AnalysisContext, DraftFinding, ExtractedText, Finding, FindingType, OnScreenText, OverallStatus, RuleOutcome, RuleRow,
+  AnalysisContext, DraftFinding, EvidenceStatus, ExtractedText, Finding, FindingType, OnScreenText, OverallStatus, RuleOutcome, RuleRow,
   Severity, SubmissionData, TranscriptSegment,
 } from "../types.ts";
 import { normalizeArabic } from "../rules/arabic.ts";
@@ -15,6 +15,9 @@ import { runDeterministicChecks } from "../rules/deterministic.ts";
 import type { AudioMode } from "../rules/speech.ts";
 import type { ModelOutputV2 } from "./schema-v2.ts";
 import { DEDUPE_WINDOW_S, WEAK_EVIDENCE_THRESHOLD, WHOLE_POST_RULES } from "./merge.ts";
+import { groundFinding } from "./grounding.ts";
+import { scrubCitations } from "./citations.ts";
+import { effectiveStatus, SYSTEM_PACKS } from "../rules/status.ts";
 
 export const ENGINE_VERSION = "v2";
 /** Packs whose rules keep the v1 merge semantics (dedupe per rule within 3 s). */
@@ -57,6 +60,11 @@ export interface EvaluateInput {
     batchesFailed: number;
     /** PDF: pages, pages with a text layer, pages read only by the model, pages with no readable text. */
     pdf?: { total: number; textLayer: number; ocrOnly: number; unreadable: number };
+    /** The transcriber flagged the speech for human review (unclear words): «no finding» is not «passed». */
+    speechNeedsReview?: boolean;
+    /** Media duration (s) and the frame times / PDF pages attached to validated model batches (evidence grounding). */
+    duration?: number | null;
+    frameTimes?: number[];
   };
 }
 
@@ -64,7 +72,19 @@ export interface MergedFinding extends DraftFinding {
   rule_id: string;
   rule_draft: boolean;
   citation: Record<string, unknown>;
+  evidence_status: EvidenceStatus;
+  /** C3: the rule is advisory (technically evaluable, not legally reviewed): at most a warning. */
+  advisory: boolean;
 }
+
+const NOTE_UNVERIFIED = {
+  ar: " (لم يُعثر على الدليل المقتبس في محتوى الإعلان؛ يتطلب مراجعة بشرية.)",
+  en: " (The quoted evidence was not found in the advertisement; human review is required.)",
+};
+const NOTE_UNCERTAIN = {
+  ar: " (الكلام في هذا الموضع غير واضح في التفريغ؛ يتطلب مراجعة بشرية.)",
+  en: " (The speech at this point is unclear in the transcript; human review is required.)",
+};
 
 export interface RuleCheckResult {
   rule_id: string;
@@ -163,7 +183,11 @@ export function evaluate(input: EvaluateInput): EvaluateResult {
     if (res.outcome === "failed") candidates.push(...res.findings);
   }
   const legacy = runDeterministicChecks(input.legacy.submission, input.legacy.segments, input.legacy.onScreen, { audioMode: input.legacy.audioMode });
-  candidates.push(...legacy.findings.map(fromLegacy).filter((f) => !(unreadablePdf && f.finding_type === "missing_required")));
+  // Uncertain speech is not confirmed evidence: a check that fired on words the transcriber was unsure of is a
+  // warning for a human to confirm, never a violation.
+  const uncertainAt = (t: number | null) => t !== null && input.legacy.segments.some((s) => s.uncertain && t >= s.start - 0.05 && t <= s.end + 0.05);
+  candidates.push(...legacy.findings.map(fromLegacy).filter((f) => !(unreadablePdf && f.finding_type === "missing_required"))
+    .map((f) => (f.evidence.modality === "speech" && uncertainAt(f.evidence.t_start) ? uncertainSpeech(f) : f)));
 
   // ---- Product facts ----
   if (applicable.has("SYS-CLAIMS"))
@@ -173,15 +197,16 @@ export function evaluate(input: EvaluateInput): EvaluateResult {
   const facts = checkProductFacts(ctx, texts);
   candidates.push(...facts.findings);
 
-  // ---- Model findings (only for rules the model may evaluate) ----
+  // ---- Model findings (only for rules the model may evaluate), grounded and with their free text checked ----
   if (modelOk) {
+    const sources = { kind: ctx.kind, texts, duration: input.media.duration ?? null, frameTimes: input.media.frameTimes ?? [] };
     for (const f of model!.findings) {
       const rule = applicable.get(f.rule_code);
       if (!rule || rule.check_kind === "deterministic") {
         dropped.unknownRule.push(f.rule_code);
         continue;
       }
-      candidates.push(f);
+      candidates.push(checkCitations(grounded(f, groundFinding(f, sources)), rule));
     }
   }
 
@@ -230,22 +255,32 @@ export function evaluate(input: EvaluateInput): EvaluateResult {
 
   const findings: MergedFinding[] = merged.map((f) => {
     const rule = ruleOf(f.rule_code);
-    const draft = rule.review_state === "draft" || rule.review_state === "legal_review";
+    const status = effectiveStatus(rule);
+    const draft = status === "draft" || status === "legal_review";
+    const advisory = status === "advisory";
     const guideline = rule.source_status === "guideline";
     // check_mode = hybrid: capped at a potential risk until the requested evidence is reviewed.
     const hybrid = rule.check_mode === "hybrid";
-    const severity: Severity = draft || guideline || hybrid || rule.check_mode === "document" ? "warning" : f.severity;
+    // v1 «default warning»: a subjective rule whose default severity is warning stays a warning when the model judges it.
+    const subjective = f.source === "llm" && rule.default_severity === "warning";
+    const severity: Severity = draft || advisory || guideline || hybrid || subjective || rule.check_mode === "document" ? "warning" : f.severity;
     const finding_type: FindingType =
-      hybrid && (f.finding_type === "confirmed_mismatch" || f.finding_type === "missing_required") ? "potential_risk" : f.finding_type;
+      (hybrid && (f.finding_type === "confirmed_mismatch" || f.finding_type === "missing_required")) || (advisory && f.finding_type === "confirmed_mismatch")
+        ? "potential_risk"
+        : f.finding_type;
     return {
       ...f,
       severity,
       finding_type,
       rule_id: rule.id,
       rule_draft: draft,
+      advisory,
+      evidence_status: f.evidence_status ?? "not_applicable",
       citation: {
         rule_code: rule.code, rule_id: rule.id, source_id: rule.regulatory_source_id, article_ref: rule.article_ref,
-        review_state: rule.review_state, pack: rule.pack, ...(f.values ? { values: f.values } : {}),
+        review_state: rule.review_state, pack: rule.pack, effective_status: status, ...(f.values ? { values: f.values } : {}),
+        ...(advisory ? { advisory: true } : {}),
+        ...(f.review_reason ? { needs_human_review: f.review_reason } : {}),
         // Phase 8: how the rule is checked, the evidence policy shown on the finding, and the rule version used.
         ...(rule.check_mode ? { check_mode: rule.check_mode } : {}),
         ...(rule.evidence_policy_ar ? { evidence_policy_ar: rule.evidence_policy_ar } : {}),
@@ -269,20 +304,33 @@ export function evaluate(input: EvaluateInput): EvaluateResult {
   for (const rule of selection.applicable) {
     const idx = findings.flatMap((f, i) => (f.rule_code === rule.code ? [i] : []));
     if (idx.length) {
-      ruleChecks.push({ rule_id: rule.id, rule_code: rule.code, outcome: "failed", reason: null, finding_indexes: idx });
+      // Only findings that cannot stand on their own (unverified quote, uncertain speech, invented legal reference):
+      // the rule is not «failed» but waits for a human.
+      const review = idx.every((i) => findings[i]!.review_reason) ? findings[idx[0]!]!.review_reason! : null;
+      ruleChecks.push({ rule_id: rule.id, rule_code: rule.code, outcome: review ? "needs_human_review" : "failed", reason: review, finding_indexes: idx });
       continue;
     }
+    let outcome: RuleOutcome = "passed";
     let reason: string | null = null;
     const det = detResults.get(rule.code);
     if (det?.outcome === "unable_to_verify") reason = det.reason;
     if (!reason && FACT_RULES.has(rule.code) && facts.status === "draft_product") reason = "product_not_approved";
-    if (!reason && (rule.check_kind === "llm" || rule.check_kind === "hybrid") && rule.pack !== "sa-system") {
+    const modelEvaluated = (rule.check_kind === "llm" || rule.check_kind === "hybrid") && !SYSTEM_PACKS.has(rule.pack ?? "");
+    if (!reason && modelEvaluated) {
+      const answer = modelRule.get(rule.code);
       if (!modelOk) reason = input.modelStatus === "invalid" ? "model_output_invalid" : "coverage:model";
-      else if (modelRule.get(rule.code)?.outcome === "unable_to_verify") reason = "model_unable";
+      else if (answer?.outcome === "unable_to_verify") reason = "model_unable";
+      // A rule the model did not answer was not evaluated: never «passed» by omission.
+      else if (!answer && det?.outcome !== "passed") [outcome, reason] = ["not_evaluated", "model_omitted"];
+      // «failed» without any finding (and none survived validation): a human decides.
+      else if (answer?.outcome === "failed") [outcome, reason] = ["needs_human_review", "model_failed_without_finding"];
     }
     // check_mode = content/hybrid: with incomplete analysis, «لا ملاحظة» is not «سليم» — «تعذّر التحقق».
     if (!reason && (rule.check_mode === "content" || rule.check_mode === "hybrid") && partialMedia) reason = "coverage:partial";
-    ruleChecks.push({ rule_id: rule.id, rule_code: rule.code, outcome: reason ? "unable_to_verify" : "passed", reason, finding_indexes: [] });
+    if (!reason && (rule.check_mode === "content" || rule.check_mode === "hybrid" || modelEvaluated) && input.media.speechNeedsReview)
+      [outcome, reason] = ["needs_human_review", "coverage:speech_uncertain"];
+    if (reason && outcome === "passed") outcome = "unable_to_verify";
+    ruleChecks.push({ rule_id: rule.id, rule_code: rule.code, outcome, reason, finding_indexes: [] });
   }
   for (const n of selection.notApplicable as NotApplicable[]) {
     if (n.reason === "document_required") {
@@ -334,8 +382,48 @@ export function overallStatusV2(
   ruleChecks: Pick<RuleCheckResult, "outcome">[],
 ): OverallStatus {
   if (findings.some((f) => (f.severity === "violation" && !f.rule_draft) || f.finding_type === "confirmed_mismatch")) return "needs_fixes";
-  if (findings.length || coverage.status === "partial" || ruleChecks.some((r) => r.outcome === "unable_to_verify")) return "review";
+  // Anything not established either way (not evaluated, unverifiable, waiting for a human) is never «ready».
+  const open = new Set<RuleOutcome>(["unable_to_verify", "not_evaluated", "needs_human_review"]);
+  if (findings.length || coverage.status === "partial" || ruleChecks.some((r) => open.has(r.outcome))) return "review";
   return "ready";
+}
+
+/** Grounding result on a model finding: an unverified quote is at most a warning and waits for a human. */
+function grounded(f: DraftFinding, status: EvidenceStatus): DraftFinding {
+  if (status !== "unverified") return { ...f, evidence_status: status };
+  return {
+    ...f, evidence_status: status, severity: "warning", review_reason: "evidence_unverified",
+    explanation_ar: f.explanation_ar + NOTE_UNVERIFIED.ar, explanation_en: f.explanation_en + NOTE_UNVERIFIED.en,
+  };
+}
+
+/** A deterministic hit on words the transcriber was unsure of. */
+function uncertainSpeech(f: DraftFinding): DraftFinding {
+  return {
+    ...f, severity: "warning", review_reason: "speech_uncertain",
+    explanation_ar: f.explanation_ar + NOTE_UNCERTAIN.ar, explanation_en: f.explanation_en + NOTE_UNCERTAIN.en,
+  };
+}
+
+/** Free text may not add legal provisions: other article references are removed and the finding flagged. */
+function checkCitations(f: DraftFinding, rule: RuleRow): DraftFinding {
+  const fields = ["explanation_ar", "explanation_en", "suggested_fix_ar", "suggested_fix_en", "missing_information_ar"] as const;
+  const out: DraftFinding = { ...f };
+  const removed: string[] = [];
+  let flagged = false;
+  for (const k of fields) {
+    const v = f[k];
+    if (typeof v !== "string" || !v) continue;
+    const r = scrubCitations(v, rule.article_ref);
+    out[k] = r.text;
+    removed.push(...r.removed);
+    flagged ||= r.flagged;
+  }
+  if (!removed.length && !flagged) return f;
+  return {
+    ...out, severity: "warning", review_reason: f.review_reason ?? "citation_unverified",
+    values: { ...(f.values ?? {}), free_text_refs_removed: removed },
+  };
 }
 
 /** Facts status for the coverage chip (exported for the analyze function's logs). */

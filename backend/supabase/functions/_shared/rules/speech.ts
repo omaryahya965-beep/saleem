@@ -20,6 +20,8 @@ export interface ScoredSegment {
   no_speech_prob?: number;
   avg_logprob?: number;
   compression_ratio?: number;
+  /** The transcriber marked these words as unclear (kept, but never confirmed evidence). */
+  uncertain?: boolean;
 }
 
 /**

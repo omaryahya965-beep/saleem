@@ -51,7 +51,7 @@ do $$ begin
   perform pg_temp.expect_error(format('select public.accept_studio_draft(%L, %L, %L)', '3f000000-0000-0000-0000-000000000001', gen_random_uuid(), gen_random_uuid()), 'code:invalid_result');
   -- Usage rows cannot be forged by clients.
   perform pg_temp.expect_error($q$insert into public.ai_usage (capability, provider) values ('script', 'gemini')$q$, 'permission denied');
-  if (public.ai_allowance('2f000000-0000-0000-0000-000000000001', 'script')->>'limit')::int <> 60 then raise exception 'default script limit'; end if;
+  if (public.ai_allowance('2f000000-0000-0000-0000-000000000001', 'script')->>'limit')::int <> 100 then raise exception 'default script limit (C4: team plan, 100 a month)'; end if;
   if (public.ai_allowance('2f000000-0000-0000-0000-000000000001', 'video')->>'ok')::boolean then raise exception 'video must default to 0'; end if;
   perform pg_temp.expect_error($q$select public.set_ai_limit('2f000000-0000-0000-0000-000000000001', 'script', 5)$q$, 'code:forbidden');
 end $$;

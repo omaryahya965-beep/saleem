@@ -1,1 +1,267 @@
-{ "rb": { "_": "\u200b" } }
+{
+  "rb": {
+    "title": "Regulatory Rulebook",
+    "version": "Rulebook version {v}",
+    "status": {
+      "applied": "Applied",
+      "applied_illustrative": "Applied · illustrative",
+      "advisory": "Advisory",
+      "system": "SALEEM check",
+      "legal_review": "In legal review",
+      "draft": "Draft",
+      "archived": "Archived",
+      "inactive": "Inactive"
+    },
+    "statusHint": {
+      "applied": "Checked in every analysis it applies to; its wording is legally reviewed.",
+      "applied_illustrative": "Checked in analyses, but its wording is illustrative and not yet legally reviewed; its findings say so.",
+      "advisory": "Checked automatically but not legally reviewed; its findings are advisory warnings only, never violations.",
+      "system": "A check SALEEM runs to protect the analysis itself; not a regulation.",
+      "legal_review": "Listed for reference; not checked until its legal review is complete.",
+      "draft": "A research rule listed for reference; not checked in analyses.",
+      "archived": "No longer part of the rulebook; not checked.",
+      "inactive": "Disabled in the record; not checked."
+    },
+    "state": {
+      "errorTitle": "We couldn't load the rulebook",
+      "loading": "Loading the rulebook",
+      "emptyTitle": "The rulebook has no rules right now",
+      "emptyBody": "The server returned no rules for the active version. We don't show rules from any other source; try again shortly.",
+      "retry": "Try again"
+    },
+    "coverage": {
+      "summary": "Applied in checks today: {applied} rules ({illustrative} illustrative, pending legal review) · advisory: {advisory} · listed, not yet applied: {notApplied}.",
+      "authority": "Authority",
+      "applied": "Applied",
+      "advisory": "Advisory",
+      "notApplied": "Not yet applied",
+      "illustrativeOf": "{n} illustrative",
+      "byAuthority": "Coverage by authority"
+    },
+    "legend": {
+      "title": "What do the rule statuses mean?"
+    },
+    "detail": {
+      "noSource": "No linked source",
+      "officialSource": "Official source",
+      "opensNewTab": "(opens in a new tab)",
+      "notAvailable": "Not available",
+      "arabicOnly": "Available in Arabic only.",
+      "close": "Close",
+      "status": "Status in checks",
+      "maxSeverity": "Highest finding level: {s}",
+      "requirement": "What the rule requires",
+      "reference": "Official reference",
+      "article": "Article:",
+      "sourceDate": "Source date:",
+      "officialText": "Official text",
+      "applicability": "When it applies",
+      "howChecked": "How SALEEM checks it",
+      "evidence": "Evidence used",
+      "legalReview": "Legal review",
+      "legalReviewedOn": "Legally reviewed on {d}",
+      "notLegallyReviewed": "No legal review is recorded for this rule.",
+      "pack": "Pack"
+    },
+    "verification": {
+      "official_text_opened": "Official text consulted",
+      "official_status_unconfirmed": "Source status unconfirmed",
+      "secondary_only": "Secondary source",
+      "internal": "Internal check"
+    },
+    "severity": {
+      "violation": "Violation",
+      "warning": "Warning"
+    },
+    "card": {
+      "details": "Details and source"
+    },
+    "filter": {
+      "search": "Search rules",
+      "searchPlaceholder": "Search by code, topic or authority…",
+      "authority": "Authority",
+      "allAuthorities": "All authorities",
+      "sector": "Sector",
+      "allSectors": "All sectors",
+      "status": "Status",
+      "allStatuses": "All statuses",
+      "evaluated": "Checked in analyses",
+      "showing": "Showing {shown} of {total} rules",
+      "reset": "Clear filters",
+      "browseOnly": "Filters are for browsing only; they don't change what is checked.",
+      "noResults": "No matching rules for your search or filters."
+    },
+    "group": {
+      "counts": "{total} listed · {evaluated} checked"
+    },
+    "authority": {
+      "GMEDIA": "General Authority for Media Regulation",
+      "MC": "Ministry of Commerce",
+      "SDAIA": "Saudi Data and AI Authority",
+      "SFDA": "Saudi Food and Drug Authority",
+      "SAMA": "Saudi Central Bank",
+      "CMA": "Capital Market Authority",
+      "IA": "Insurance Authority",
+      "REGA": "Real Estate General Authority",
+      "MT": "Ministry of Tourism",
+      "MOHU": "Ministry of Hajj and Umrah",
+      "INTERNAL": "SALEEM system checks",
+      "OTHER": "Other"
+    },
+    "sector": {
+      "MEDIA": "Media and creators",
+      "GEN": "Commercial ads and e-commerce",
+      "SALE": "Sales and discounts",
+      "COMP": "Competitions",
+      "AI": "Artificial intelligence",
+      "PD": "Data protection",
+      "BANK": "Banking and finance",
+      "CMA": "Capital market",
+      "INS": "Insurance",
+      "RE": "Real estate",
+      "FOOD": "Food",
+      "DRUG": "Medicines",
+      "DEV": "Medical devices",
+      "COS": "Cosmetics",
+      "TR": "Tourism and travel",
+      "HOT": "Hospitality",
+      "HAJ": "Hajj and Umrah",
+      "SYS": "SALEEM checks",
+      "OTHER": "Other"
+    },
+    "orgSector": {
+      "banking": "Banking",
+      "finance_company": "Finance companies",
+      "payments": "Payments and fintech",
+      "capital_market": "Capital market",
+      "insurance": "Insurance",
+      "cosmetics": "Cosmetics",
+      "food_beverage": "Food and beverages",
+      "health_supplements": "Supplements and health products",
+      "tourism": "Tourism",
+      "ecommerce": "E-commerce",
+      "retail": "Retail",
+      "other": "Other"
+    },
+    "checkMode": {
+      "content": "From the ad's content (text, audio and visuals)",
+      "document": "Needs a document or licence; not judged from the content",
+      "workflow": "A procedural step the reviewer confirms",
+      "hybrid": "From the content, with a supporting document where needed"
+    },
+    "checkKind": {
+      "deterministic": "Fixed rules",
+      "llm": "AI model analysis",
+      "hybrid": "Fixed rules and AI model analysis",
+      "workflow": "A procedural requirement, not checked in the content"
+    },
+    "app": {
+      "sectors": "Sectors",
+      "regulators": "Regulators",
+      "product_types": "Product types",
+      "communication_types": "Communication types",
+      "channels": "Channels",
+      "distribution": "Distribution",
+      "audiences_exclude": "Not for audience",
+      "requires_product": "Needs a product",
+      "any_of": "Any of",
+      "listSep": ", "
+    },
+    "public": {
+      "eyebrow": "Regulations",
+      "lead": "Saudi advertising rules as SALEEM reads them: each rule with its authority, official source and status, and what SALEEM actually applies when it checks an ad.",
+      "coverageTitle": "What SALEEM applies today",
+      "browseTitle": "Browse rules by authority",
+      "browseLead": "Search by rule code, topic or authority, and open any rule to see its official source.",
+      "sampleCta": "See a sample report"
+    },
+    "notice": {
+      "title": "SALEEM is not a regulator",
+      "body": "This rulebook is SALEEM's reading of the official sources linked to each rule. It is not legal advice or approval by any authority. Check the official source before any decision."
+    },
+    "personal": {
+      "lead": "What creator ads need, and what SALEEM actually checks in yours.",
+      "checkCta": "Check an ad against these rules",
+      "topicsTitle": "Common requirements for creators",
+      "topicsLead": "The rules behind each requirement and their status in checks. Open any rule to see its source.",
+      "exampleLabel": "Illustrative wording, not regulation text",
+      "limitsTitle": "What this rulebook can and can't tell you",
+      "limitsBody": "SALEEM is an assistant, not a regulator, and it doesn't replace legal advice. Rules marked «illustrative» are not yet legally reviewed, and some requirements (such as the Mawthooq licence and the brand agreement) are checked from what you enter, not from the video itself.",
+      "coverageTitle": "What SALEEM applies in your checks",
+      "browseTitle": "All rules"
+    },
+    "topic": {
+      "disclosure": {
+        "title": "Say it's an ad",
+        "body": "Make clear the content is an advertisement, in writing or speech, before it starts.",
+        "example": "Open with «إعلان مدفوع» (paid ad) and put #إعلان at the start of the caption."
+      },
+      "mawthooq": {
+        "title": "Mawthooq licence and the brand agreement",
+        "body": "Publish ads from an account linked to a Mawthooq licence, put the brand agreement in writing, and make sure the advertised product is licensed."
+      },
+      "ai": {
+        "title": "AI disclosure",
+        "body": "If you created or edited the content with AI, say so.",
+        "example": "Add to the caption: «المحتوى معدّل بالذكاء الاصطناعي» (AI-edited content)."
+      },
+      "claims": {
+        "title": "Claims",
+        "body": "Avoid absolute or misleading health or financial claims.",
+        "example": "Instead of «guaranteed results, no side effects», describe your own experience without promising results."
+      },
+      "conduct": {
+        "title": "Content standards",
+        "body": "Don't show children or domestic workers in daily content, respect family privacy, and avoid insults and exaggerated displays of wealth."
+      }
+    },
+    "org": {
+      "lead": "Regulatory coverage for your organisation's sector, company rules, and each rule's status in checks.",
+      "checkCta": "Check an ad",
+      "coverageTitle": "Regulatory coverage",
+      "sectorLine": "Organisation sector: {sector}. Its authorities are marked and listed first.",
+      "noSector": "The organisation's sector isn't set yet.",
+      "setSector": "Set the sector",
+      "yourSector": "Your sector",
+      "allConsidered": "Every analysis considers every authority automatically; a rule's status and applicability decide what is checked.",
+      "companyTitle": "Company rules",
+      "companyBody": "Your organisation's internal rules (brand, wording, policies) are checked alongside the regulatory rules.",
+      "companyOff": "Company rules are turned off for this organisation. You can turn them on in Features.",
+      "companyOpen": "Open company rules",
+      "companyEnable": "Manage features",
+      "browseTitle": "All rules and their status"
+    },
+    "packs": {
+      "title": "Rule packs",
+      "summary": "Advanced: how rules are grouped by authority and sector",
+      "body": "Rules are grouped into packs by authority and sector. Every pack is part of every analysis and drafts are never included, so there is nothing to switch on or off here.",
+      "evaluated": "Checked: {n}",
+      "notApplied": "Not yet applied: {n}",
+      "total": "Total: {n}"
+    },
+    "admin": {
+      "changeState": "Change review state",
+      "saved": "Rule state saved.",
+      "guard": "A regulatory rule is activated only with its official text and the legal reviewer's name and role.",
+      "cancel": "Cancel",
+      "save": "Save",
+      "reviewState": "Review state",
+      "state": {
+        "draft": "Draft",
+        "legal_review": "In legal review",
+        "advisory": "Advisory",
+        "active": "Active",
+        "archived": "Archived"
+      },
+      "reason": "Reason for the change",
+      "officialText": "Official Arabic text (from the official source)",
+      "reviewer": "Legal reviewer's name and role",
+      "errors": {
+        "activation_requires_review": "Enter the official text and the legal reviewer before activating.",
+        "reason_required": "Enter the reason for the change.",
+        "pack_always_enabled": "This pack is always on.",
+        "forbidden": "You don't have permission to do this."
+      }
+    }
+  }
+}

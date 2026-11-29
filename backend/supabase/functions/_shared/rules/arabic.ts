@@ -28,3 +28,26 @@ export function normalizeArabic(input: string): string {
     .replace(/\s+/g, " ")
     .trim();
 }
+
+/** Negators (normalised form) that cancel a disclosure or a claim placed right after them. */
+export const NEGATORS = new Set([
+  "غير", "بدون", "بلا", "دون", "ليس", "ليست", "لا", "لم", "لن", "ما", "مو", "مش", "مب", "عدم", "مافي", "مافيه",
+  "not", "no", "non", "without", "never",
+]);
+
+/**
+ * True when `re` matches `norm` (normalizeArabic output) somewhere it is not negated: neither of the two words before
+ * the match is a negator («غير مدفوع»، «بدون إعلان»، «لا يعالج»), and the match is not followed by «غير»/«بدون»
+ * («إعلان غير مدفوع»). Negation-blind regexes made «تجربة غير مدفوعة» count as a paid-ad disclosure.
+ */
+export function affirmed(re: RegExp, norm: string): boolean {
+  const g = new RegExp(re.source, re.flags.includes("g") ? re.flags : `${re.flags}g`);
+  for (const m of norm.matchAll(g)) {
+    const before = norm.slice(0, m.index).trim().split(/\s+/).slice(-2).map((w) => w.replace(/^[#و]/, ""));
+    if (before.some((w) => NEGATORS.has(w))) continue;
+    const after = norm.slice((m.index ?? 0) + m[0].length).trim().split(/\s+/)[0] ?? "";
+    if (after === "غير" || after === "بدون") continue;
+    return true;
+  }
+  return false;
+}

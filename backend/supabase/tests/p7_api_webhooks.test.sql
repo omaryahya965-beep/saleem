@@ -7,6 +7,8 @@ select plan(1);
 insert into auth.users (id, email) values ('1e000000-0000-0000-0000-000000000001', 'ow@api.test'), ('1e000000-0000-0000-0000-000000000005', 'cr@api.test');
 update public.profiles set plan_id = (select id from public.plans order by monthly_checks desc limit 1) where id::text like '1e000000-%';
 insert into public.organizations (id, name, created_by) values ('2e000000-0000-0000-0000-000000000001', 'API Bank', '1e000000-0000-0000-0000-000000000001');
+-- C4: API keys, webhooks and analytics need the business plan (a new org starts on a team trial).
+update public.subscriptions set plan_id = 'business', status = 'active', trial_ends_at = null, current_period_end = now() + interval '1 month' where org_id = '2e000000-0000-0000-0000-000000000001';
 insert into public.org_members (org_id, user_id, role) values
   ('2e000000-0000-0000-0000-000000000001', '1e000000-0000-0000-0000-000000000001', 'owner'),
   ('2e000000-0000-0000-0000-000000000001', '1e000000-0000-0000-0000-000000000005', 'creator');

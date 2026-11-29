@@ -1,5 +1,6 @@
 // Rule selection (04_AI_PIPELINE §5). SALEEM decides which rules apply; the model only sees those.
 import type { AnalysisContext, Applicability, PackReason, RuleRow } from "../types.ts";
+import { effectiveStatus } from "./status.ts";
 
 export interface NotApplicable {
   rule: RuleRow;
@@ -34,7 +35,7 @@ export interface Selection {
 }
 
 /**
- * Order: pack enabled → review state (archived never; drafts only when the org opted in) → workflow →
+ * Order: pack enabled → effective status (archived/inactive never; drafts only when the org opted in; advisory yes) → workflow →
  * applicability grammar. Rules without a pack (legacy rows) apply as before.
  */
 export function selectRules(ctx: AnalysisContext, rules: RuleRow[]): Selection {
@@ -42,13 +43,15 @@ export function selectRules(ctx: AnalysisContext, rules: RuleRow[]): Selection {
   const applicable: RuleRow[] = [];
   const notApplicable: NotApplicable[] = [];
   for (const rule of rules) {
-    if (rule.review_state === "archived") continue;
+    // C3: archived and inactive rules never run; advisory rules run like active ones (their findings are capped).
+    const status = effectiveStatus(rule);
+    if (status === "archived" || status === "inactive") continue;
     const pack = rule.pack ? packs.get(rule.pack) : undefined;
     if (rule.pack && !pack) {
       notApplicable.push({ rule, reason: "pack_disabled" });
       continue;
     }
-    const draft = rule.review_state === "draft" || rule.review_state === "legal_review";
+    const draft = status === "draft" || status === "legal_review";
     if (draft && !pack?.includeDrafts) {
       notApplicable.push({ rule, reason: "draft_excluded" });
       continue;

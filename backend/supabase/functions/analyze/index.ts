@@ -1,13 +1,15 @@
 // SALEEM analyze — resumable analysis pipeline.
 //
 // POST { submission_id }  with the user's JWT.
-// Verifies the caller owns the submission, replies 202 immediately and runs the steps in the
+// Verifies the caller owns the submission and that its media paths are its own, reserves the analysis allowance
+// (ai_reserve, ref = submission id, so a resume reuses it), replies 202 immediately and runs the steps in the
 // background. Each step persists its output, so a retry resumes after the last finished step:
-//   1. transcribe   — audio track → Arabic segments with timestamps (Gemini)
-//   2. llm          — frames (1/s, ≤60, ≤768 px) + transcript + caption → findings + on-screen text
+//   1. transcribe   — audio track → Arabic segments with timestamps (provider chain: Gemini, then OpenAI Whisper)
+//   2. llm          — frames (1/s, ≤60, ≤768 px) + transcript + caption → findings + on-screen text (provider chain)
 //   3. deterministic— regex checks over transcript, on-screen text, caption and metadata
-//   4. merge        — validate rule codes, downgrade weak evidence, dedupe within 3 s, status
-// Progress, errors, models, prompt/rulebook versions, durations, tokens and cost are stored.
+//   4. merge        — ground evidence, validate rule codes, downgrade weak evidence, dedupe within 3 s, status
+// Progress, errors, providers and models (with the fallback trace), prompt/rulebook versions, durations, tokens and
+// cost are stored; the reservation is settled with the real provider consumption (ai_settle).
 
 import { type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.117.3";
 import { serviceClient } from "../_shared/clients.ts";
@@ -18,12 +20,14 @@ import { ocrToOnScreen, type ModelOutputV2 } from "../_shared/pipeline/schema-v2
 import { matchCarryForward, type PrevFinding } from "../_shared/pipeline/carry.ts";
 import { selectRules, type RuleOverride } from "../_shared/rules/applicability.ts";
 import type { LibClaim, LibDisclaimer } from "../_shared/claims/match.ts";
-import { audioCost, textCost } from "../_shared/pipeline/cost.ts";
-import { isRateLimited, rateLimitFromEnv, RATE_WINDOW_MS } from "../_shared/pipeline/rate-limit.ts";
-import { PROMPT_VERSION } from "../_shared/pipeline/schema.ts";
-import { analysisProvider, config, hasGeminiKey, testProviderMode, transcriptionProvider } from "../_shared/providers/index.ts";
-import { ProviderError } from "../_shared/providers/types.ts";
+import { PROMPT_VERSION, SchemaError } from "../_shared/pipeline/schema.ts";
+import { analysisEngine, primaryModel, testProviderMode } from "../_shared/providers/index.ts";
+import { ProviderError, type AnalysisEngine } from "../_shared/providers/types.ts";
 import { errorToken } from "../_shared/providers/errors.ts";
+import { Ledger, type LedgerSnapshot } from "../_shared/providers/ledger.ts";
+import { TEST_MODEL } from "../_shared/providers/deterministic.ts";
+import { reserve, settle, type Reservation } from "../_shared/usage.ts";
+import { MEDIA_PATH_ERROR, mediaPathsValid } from "../_shared/media/paths.ts";
 import { runDeterministicChecks } from "../_shared/rules/deterministic.ts";
 import { decideAudioMode, filterSegments, shouldTranscribe, type AudioMode, type AudioProbe } from "../_shared/rules/speech.ts";
 import type { AnalysisContext, Finding, OnScreenText, RuleRecord, RuleRow, SubmissionData, TranscriptSegment } from "../_shared/types.ts";
@@ -32,11 +36,11 @@ import { evidencePath, pixelateRgba } from "../_shared/media/blur.ts";
 import { Image } from "https://deno.land/x/imagescript@1.3.0/mod.ts";
 import { checkEmail, emailProvider } from "../_shared/notify.ts";
 import { internalRuleRows, rulebookId, type InternalRule } from "../_shared/rules/internal.ts";
+import { effectiveStatus, isEvaluated } from "../_shared/rules/status.ts";
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
 
 const env = (k: string) => Deno.env.get(k);
-const RATE_LIMIT_PER_HOUR = rateLimitFromEnv(env("ANALYZE_RATE_LIMIT_PER_HOUR"));
 const MAX_FRAMES = 62; // 1/s up to 60 + first/last
 const CANCELLED = "cancelled_by_user";
 
@@ -48,8 +52,13 @@ class Cancelled extends Error {}
 function errorMessageFor(e: unknown): string {
   if (e instanceof ProviderError && e.info) return errorToken(e.info.code);
   if (e instanceof ProviderError) return errorToken("unknown");
+  if (e instanceof SchemaError) return errorToken("invalid_output");
   return "code:pipeline_unexpected";
 }
+
+/** Transcription input no provider can read (rejected container, over every size limit, invalid transcript). */
+const mediaRejected = (e: unknown) =>
+  e instanceof SchemaError || (e instanceof ProviderError && (e.info?.code === "bad_request" || e.info?.code === "unsupported_capability"));
 
 async function setProgress(db: Db, id: string, patch: Record<string, unknown>) {
   await db.from("submissions").update({ ...patch, heartbeat_at: new Date().toISOString() }).eq("id", id);
@@ -198,7 +207,9 @@ function authorityCoverage(
   const MANUAL = new Set(["document_required", "reviewer_checklist", "workflow_rule"]);
   const authorities = AUTHORITIES.map((authority) => {
     const own = rules.filter((r) => r.pack && packAuthority[r.pack] === authority);
-    const active = own.filter((r) => r.review_state === "active");
+    // C3: advisory rules are evaluated (capped at warning) and counted with the active ones, and reported apart.
+    const active = own.filter((r) => isEvaluated(effectiveStatus(r)));
+    const advisory = own.filter((r) => effectiveStatus(r) === "advisory").length;
     const drafts = own.filter((r) => r.review_state === "draft" || r.review_state === "legal_review").length;
     const ch = active.map((r) => checks.get(r.id)).filter((x): x is RuleCheckResult => Boolean(x));
     const failed = ch.filter((x) => x.outcome === "failed");
@@ -207,9 +218,9 @@ function authorityCoverage(
     const excluded = ch.filter((x) => x.outcome === "not_applicable");
     const reasons: Record<string, number> = {};
     for (const x of excluded) { const k = x.reason ?? "other"; reasons[k] = (reasons[k] ?? 0) + 1; }
-    const evaluated = ch.filter((x) => x.outcome === "passed" || x.outcome === "failed").length;
+    const evaluated = ch.filter((x) => x.outcome === "passed" || x.outcome === "failed" || x.outcome === "needs_human_review").length;
     const manual = ch.filter((x) => x.outcome === "unable_to_verify" && MANUAL.has(x.reason ?? "")).length;
-    const unable = ch.filter((x) => x.outcome === "unable_to_verify" && !MANUAL.has(x.reason ?? "")).length;
+    const unable = ch.filter((x) => (x.outcome === "unable_to_verify" && !MANUAL.has(x.reason ?? "")) || x.outcome === "not_evaluated").length;
     const status = !active.length
       ? "insufficient_coverage"
       : evaluated
@@ -224,6 +235,7 @@ function authorityCoverage(
       status,
       relevant: relevant.has(authority),
       active_rules: active.length,
+      advisory_rules: advisory,
       draft_rules: drafts,
       evaluated,
       manual,
@@ -292,6 +304,8 @@ function toRuleRow(r: Record<string, unknown>, sources: Map<string, string>): Ru
     content_triggers: (r.content_triggers as string[]) ?? [],
     llm_instructions: (r.llm_instructions as string) ?? "",
     review_state: ((r.review_state as RuleRow["review_state"]) ?? "active"),
+    is_active: (r.is_active as boolean | undefined) ?? true,
+    legal_status: (r.legal_status as string | null) ?? null,
     check_mode: (r.check_mode as RuleRow["check_mode"]) ?? null,
     evidence_policy_ar: (r.evidence_policy_ar as string | null) ?? null,
     applicability_ar: (r.applicability_ar as string | null) ?? null,
@@ -324,6 +338,15 @@ function fromV1Output(findings: Finding[]): ModelOutputV2 | null {
   };
 }
 
+/**
+ * C2 provider transparency on the run (admins/diagnostics): which provider/model answered each attempt and whether a
+ * fallback was used. Written on its own so a failure here never loses the run's other fields.
+ */
+async function saveProviderTrace(db: Db, runId: string, ledger: Ledger) {
+  const { error } = await db.from("analysis_runs").update({ provider_trace: ledger.trace, fallback_used: ledger.fallback }).eq("id", runId);
+  if (error) log("provider_trace_save_failed", { run_id: runId, error: error.message.slice(0, 200) });
+}
+
 /** Links new findings to the previous version's and resolves the ones that disappeared (§11). */
 async function carryForwardFindings(db: Db, submissionId: string, previousId: string, runId: string, ids: string[], next: MergedFinding[]) {
   const { data: prevRun } = await db.from("analysis_runs").select("id").eq("submission_id", previousId).eq("status", "done")
@@ -340,8 +363,7 @@ async function carryForwardFindings(db: Db, submissionId: string, previousId: st
   log("carry_forward", { submission_id: submissionId, run_id: runId, carried: res.carriedFrom.filter(Boolean).length, resolved: res.resolved.length, reappeared_after_decision: res.previousDecisions.length });
 }
 
-async function runPipeline(db: Db, sub: SubV2, runId: string) {
-  const cfg = config(env);
+async function runPipeline(db: Db, sub: SubV2, runId: string, engine: AnalysisEngine, ledger: Ledger) {
   const folder = `${sub.user_id}/${sub.id}`;
   const durations: Record<string, number> = {};
   const pipelineStart = Date.now();
@@ -358,6 +380,9 @@ async function runPipeline(db: Db, sub: SubV2, runId: string) {
   const { data: runRow } = await db.from("analysis_runs").select("*").eq("id", runId).single();
   const outputs: Record<string, unknown> = (runRow?.step_outputs as Record<string, unknown>) ?? {};
   const saveRun = (patch: Record<string, unknown>) => db.from("analysis_runs").update(patch).eq("id", runId);
+  // Provider attempts are accumulated across resumes, so cost and metering cover the whole job.
+  ledger.restore(outputs.ledger as LedgerSnapshot | undefined);
+  const keepLedger = () => { outputs.ledger = ledger.toJSON(); };
 
   // LLM inputs (rules, frame list + rows, signed URLs) do not depend on the transcript:
   // prepare them while transcription runs.
@@ -401,8 +426,12 @@ async function runPipeline(db: Db, sub: SubV2, runId: string) {
     // A client WAV exists only when the browser decoded an audio track; otherwise fall back to the
     // original file unless the probe says there is no audio stream at all.
     const hasAudioFile = Boolean(sub.audio_path) || (probe?.has_audio !== false && Boolean(sub.file_path));
-    const storeTranscript = (rows: TranscriptSegment[], provider: string) =>
-      db.from("transcripts").upsert({ submission_id: sub.id, full_text: rows.map((r) => r.text).join(" "), segments: rows, language: "ar", provider });
+    // C2: the transcriber's review flag and how many kept segments it was unsure of travel with the transcript.
+    const storeTranscript = (rows: TranscriptSegment[], provider: string, review = false) =>
+      db.from("transcripts").upsert({
+        submission_id: sub.id, full_text: rows.map((r) => r.text).join(" "), segments: rows, language: "ar", provider,
+        requires_human_review: review, uncertain_segments: rows.filter((r) => r.uncertain).length,
+      });
 
     if (!shouldTranscribe(probe, hasAudioFile)) {
       // Case 1 (no audio stream) or a silent track: no API call.
@@ -416,37 +445,40 @@ async function runPipeline(db: Db, sub: SubV2, runId: string) {
           const { data: blob, error } = await db.storage.from("media").download(audioPath);
           if (error || !blob) throw new ProviderError(`تعذّر تنزيل الملف الصوتي: ${error?.message ?? "missing"}`, true);
           if (blob.size > 25 * 1024 * 1024) throw new ProviderError("الملف الصوتي أكبر من 25 م.ب", false);
-          return transcriptionProvider(env).transcribe(blob, audioPath.split("/").pop() ?? "audio.wav");
+          return engine.transcribe(blob, audioPath.split("/").pop() ?? "audio.wav", ledger);
         });
         // Case 2/3: drop hallucinated or low-confidence segments (stricter if the probe suspected music).
         const filtered = filterSegments(result.scored, { strict: probe?.verdict === "no_speech_likely" });
-        segments = filtered.kept.map(({ start, end, text }) => ({ start, end, text }));
+        segments = filtered.kept.map(({ start, end, text, uncertain }) => ({ start, end, text, ...(uncertain ? { uncertain } : {}) }));
         audioMode = decideAudioMode({ hasAudioStream: true, kept: filtered.kept });
         if (audioMode !== "speech") segments = [];
         asrSeconds = result.seconds;
-        await storeTranscript(segments, `${result.provider}:${result.model}`);
+        const review = audioMode === "speech" && (result.requires_human_review || segments.some((s) => s.uncertain));
+        await storeTranscript(segments, `${result.provider}:${result.model}`, review);
+        outputs.speech_review = review;
         outputs.asr_dropped = filtered.dropped.slice(0, 20);
         outputs.asr_model = result.model;
-        // Token-billed ASR (Gemini, PR #1): cost from recorded token usage, not per-minute seconds.
-        outputs.asr_usage = result.usage ?? null;
         await saveRun({ asr_model: result.model, asr_provider: result.provider });
-        log("transcription_filtered", { submission_id: sub.id, kept: filtered.kept.length, dropped: filtered.dropped.length, audio_mode: audioMode });
+        log("transcription_filtered", { submission_id: sub.id, kept: filtered.kept.length, dropped: filtered.dropped.length, audio_mode: audioMode, review, provider: result.provider, fallback: result.fallback ?? false });
       } catch (e) {
-        // Gemini rejected the media itself (unsupported container or over the inline size limit). That is
-        // NOT "no audio": the speech was never heard. Mark transcription failed (coverage partial → human
-        // review) and keep analysing the visuals; no transcript row is stored, so a re-run retries.
+        // No provider could read the media itself (unsupported container, over every size limit, or no valid
+        // transcript). That is NOT "no audio": the speech was never heard. Mark transcription failed (coverage
+        // partial → human review) and keep analysing the visuals; no transcript row is stored, so a re-run retries.
         // Auth, quota, model and availability errors still fail the run with their classified message.
-        if (e instanceof ProviderError && e.info?.code === "bad_request") {
+        if (mediaRejected(e)) {
           outputs.transcription_failed = true;
-          log("transcription_media_rejected", { submission_id: sub.id, has_client_audio: Boolean(sub.audio_path), reason: e.message.slice(0, 120) });
+          log("transcription_media_rejected", { submission_id: sub.id, has_client_audio: Boolean(sub.audio_path), reason: (e as Error).message.slice(0, 120) });
         } else throw e;
       }
     }
     outputs.asr_seconds = asrSeconds;
     outputs.audio_mode = audioMode;
+    keepLedger();
     await saveRun({ audio_mode: audioMode, step_outputs: outputs });
   }
   (sub as SubmissionData).audio_mode = audioMode;
+  // Uncertain speech (flagged by the transcriber or low segment confidence) is never confirmed evidence.
+  const speechNeedsReview = outputs.speech_review === true || segments.some((s) => s.uncertain);
   await assertNotCancelled(db, sub.id);
 
   // ---- 2. Frames + vision/reasoning model (v2: context + applicable rules only) -------------
@@ -461,6 +493,7 @@ async function runPipeline(db: Db, sub: SubV2, runId: string) {
   let onScreen: OnScreenText[] = [];
   let framesAnalyzed = 0;
   let batchesFailed = Number(outputs.batches_failed ?? 0);
+  let frameTimes = (outputs.frame_times as number[] | undefined) ?? [];
   if (outputs.llm_done) {
     // Resumed run: reuse the stored model output (v2), or map a v1 output from an older run (§7.7).
     modelOutput = (outputs.llm_v2 as ModelOutputV2 | undefined) ?? fromV1Output((outputs.llm_findings as Finding[]) ?? []);
@@ -477,18 +510,22 @@ async function runPipeline(db: Db, sub: SubV2, runId: string) {
       onScreen = ((prev?.on_screen_text as OnScreenText[]) ?? []);
     }
     const analysis = await timed("llm", () =>
-      analysisProvider(env).analyzeV2({ submission: sub, ctx, segments, rules: selection.applicable, frames: frameInputs, duration: sub.duration_seconds ?? null }),
+      engine.analyzeV2({ submission: sub, ctx, segments, rules: selection.applicable, frames: frameInputs, duration: sub.duration_seconds ?? null }, ledger),
     );
     modelOutput = analysis.output;
     batchesFailed = analysis.batchesFailed;
     modelStatus = !analysis.output ? "invalid" : "ok";
     framesAnalyzed = analysis.framesAnalyzed ?? (analysis.batchesFailed ? 0 : frameInputs.length);
+    frameTimes = analysis.frameTimes ?? [];
     if (analysis.output) onScreen = [...onScreen, ...ocrToOnScreen(analysis.output.ocr)];
     outputs.llm_done = true;
     outputs.llm_v2 = modelOutput;
     outputs.llm_status = modelStatus;
     outputs.batches_failed = batchesFailed;
+    outputs.batch_failures = analysis.failures ?? [];
+    outputs.frame_times = frameTimes;
     outputs.llm_attempts = analysis.attempts;
+    keepLedger();
     const saved = saveRun({
       llm_model: analysis.model,
       llm_provider: analysis.provider,
@@ -544,6 +581,9 @@ async function runPipeline(db: Db, sub: SubV2, runId: string) {
         framesAnalyzed,
         batchesFailed,
         ...(sub.kind === "pdf" ? { pdf: pdfStats } : {}),
+        speechNeedsReview,
+        duration: sub.duration_seconds ?? null,
+        frameTimes,
       },
     }),
   );
@@ -596,6 +636,8 @@ async function runPipeline(db: Db, sub: SubV2, runId: string) {
         source: f.source === "llm" ? "llm" : "deterministic",
         citation: f.citation,
         rule_draft: f.rule_draft,
+        evidence_status: f.evidence_status,
+        advisory: f.advisory,
       })),
     ).select("id");
     if (error) throw error;
@@ -620,19 +662,15 @@ async function runPipeline(db: Db, sub: SubV2, runId: string) {
   // Carry-forward against the previous version (Phase 4 compare view reads it).
   if (sub.parent_id && insertedIds.length) await timed("carry_forward", () => carryForwardFindings(db, sub.id, sub.parent_id!, runId, insertedIds, merged.mergedFindings));
 
-  const [, , usageRes] = await Promise.all([
+  await Promise.all([
     blurred,
     timed("compliance_log", async () => await db.from("compliance_logs").upsert({ submission_id: sub.id, content_hash: sub.sha256 ?? "", generated_at: new Date().toISOString() })),
-    db.from("analysis_runs").select("token_usage, llm_model, asr_model").eq("id", runId).single(),
   ]);
-  const usage = usageRes.data;
-  // Unknown price (model not in TEXT_PRICES, no PRICE_* override) is stored as null — never as $0.
-  const llmCost = textCost(usage?.llm_model ?? cfg.llmModel, (usage?.token_usage as never) ?? { input_tokens: 0, output_tokens: 0 }, env(`PRICE_${(usage?.llm_model ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "_")}`));
-  const asrCost = (outputs.asr_usage
-      ? textCost(usage?.asr_model ?? cfg.transcriptionModel, outputs.asr_usage as never, env(`PRICE_${(usage?.asr_model ?? cfg.transcriptionModel).toUpperCase().replace(/[^A-Z0-9]/g, "_")}`))
-      : audioCost(usage?.asr_model ?? cfg.transcriptionModel, asrSeconds));
-  const cost = llmCost === null || asrCost === null ? null : llmCost + asrCost;
-  if (cost === null) outputs.cost_unknown = { llm_model: usage?.llm_model ?? null, asr_model: usage?.asr_model ?? null };
+  // Every provider attempt of the job (transcription, batches, failed attempts, fallbacks, earlier resumes). A model
+  // without a verified price (cost.ts, no PRICE_* override) makes the cost null — never $0.
+  const cost = ledger.cost(env);
+  if (cost === null) outputs.cost_unknown = { models: [...new Set(ledger.trace.filter((t) => t.ok).map((t) => t.model))] };
+  keepLedger();
 
   const tSave = Date.now();
   const doneRun = saveRun({
@@ -670,6 +708,7 @@ async function runPipeline(db: Db, sub: SubV2, runId: string) {
   ]);
   // Post-done timings (saveRun already happened) are appended so the tail is fully measured.
   await saveRun({ durations_ms: { ...(runRow?.durations_ms as object), ...durations } });
+  await saveProviderTrace(db, runId, ledger);
   log("pipeline_done", { submission_id: sub.id, status: merged.overallStatus, findings: merged.mergedFindings.length, cost_usd: cost, durations });
 }
 
@@ -691,7 +730,13 @@ async function tryRule(db: SupabaseClient, userId: string, input: Record<string,
   if (!sub || sub.is_demo || sub.status !== "done") return json({ error: "not found" }, 404);
   const { data: promo } = sub.promotion_id ? await db.from("promotions").select("org_id").eq("id", sub.promotion_id).maybeSingle() : { data: null };
   if (((promo?.org_id as string | null) ?? sub.org_id) !== rule.org_id) return json({ error: "not found" }, 404);
-  if (!hasGeminiKey(env) && !testProviderMode(env)) return json({ status: "unavailable", reason: "no_model_key" }, 200);
+  const engine = analysisEngine(env);
+  if (!engine) return json({ status: "unavailable", reason: "no_model_key" }, 200);
+  // Each test is a one-off model call (no job ref), so every call counts against the organisation's allowance.
+  const reserved = await reserve(db, env, { capability: "rule_test", user: userId, org: rule.org_id as string, ref: null });
+  // 200 like the other try-rule outcomes: the page reads `error` from the body (code:quota_exceeded, …).
+  if (!reserved.ok) return json({ status: "failed", error: reserved.code }, 200);
+  const ledger = new Ledger();
 
   const [ctx, transcript, lastRun] = await Promise.all([
     loadContext(db, sub),
@@ -704,9 +749,10 @@ async function tryRule(db: SupabaseClient, userId: string, input: Record<string,
   ];
   const rules = internalRuleRows([{ ...(rule as InternalRule), status: "active" }]);
   try {
-    const res = await analysisProvider(env).analyzeV2({ submission: sub, ctx, segments, rules, frames: [], duration: sub.duration_seconds ?? null });
+    const res = await engine.analyzeV2({ submission: sub, ctx, segments, rules, frames: [], duration: sub.duration_seconds ?? null }, ledger);
     const out = res.output;
-    log("try_rule", { rule_id: rule.id, submission_id: sub.id, ok: Boolean(out), tokens: res.usage });
+    await settle(db, env, reserved.reservation, { status: out ? "succeeded" : "failed", ledger, failure: out ? null : "invalid_output" });
+    log("try_rule", { rule_id: rule.id, submission_id: sub.id, ok: Boolean(out), tokens: res.usage, provider: res.provider, fallback: res.fallback });
     if (!out) return json({ status: "unable_to_verify" }, 200);
     return json({
       status: "done",
@@ -714,6 +760,7 @@ async function tryRule(db: SupabaseClient, userId: string, input: Record<string,
       findings: out.findings.filter((f) => f.rule_code === rule.code),
     }, 200);
   } catch (e) {
+    await settle(db, env, reserved.reservation, { status: "failed", ledger, failure: e instanceof ProviderError ? e.info?.code ?? null : "unexpected" });
     log("try_rule_failed", { rule_id: rule.id, error: (e as Error).message.slice(0, 300) });
     return json({ status: "failed", error: errorMessageFor(e) }, 200);
   }
@@ -742,11 +789,21 @@ Deno.serve(async (req: Request) => {
   if (!sub || sub.user_id !== userId || sub.is_demo) return json({ error: "not found" }, 404);
   if (sub.status === "done") return json({ status: "done" }, 200);
   if (sub.status === "failed" && sub.error_message === CANCELLED) return json({ status: "cancelled" }, 409);
+  const failSubmission = (code: string) => db.from("submissions").update({ status: "failed", error_message: code }).eq("id", sub.id).neq("status", "done");
 
-  // D207: without a configured model there is nothing to run — fail at once with a clear code instead of leaving the
-  // version queued until the 10-minute watchdog («stuck_timeout»). No provider request is made.
-  if (!hasGeminiKey(env) && !testProviderMode(env)) {
-    await db.from("submissions").update({ status: "failed", error_message: "code:provider_not_configured" }).eq("id", sub.id).neq("status", "done");
+  // C5: the service role bypasses storage RLS, so a submission may only point at its own folder. Checked before any
+  // download (and before metering): a foreign path fails the version with a clear code.
+  if (!mediaPathsValid(sub)) {
+    log("media_path_rejected", { submission_id: sub.id, user_id: userId });
+    await failSubmission(MEDIA_PATH_ERROR);
+    return json({ status: "failed", error: MEDIA_PATH_ERROR }, 400);
+  }
+
+  // D207: without a configured provider there is nothing to run — fail at once with a clear code instead of leaving
+  // the version queued until the 10-minute watchdog («stuck_timeout»). No provider request is made.
+  const engine = analysisEngine(env);
+  if (!engine) {
+    await failSubmission("code:provider_not_configured");
     return json({ status: "failed", error: "code:provider_not_configured" }, 503);
   }
 
@@ -754,38 +811,23 @@ Deno.serve(async (req: Request) => {
   const fresh = sub.heartbeat_at && Date.now() - new Date(sub.heartbeat_at).getTime() < 45_000;
   if (fresh && !["queued", "failed"].includes(sub.status)) return json({ status: "running" }, 202);
 
-  // --- Rate limit: analysis runs started by this user in the last hour (see rate-limit.ts).
-  const since = new Date(Date.now() - RATE_WINDOW_MS).toISOString();
-  // Independent lookups run together (each round trip is ~0.4 s).
-  const [{ count }, { data: version }, latestRun] = await Promise.all([
-    db
-      .from("analysis_runs")
-      .select("id, submissions!inner(user_id)", { count: "exact", head: true })
-      .eq("submissions.user_id", userId)
-      .gte("started_at", since),
+  // C1: one reservation per submission (ref = submission id). A resume or a browser retry reuses it, so it is
+  // counted once, and it goes through the same plan, demo and hourly limits as a new analysis.
+  const reserved = await reserve(db, env, { capability: "analysis", user: userId, org: sub.org_id ?? null, ref: sub.id });
+  if (!reserved.ok) {
+    log("analysis_refused", { submission_id: sub.id, reason: reserved.reason });
+    await failSubmission(reserved.code);
+    return json({ status: "failed", error: reserved.code }, reserved.status);
+  }
+
+  const [{ data: version }, latestRun] = await Promise.all([
     db.from("rulebook_versions").select("id, version_label").eq("is_active", true).limit(1).maybeSingle(),
     db.from("analysis_runs").select("id, status").eq("submission_id", sub.id).order("started_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
-  // Resuming an unfinished run does not start a new one, so only new runs are rate limited.
-  const resuming = Boolean(latestRun.data && latestRun.data.status !== "done");
-  if (!resuming && isRateLimited(count ?? 0, RATE_LIMIT_PER_HOUR)) return json({ error: "rate_limited" }, 429);
-  // D187: public demo accounts share one daily AI cap (DEMO_AI_DAILY_LIMIT, default 40) across all sandbox users.
-  if (!resuming) {
-    const { data: isDemo } = await db.rpc("is_demo_sandbox_user", { _user: userId });
-    if (isDemo === true) {
-      const { data: used } = await db.rpc("demo_ai_runs_today");
-      if (Number(used ?? 0) >= Number(env("DEMO_AI_DAILY_LIMIT") ?? 40)) return json({ error: "demo_quota" }, 429);
-    }
-    // D211: a personal workspace has its own monthly analysis allowance (ai_allowance with org null).
-    if (!sub.org_id) {
-      const { data: allowance } = await db.rpc("ai_allowance", { _org: null, _capability: "analysis", _user: userId });
-      if ((allowance as { ok?: boolean } | null)?.ok === false) return json({ error: "code:quota_exceeded" }, 429);
-    }
-  }
 
   // --- Run row: reuse the latest unfinished run so steps resume.
-  const cfg = config(env);
   const testMode = testProviderMode(env);
+  const primary = primaryModel(env);
   let run = latestRun.data;
   if (!run || run.status === "done") {
     const created = await db
@@ -794,18 +836,20 @@ Deno.serve(async (req: Request) => {
         submission_id: sub.id,
         rulebook_version_id: version?.id ?? null,
         rulebook_version: version?.version_label ?? null,
-        llm_model: testMode ? "deterministic-test" : cfg.llmModel,
-        llm_provider: testMode ? "test" : cfg.llmProvider,
-        asr_model: sub.kind === "video" ? (testMode ? "deterministic-test" : cfg.transcriptionModel) : null,
-        asr_provider: sub.kind === "video" ? (testMode ? "test" : cfg.transcriptionProvider) : null,
+        // Expected models; the step that runs records the provider and model that actually answered.
+        llm_model: testMode ? TEST_MODEL : primary?.model ?? null,
+        llm_provider: testMode ? "test" : primary?.provider ?? null,
+        asr_model: sub.kind === "video" ? (testMode ? TEST_MODEL : primary?.model ?? null) : null,
+        asr_provider: sub.kind === "video" ? (testMode ? "test" : primary?.provider ?? null) : null,
         prompt_version: PROMPT_VERSION,
       })
       .select("id, status")
       .single();
-    if (created.error) return json({ error: "could not create run" }, 500);
+    if (created.error) {
+      await settle(db, env, reserved.reservation, { status: "failed", failure: "run_create_failed" });
+      return json({ error: "could not create run" }, 500);
+    }
     run = created.data;
-    if (!sub.org_id)
-      await db.from("ai_usage").insert({ org_id: null, user_id: userId, capability: "analysis", provider: testMode ? "test" : cfg.llmProvider, model: testMode ? "deterministic-test" : cfg.llmModel });
   } else {
     await db.from("analysis_runs").update({ status: "running", error: null }).eq("id", run.id);
   }
@@ -814,28 +858,35 @@ Deno.serve(async (req: Request) => {
     .from("submissions")
     .update({ status: "transcribing", error_message: null, attempts: (sub.attempts ?? 0) + 1, heartbeat_at: new Date().toISOString() })
     .eq("id", sub.id);
-  log("pipeline_start", { submission_id: sub.id, user_id: userId, run_id: run.id, attempt: (sub.attempts ?? 0) + 1, kind: sub.kind });
+  log("pipeline_start", { submission_id: sub.id, user_id: userId, run_id: run.id, attempt: (sub.attempts ?? 0) + 1, kind: sub.kind, reused_reservation: reserved.reservation.reused });
 
-  const work = runPipeline(db, sub, run.id).catch(async (e) => {
-    if (e instanceof Cancelled) {
-      await db.from("analysis_runs").update({ status: "failed", error: CANCELLED, finished_at: new Date().toISOString() }).eq("id", run!.id);
-      log("pipeline_cancelled", { submission_id: sub.id });
-      return;
-    }
-    const message = errorMessageFor(e);
-    log("pipeline_failed", {
-      submission_id: sub.id,
-      error: (e as Error)?.message?.slice(0, 500),
-      provider_status: e instanceof ProviderError ? (e.info?.status ?? e.status ?? null) : null,
-      provider_code: e instanceof ProviderError ? (e.info?.code ?? null) : null,
-      provider_type: e instanceof ProviderError ? (e.info?.type ?? null) : null,
-      provider_request_id: e instanceof ProviderError ? (e.info?.requestId ?? null) : null,
-    });
-    await db.from("analysis_runs").update({ status: "failed", error: (e as Error)?.message?.slice(0, 1000) ?? "unknown" }).eq("id", run!.id);
-    await notifyUser(db, sub, false, null);
-    await analysisEvent(db, sub, "analysis_failed", { error: message });
-    await db.from("submissions").update({ status: "failed", error_message: message }).eq("id", sub.id).or(`error_message.is.null,error_message.neq.${CANCELLED}`);
-  });
+  const ledger = new Ledger();
+  const work = runPipeline(db, sub, run.id, engine, ledger).then(
+    () => settle(db, env, reserved.reservation, { status: "succeeded", ledger }),
+    async (e) => {
+      await settle(db, env, reserved.reservation, { status: "failed", ledger, failure: e instanceof Cancelled ? "cancelled" : e instanceof ProviderError ? e.info?.code ?? "provider" : "pipeline" });
+      await saveProviderTrace(db, run!.id, ledger);
+      if (e instanceof Cancelled) {
+        await db.from("analysis_runs").update({ status: "failed", error: CANCELLED, finished_at: new Date().toISOString() }).eq("id", run!.id);
+        log("pipeline_cancelled", { submission_id: sub.id });
+        return;
+      }
+      const message = errorMessageFor(e);
+      log("pipeline_failed", {
+        submission_id: sub.id,
+        error: (e as Error)?.message?.slice(0, 500),
+        provider_status: e instanceof ProviderError ? (e.info?.status ?? e.status ?? null) : null,
+        provider_code: e instanceof ProviderError ? (e.info?.code ?? null) : null,
+        provider_type: e instanceof ProviderError ? (e.info?.type ?? null) : null,
+        provider_request_id: e instanceof ProviderError ? (e.info?.requestId ?? null) : null,
+        attempts: ledger.attempts,
+      });
+      await db.from("analysis_runs").update({ status: "failed", error: (e as Error)?.message?.slice(0, 1000) ?? "unknown" }).eq("id", run!.id);
+      await notifyUser(db, sub, false, null);
+      await analysisEvent(db, sub, "analysis_failed", { error: message });
+      await db.from("submissions").update({ status: "failed", error_message: message }).eq("id", sub.id).or(`error_message.is.null,error_message.neq.${CANCELLED}`);
+    },
+  );
 
   if (typeof EdgeRuntime !== "undefined") {
     EdgeRuntime.waitUntil(work);

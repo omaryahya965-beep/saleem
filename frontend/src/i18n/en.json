@@ -379,60 +379,7 @@
     "notReadyBody": "The compliance log is created when the check finishes."
   },
   "rulebook": {
-    "title": "Regulatory Rulebook",
-    "subtitle": "Official advertising regulations and compliance requirements in the Kingdom of Saudi Arabia.",
-    "version": "Version {v}",
-    "illustrative": "Illustrative – pending legal review",
-    "illustrativeShort": "Illustrative",
-    "illustrativeBody": "Active rules are officially enforced. Research drafts and candidate rules are presented transparently and are not automatically applied until approved.",
-    "searchLabel": "Search rules",
-    "searchPlaceholder": "Search by rule code, title, article, or authority…",
-    "categoriesLabel": "Rule categories",
-    "noResults": "No matching rules found for the selected filters.",
-    "loadError": "We couldn't load the rulebook",
-    "addCompanyRules": "Add Company Policy",
-    "totalRules": "Total Rules",
-    "activeRules": "Active Rules",
-    "draftRules": "Review Drafts",
-    "pendingRules": "Pending Approval",
-    "authorities": "Regulators",
-    "filterAuthority": "Regulatory Authority",
-    "filterStatus": "Status",
-    "filterSector": "Sector",
-    "filterSeverity": "Severity",
-    "all": "All",
-    "detailsBtn": "Details & Source",
-    "detailsTitle": "Regulatory Rule Card",
-    "officialRef": "Official Document & Article",
-    "legalText": "Regulatory Requirement",
-    "explanation": "Explanation & Practical Application",
-    "applicability": "Applicability Scope",
-    "evidencePolicy": "Evidence Policy",
-    "howWeCheck": "Evaluation Mechanism in SALEEM",
-    "package": "Regulatory Package",
-    "officialSource": "Official Sourced Portal",
-    "lastVerified": "Last Verification Date",
-    "reconciliationNote": "Reconciliation & Mapping Note",
-    "status": {
-      "active": "Active & Enforced",
-      "draft": "Research Draft",
-      "pending_review": "Pending Legal Review",
-      "superseded": "Superseded by Official Source",
-      "archived": "Archived"
-    },
-    "checkMode": {
-      "content": "Content Check (text/audio/visual)",
-      "document": "Document & Records Check",
-      "workflow": "Workflow Approval Check",
-      "hybrid": "Hybrid Check"
-    },
-    "browseOnly": "Filters here are for browsing the rulebook only and never change what is checked: every analysis considers every supported authority automatically and applies the verified rules that apply.",
-    "group": {
-      "total": "{n} rules",
-      "active": "{n} active",
-      "pending": "{n} pending",
-      "archived": "{n} archived"
-    }
+    "loadError": "We couldn't load the rulebook"
   },
   "landing": {
     "heroBody": "SALEEM checks your ad or post before you publish and tells you where the problem is, to the second — why it matters, and how to fix it.",
@@ -1380,67 +1327,6 @@
       "personal_all": "Every authority is considered automatically"
     },
     "checklistTitle": "Reviewer checklist ({n})"
-  },
-  "rulebook2": {
-    "packsTitle": "Rule packs",
-    "packsSubtitle": "Each pack follows one regulator. Rules pending legal review run only when their preview is enabled, and their results are warnings.",
-    "rulesCount": "{n} rules",
-    "draftCount": "{n} pending review",
-    "alwaysOn": "Always on",
-    "enabled": "Enabled",
-    "disabled": "Disabled",
-    "orgTitle": "Workspace rule settings",
-    "orgPick": "Workspace",
-    "enablePack": "Enable pack",
-    "includeDrafts": "Include rules pending legal review",
-    "includeDraftsHint": "Their results show as warnings labelled “Rule pending legal review” and never block submission.",
-    "saved": "Pack settings saved.",
-    "onlyManagers": "Workspace owners and admins change these settings.",
-    "ruleDetail": "Rule details",
-    "summary": "Summary",
-    "applicability": "When it applies",
-    "applicabilityAny": "Applies to every ad",
-    "checkKind": "How it is checked",
-    "checkKindOpt": {
-      "deterministic": "Fixed rules",
-      "llm": "AI model",
-      "hybrid": "Fixed rules and model",
-      "workflow": "Organisational step, not checked in content"
-    },
-    "deterministicKey": "Fixed check key",
-    "modelInstruction": "Model instruction",
-    "source": "Source",
-    "reviewState": "Review state",
-    "state": {
-      "draft": "Draft",
-      "legal_review": "In legal review",
-      "active": "Active",
-      "archived": "Archived"
-    },
-    "triggers": "Checked when the content has",
-    "app": {
-      "sectors": "Sectors",
-      "regulators": "Regulators",
-      "product_types": "Product types",
-      "communication_types": "Communication types",
-      "channels": "Channels",
-      "distribution": "Distribution",
-      "audiences_exclude": "Not for audience",
-      "requires_product": "Needs a product",
-      "any_of": "Any of"
-    },
-    "changeState": "Change review state",
-    "reason": "Reason for the change",
-    "officialText": "Official Arabic text (from the official source)",
-    "reviewer": "Legal reviewer's name and capacity",
-    "activationGuard": "A regulatory rule can be activated only with its official text and the legal reviewer's name and capacity.",
-    "stateSaved": "Rule state saved.",
-    "errors": {
-      "activation_requires_review": "Enter the official text and the legal reviewer before activating.",
-      "reason_required": "Enter the reason for the change.",
-      "pack_always_enabled": "This pack is always on.",
-      "forbidden": "You don't have permission to do this."
-    }
   },
   "review": {
     "awaitingAssignment": "Waiting for a compliance lead or admin to assign this case to you.",

@@ -95,7 +95,10 @@ export function extractTexts(
   };
   add("caption", sub.caption ?? "", null, null);
   if (sub.kind === "text") add("caption", sub.text_content ?? "", null, null);
-  for (const s of segments) add("speech", s.text, s.start, s.end);
+  for (const s of segments) {
+    add("speech", s.text, s.start, s.end);
+    if (s.uncertain && out.at(-1)?.text === s.text.trim()) out.at(-1)!.uncertain = true;
+  }
   for (const o of onScreen) add("on_screen_text", o.text, o.t, o.t + 1);
   for (const p of pdfPages) {
     const clean = p.text.trim();

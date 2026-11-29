@@ -28,6 +28,8 @@ export interface TranscriptSegment {
   start: number;
   end: number;
   text: string;
+  /** The transcriber was unsure of these words (Gemini flag, or low Whisper confidence): never confirmed evidence. */
+  uncertain?: boolean;
 }
 
 /** Text read from a frame (on-screen captions, overlays, packaging). */
@@ -82,6 +84,8 @@ export interface TokenUsage {
   input_tokens: number;
   output_tokens: number;
   cached_input_tokens?: number;
+  /** Thinking/reasoning tokens, already included in output_tokens (which is what providers bill). */
+  thinking_tokens?: number;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -89,10 +93,12 @@ export interface TokenUsage {
 // ---------------------------------------------------------------------------------------------
 
 export type FindingType = "confirmed_mismatch" | "potential_risk" | "missing_required" | "needs_evidence" | "unable_to_verify";
-export type RuleOutcome = "passed" | "failed" | "not_applicable" | "unable_to_verify";
+export type RuleOutcome = "passed" | "failed" | "not_applicable" | "unable_to_verify" | "not_evaluated" | "needs_human_review";
 export type Modality = "speech" | "on_screen_text" | "caption" | "visual" | "pdf_text" | "metadata";
 export type CheckKind = "deterministic" | "llm" | "hybrid" | "workflow";
-export type ReviewState = "draft" | "legal_review" | "active" | "archived";
+export type ReviewState = "draft" | "legal_review" | "advisory" | "active" | "archived";
+/** C2: how a model finding's evidence was checked against the advertisement (pipeline/grounding.ts). */
+export type EvidenceStatus = "verified" | "unverified" | "model_visual" | "not_applicable";
 
 /** rules.applicability — all present keys must match (AND); a missing key or ["*"] means any. */
 export interface Applicability {
@@ -143,6 +149,9 @@ export interface RuleRow {
   content_triggers: string[];
   llm_instructions: string;
   review_state: ReviewState;
+  /** C3 inputs of the effective status (rules/status.ts); absent on synthetic rows (internal policies, tests). */
+  is_active?: boolean;
+  legal_status?: string | null;
   /** Phase 8 (CSV v0.1 rules): how the rule is checked. content = from the ad; document = needs a document, never a
    * violation from the ad alone; workflow = SALEEM records or a reviewer checklist item, never a model guess;
    * hybrid = content signal plus an evidence request, capped at potential risk. Absent on older rules. */
@@ -201,6 +210,8 @@ export interface ExtractedText {
   t_end: number | null;
   frame_ref?: string | null;
   page?: number | null;
+  /** Speech the transcriber was unsure of. */
+  uncertain?: boolean;
 }
 
 export interface FindingEvidence {
@@ -227,4 +238,8 @@ export interface DraftFinding {
   suggested_fix_en?: string;
   /** Extra citation data, e.g. the approved and stated values of a confirmed mismatch. */
   values?: Record<string, unknown>;
+  /** Set by evidence grounding for model findings (C2). */
+  evidence_status?: EvidenceStatus;
+  /** Why this finding cannot stand on its own (unverified quote, uncertain speech, unverified legal reference). */
+  review_reason?: "evidence_unverified" | "speech_uncertain" | "citation_unverified";
 }

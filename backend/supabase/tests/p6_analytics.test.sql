@@ -10,6 +10,8 @@ select plan(1);
 insert into auth.users (id, email) values ('1b000000-0000-0000-0000-000000000001', 'ow@an.test'), ('1b000000-0000-0000-0000-000000000002', 'rv@an.test'),
   ('1b000000-0000-0000-0000-000000000005', 'cr@an.test');
 insert into public.organizations (id, name, created_by) values ('2b000000-0000-0000-0000-000000000001', 'An Bank', '1b000000-0000-0000-0000-000000000001');
+-- C4: API keys, webhooks and analytics need the business plan (a new org starts on a team trial).
+update public.subscriptions set plan_id = 'business', status = 'active', trial_ends_at = null, current_period_end = now() + interval '1 month' where org_id = '2b000000-0000-0000-0000-000000000001';
 insert into public.org_members (org_id, user_id, role) values
   ('2b000000-0000-0000-0000-000000000001', '1b000000-0000-0000-0000-000000000001', 'owner'),
   ('2b000000-0000-0000-0000-000000000001', '1b000000-0000-0000-0000-000000000002', 'reviewer'),

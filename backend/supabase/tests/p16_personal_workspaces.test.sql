@@ -10,6 +10,8 @@ insert into auth.users (id, email) values
   ('1e000000-0000-0000-0000-000000000003', 'owner@personal.test'), ('1e000000-0000-0000-0000-000000000004', 'rev@personal.test'),
   ('1e000000-0000-0000-0000-000000000005', 'demo-ent@personal.test'), ('1e000000-0000-0000-0000-000000000006', 'demo-ind@personal.test');
 update public.profiles set plan_id = (select id from public.plans order by monthly_checks desc limit 1) where id::text like '1e000000-%';
+-- C4: the personal user under test is on the free plan (5 analyses, 20 Ask, 3 scripts a month).
+update public.profiles set plan_id = 'free' where id = '1e000000-0000-0000-0000-000000000001';
 insert into public.organizations (id, name, created_by) values
   ('2e000000-0000-0000-0000-000000000001', 'Personal Test Org', '1e000000-0000-0000-0000-000000000003'),
   ('2e000000-0000-0000-0000-000000000002', 'Demo Sandbox', '1e000000-0000-0000-0000-000000000005');
@@ -60,11 +62,11 @@ do $$ begin
   perform pg_temp.expect_error($q$insert into public.personal_workspaces (user_id) values ('1e000000-0000-0000-0000-000000000002')$q$, 'permission denied');
   perform pg_temp.expect_error($q$select public.save_personal_preferences('x', array['FAKE'])$q$, 'code:invalid_authorities');
   perform public.save_personal_preferences('صانع', array['GMEDIA', 'SFDA']);
-  -- Personal allowances: separate, modest; generated media has no provider.
-  if (public.ai_allowance(null, 'analysis')->>'limit')::int <> 30 then raise exception 'personal analysis limit'; end if;
-  if (public.ai_allowance(null, 'ask')->>'limit')::int <> 60 then raise exception 'personal ask limit'; end if;
+  -- Personal allowances: the plan's (C4 free plan); generated media has no provider.
+  if (public.ai_allowance(null, 'analysis')->>'limit')::int <> 5 then raise exception 'personal analysis limit'; end if;
+  if (public.ai_allowance(null, 'ask')->>'limit')::int <> 20 then raise exception 'personal ask limit'; end if;
   if (public.ai_allowance(null, 'video')->>'ok')::boolean then raise exception 'no generated video'; end if;
-  if public.personal_ai_allowances()->'script'->>'limit' <> '20' then raise exception 'allowance summary'; end if;
+  if public.personal_ai_allowances()->'script'->>'limit' <> '3' then raise exception 'allowance summary'; end if;
   perform pg_temp.expect_error($q$insert into public.ai_usage (capability, provider) values ('ask', 'gemini')$q$, 'permission denied');
 end $$;
 
