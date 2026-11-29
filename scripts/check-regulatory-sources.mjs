@@ -5,6 +5,8 @@
 // Usage:
 //   node scripts/check-regulatory-sources.mjs emit-migration [--out <file.sql>] [--input <file.json> ...]
 //     (generates backend/supabase/migrations/20261130130000_v2_rule_source_data.sql from the inventory; see below)
+//   node scripts/check-regulatory-sources.mjs emit-report [--out <file.md>]
+//     (generates SALEEM_REGULATORY_SOURCE_VERIFICATION.md from the inventory and the recorded link check)
 //   node scripts/check-regulatory-sources.mjs --out <dir> [--input <file.json> ...] [--db-export <file.json> ...]
 //                                            [--concurrency 3] [--host-delay-ms 1500] [--timeout-ms 20000]
 //                                            [--max-redirects 5] [--limit N] [--dry-run]
@@ -928,7 +930,7 @@ const UNUSABLE_LINK = new Set(["bot_blocked", "broken_404", "gone_410", "soft_40
 
 /**
  * Whether the rule's displayed source_url becomes the verified URL: the researcher marked it `corrected`, or the cited
- * link is unusable / superseded and the verified URL is an official document whose article was actually read (the
+ * link is unusable / superseded / redirected and the verified URL is an official page whose article was actually read (the
  * action may be `flagged` for an unrelated reason, e.g. wording or advisory eligibility).
  */
 export function shouldReplaceSourceUrl(r) {
@@ -936,7 +938,7 @@ export function shouldReplaceSourceUrl(r) {
   if (r.action === "corrected") return true;
   return (
     r.verification === "direct_article_verified" &&
-    (UNUSABLE_LINK.has(r.link_status) || SUPERSEDED_URLS.has(r.original_url))
+    (UNUSABLE_LINK.has(r.link_status) || SUPERSEDED_URLS.has(r.original_url) || r.link_status === "redirect")
   );
 }
 
@@ -1154,12 +1156,230 @@ async function emitMigration(argv) {
   console.error(`wrote ${out} (${rows.length} rules)`);
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// emit-report: SALEEM_REGULATORY_SOURCE_VERIFICATION.md from the inventory, the latest link check
+// (docs/transformation/notes/reg-links.json) and the internal navigation results (docs/transformation/notes/reg-nav.json)
+//   node scripts/check-regulatory-sources.mjs emit-report [--out <file.md>]
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Rules the engine applies today (C3: illustrative creator rules and SALEEM's checks). */
+export const ACTIVE_CODES = new Set([
+  "MAW-01", "MAW-02", "MAW-03", "MAW-04", "CNT-01", "CNT-02", "CNT-03", "CNT-04", "CNT-05", "CNT-06", "AI-01", "COM-01",
+  "SYS-INJECTION", "SYS-CLAIMS", "SYS-DISCLAIMERS",
+]);
+const RELEVANCE = {
+  direct_article_verified: "Article verified in the official text",
+  official_document_article_unconfirmed: "Official document; article not confirmed",
+  official_source_verified: "Official source verified",
+  relevant_incomplete: "Relevant, incomplete",
+  source_mismatch: "Source mismatch",
+  source_unavailable: "Source unavailable",
+  manual_review_required: "Manual review required",
+  outdated_superseded: "Outdated / superseded",
+  broken_link: "Broken link",
+  internal_system_check: "Internal SALEEM check (no regulation)",
+};
+
+function shortUrl(u) {
+  if (!u) return "—";
+  try {
+    const x = new URL(u);
+    let last = decodeURIComponent(x.pathname.split("/").filter(Boolean).pop() || "");
+    if (last.length > 34) last = `${last.slice(0, 31)}…`;
+    const label = `${x.host}${last ? `/…/${last}` : ""}`.replace(/\|/g, "\\|").replace(/[[\]]/g, "");
+    return `[${label}](${u.replace(/\)/g, "%29").replace(/ /g, "%20")})`;
+  } catch {
+    return u;
+  }
+}
+const cell = (v) => (v == null || v === "" ? "—" : String(v).replace(/\|/g, "\\|").replace(/\r?\n/g, " "));
+
+export function renderReport({ batches, links, nav, generatedOn }) {
+  const rows = batches.flatMap(({ batch, rows }) => rows.map((r) => ({ ...r, batch })));
+  const linkBy = new Map(links.map((l) => [l.url, l]));
+  const inventoryUrls = new Set(rows.flatMap((r) => [r.original_url, r.verified_url]).filter(Boolean));
+  const byStatus = (s) => links.filter((l) => l.link_status === s).length;
+  const replaced = rows.filter((r) => shouldReplaceSourceUrl(r));
+  const withdrawn = rows.filter((r) => ADVISORY_WITHDRAWN[r.code]);
+  const art86 = new Set(["SAMA-ADV-03-1", "SAMA-ADV-03-8", "SAMA-ADV-05-1"]);
+  const incorrect = rows.filter(
+    (r) =>
+      ["source_mismatch", "outdated_superseded", "broken_link"].includes(r.verification) ||
+      ["generic_homepage", "bot_blocked", "broken_404", "gone_410", "soft_404"].includes(r.link_status) ||
+      SUPERSEDED_URLS.has(r.original_url),
+  );
+  const count = (f) => rows.filter(f).length;
+  const advisoryNow = rows.filter((r) => r.batch === "financial" && r.advisory_eligible).length;
+  const T = [
+    ["Rules inspected", rows.length, batches.map((b) => `${b.batch} ${b.rows.length}`).join(", ")],
+    ["Unique URLs in the inventory (cited + verified)", inventoryUrls.size, ""],
+    ["Unique URLs link-checked (inventory + live rulebook + source table)", links.length, `checked ${generatedOn}`],
+    ["Working (HTTP 200, no redirect)", byStatus("ok"), "a working link is not proof of relevance"],
+    ["Working after redirect", byStatus("redirect"), "same document after the redirect"],
+    ["Working in browsers, incomplete TLS chain for Node", byStatus("tls_error"), "mc.gov.sa omits its intermediate certificate"],
+    [
+      "Broken (404 / 410 / DNS / soft 404)",
+      byStatus("broken_404") + byStatus("gone_410") + byStatus("dns_failure") + byStatus("soft_404"),
+      "",
+    ],
+    ["Generic homepages", byStatus("generic_homepage"), ""],
+    ["Bot-blocked (WAF)", byStatus("bot_blocked"), "not broken; replaced where the same text is on a reachable official page"],
+    ["Forbidden (403)", byStatus("forbidden_403"), ""],
+    ["Timeout from this network", byStatus("timeout"), "laws.boe.gov.sa; the same law was read on another official copy"],
+    ["Rules with an incorrect, unusable or outdated citation", incorrect.length, "homepage, WAF page, superseded file, mismatch"],
+    ["Rules whose displayed link was corrected or made precise", replaced.length, "original kept in source_original_url and the history"],
+    [
+      "… of which the cited link worked and now points to the exact section",
+      replaced.filter((r) => !incorrect.includes(r)).length,
+      "e.g. SAMA Rulebook node/1715 (whole document) → node/1727 (articles)",
+    ],
+    ["Rules verified at article level", count((r) => r.verification === "direct_article_verified"), ""],
+    ["Rules with an official source verified (not article level)", count((r) => r.verification === "official_source_verified"), ""],
+    ["Rules partly supported (relevant, incomplete)", count((r) => r.verification === "relevant_incomplete"), ""],
+    [
+      "Unresolved (manual review / unavailable / mismatch)",
+      count((r) => ["manual_review_required", "source_unavailable", "source_mismatch", "broken_link"].includes(r.verification)),
+      "",
+    ],
+    ["Internal SALEEM checks (no regulation)", count((r) => r.verification === "internal_system_check"), ""],
+    [
+      "Need legal review (flagged: wording, scope, exceptions, applicability)",
+      count((r) => r.action === "flagged"),
+      "every rule still has legal_review = pending",
+    ],
+    [
+      "Advisory-eligible (proposal)",
+      count((r) => r.advisory_eligible),
+      `financial ${advisoryNow} (the advisory tier after D246), general ${count((r) => r.batch === "general" && r.advisory_eligible)} (proposal only, not applied)`,
+    ],
+    ["Advisory rules withdrawn (D246)", withdrawn.length, "advisory → draft"],
+    ["Must stay inactive (not applied, not advisory-eligible)", count((r) => !ACTIVE_CODES.has(r.code) && !r.advisory_eligible), "until legal review"],
+  ];
+  const navRows = (nav || []).map((n) => `| ${cell(n.check)} | ${cell(n.context)} | ${cell(n.result)} | ${cell(n.notes)} |`);
+  const table = [...rows]
+    .sort((a, b) => a.authority.localeCompare(b.authority) || a.code.localeCompare(b.code, "en", { numeric: true }))
+    .map((r) => {
+      const page = r.document_page ? `p. ${r.document_page}` : "";
+      const art = [r.article_ref, page].filter(Boolean).join(" · ");
+      const fresh = linkBy.get(r.original_url);
+      const ls =
+        fresh && fresh.link_status !== r.link_status && r.link_status !== "not_checked"
+          ? `${r.link_status} (recheck ${generatedOn}: ${fresh.link_status})`
+          : r.link_status;
+      const legal = r.action === "flagged" ? "pending · flagged for legal review" : "pending";
+      const act = [
+        r.action,
+        shouldReplaceSourceUrl(r) ? "link corrected" : null,
+        ADVISORY_WITHDRAWN[r.code] ? "advisory withdrawn (D246)" : null,
+        art86.has(r.code) ? "Art. 86 citation superseded → Art. 90" : null,
+        r.advisory_eligible ? "advisory-eligible" : null,
+      ]
+        .filter(Boolean)
+        .join("; ");
+      return `| ${cell(r.code)} | ${cell(r.authority)} | ${cell(r.title_ar)} | ${shortUrl(r.original_url)} | ${shortUrl(r.verified_url)} | ${cell(art)} | ${cell(ls)} | ${cell(RELEVANCE[r.verification] || r.verification)} | ${legal} | ${cell(act)} |`;
+    });
+  return `# SALEEM regulatory source verification
+
+Generated ${generatedOn} by \`node scripts/check-regulatory-sources.mjs emit-report\` from \`docs/transformation/regsrc/*.json\`
+(REG: 137 general rules; REG-FIN: 101 SAMA/CMA rules), the link check \`docs/transformation/notes/reg-links.json\` and the
+internal navigation results \`docs/transformation/notes/reg-nav.json\`. Do not edit by hand.
+
+**What this is.** Every rule of the published rulebook (draft, advisory, archived and system rules included) was traced
+to the official source it cites; the source was opened and read where reachable; the article, page and a short quote
+were recorded only when actually read. **What this is not.** Source verification is not a legal review and changes no
+rule's status: nothing was activated or promoted. The only status changes are the nine D246 advisory withdrawals
+(advisory → draft), which tighten.
+
+The data is applied by migration \`20261130130000_v2_rule_source_data.sql\` (generated from the same inventory) into the
+columns of \`20261130100000_v2_rule_source_verification.sql\`, with an append-only history (\`rule_source_verifications\`),
+so later verifications never rewrite what an earlier report showed. The Rules page shows each rule's official reference
+with its article, page and verification state.
+
+## Totals
+
+| Measure | Count | Note |
+|---|---|---|
+${T.map(([a, b, c]) => `| ${a} | ${b} | ${c} |`).join("\n")}
+
+## Main findings
+
+- **SAMA advertising rules**: the cited \`www.sama.gov.sa\` PDF answers HTTP 200 with a WAF block page (bot-blocked, not
+  broken). The same rules are on the SAMA Rulebook (\`rulebook.sama.gov.sa/ar/node/1727\`, «نافذ», version 1, circular
+  44064343 of 2023-03-05); the 33 \`sa:SAMA\` rules and the source row now point there.
+- **CMA**: the cited PDF works but is the **superseded** 2025-09-01 text. CMA's regulations page links the version amended
+  on 2026-01-07 (Board resolution 2-3-2026); all 37 CMA rules now cite it, with that version and date. New **Article
+  33(g)** (a robo-adviser must show its portfolio performance record since inception and comply with Annex 5-1) has **no
+  rule**: a coverage gap for legal review.
+- **Finance companies**: the extra citation \`sama-fc-impl-art86\` (2013 implementing regulation, «غير ساري») is marked
+  superseded; SAMA-ADV-03-1, 03-8 and 05-1 now cite Article 90 of the current regulation 179/م ش ت
+  (\`rulebook.sama.gov.sa/ar/node/10698\`), which REG-FIN read (Art. 90 refers to the advertising rules). The history keeps
+  the old citation.
+- **D246**: SA-BANK-022, SAMA-ADV-05-2, SAMA-ADV-05-8, SAMA-ADV-09, SAMA-ADV-10, SAMA-ADV-13, CMA-CMI-35-RETAIL, SA-CMA-008 and
+  SA-CMA-015 cannot be judged from the advertisement alone; they leave the advisory tier (back to draft, their state before
+  20261129130000), with a \`change_reason\` and a history row. 36 stay advisory.
+- **Wording mismatches** (flagged, not rewritten): SAMA-ADV-03-5 and 03-8 add «matches approved data»; SAMA-ADV-05-3 reverses
+  the 3-9/5-3 relationship; CMA Annex 5-1 items 6-19 apply only to prepared ads for specific securities (a condition not in
+  the rule text); SA-FOOD-016 omits the FAQ 12 exemption for audio and live video; SA-GEN-003 omits the e-shop
+  authentication exception; SA-DEV-004 item 29 reads the opposite of the rule; SA-TR-004 adds the licence category.
+- **Duplicates**: the 33 \`SA-BANK-*\` and 12 \`SA-CMA-*\` drafts duplicate SAMA-ADV / CMA-CMI rules (\`possible_duplicate_of\`).
+- **Creator content controls** (CNT-01, CNT-02, CNT-04): no official instrument was found for children in daily content,
+  domestic workers or showing off wealth; they cite the GMedia homepage and stay «manual review required». CNT-03/05/06
+  map to Audiovisual Media Law Art. 5 paragraphs (partial). MAW-01 and MAW-03 rest on GMedia's **draft** controls
+  (Istitlaa consultation), not a final instrument.
+- **SDAIA (AI-01)**: the AI Principles in Media and the Deepfakes Guidelines are guidance, not binding law.
+- **laws.boe.gov.sa** timed out from this network (three attempts by the researchers, again on ${generatedOn}); the same
+  E-Commerce Law and Audiovisual Media Law were read on other official copies (MISA, GMedia). The BOE links were kept, not
+  marked broken.
+- **mc.gov.sa** serves an incomplete certificate chain (browsers complete it, Node does not); its pages were read during
+  the research and stay \`ok\` in the inventory.
+- **sama-adv-circular-2023** (a source row, no rule cites it directly): \`rulebook.sama.gov.sa/en/node/10258/revisions/…\`
+  answers 403 (a CMS «Access denied»); the rules cite node/1715 and node/1727 instead.
+
+## Internal navigation tests
+
+| Check | Context | Result | Notes |
+|---|---|---|---|
+${navRows.join("\n") || "| — | — | not run | — |"}
+
+## Every rule
+
+| Rule Code | Authority | Rule Title | Original URL | Verified URL | Article/Page | Link Status | Source Relevance | Legal Review Status | Action Taken |
+|---|---|---|---|---|---|---|---|---|---|
+${table.join("\n")}
+`;
+}
+
+async function emitReport(argv) {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  let out = path.join(root, "SALEEM_REGULATORY_SOURCE_VERIFICATION.md");
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === "--out") out = argv[++i];
+    else throw new Error(`unknown argument ${argv[i]}`);
+  }
+  const dir = path.join(root, "docs/transformation/regsrc");
+  const batches = fs
+    .readdirSync(dir)
+    .filter((x) => x.endsWith(".json"))
+    .sort()
+    .map((f) => ({ batch: path.basename(f, ".json"), rows: JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")) }));
+  const notes = path.join(root, "docs/transformation/notes");
+  const links = JSON.parse(fs.readFileSync(path.join(notes, "reg-links.json"), "utf8"));
+  const navFile = path.join(notes, "reg-nav.json");
+  const nav = fs.existsSync(navFile) ? JSON.parse(fs.readFileSync(navFile, "utf8")) : [];
+  fs.writeFileSync(out, renderReport({ batches, links, nav, generatedOn: VERIFIED_ON }));
+  console.error(`wrote ${out}`);
+}
+
 const invokedDirectly =
   process.argv[1] &&
   import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
 if (invokedDirectly) {
   const run =
-    process.argv[2] === "emit-migration" ? emitMigration(process.argv.slice(3)) : main();
+    process.argv[2] === "emit-migration"
+      ? emitMigration(process.argv.slice(3))
+      : process.argv[2] === "emit-report"
+        ? emitReport(process.argv.slice(3))
+        : main();
   run.catch((e) => {
     console.error(e);
     process.exit(1);

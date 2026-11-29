@@ -263,3 +263,76 @@ describe("refinements from the first real run", () => {
     ).toBe("soft_404");
   });
 });
+
+describe("data migration and report generation", () => {
+  const base = {
+    code: "X-1",
+    authority: "CMA",
+    title_ar: "ع",
+    original_url: "https://cma.gov.sa/RulesRegulations/Regulations/Documents/the_Capital_Market_Institutions_Regulations_ar.pdf",
+    verified_url: "https://cma.gov.sa/RulesRegulations/Regulations/Documents/the_Capital_Market_Institutions_Regulations-ar.pdf",
+    source_title: null,
+    article_ref: "33(a)",
+    document_page: 40,
+    effective_date: null,
+    link_status: "ok",
+    verification: "direct_article_verified",
+    legal_review: "pending",
+    evidence: "e",
+    notes: null,
+    action: "flagged",
+    advisory_eligible: false,
+  };
+
+  it("replaces the displayed link only for corrected, unusable, superseded or redirected citations read at article level", () => {
+    expect(lc.shouldReplaceSourceUrl(base)).toBe(true); // superseded CMA file, flagged for wording
+    expect(lc.shouldReplaceSourceUrl({ ...base, original_url: "https://a.gov.sa/x" })).toBe(false);
+    expect(
+      lc.shouldReplaceSourceUrl({ ...base, original_url: "https://a.gov.sa/x", link_status: "bot_blocked" }),
+    ).toBe(true);
+    expect(
+      lc.shouldReplaceSourceUrl({
+        ...base,
+        original_url: "https://a.gov.sa/x",
+        link_status: "bot_blocked",
+        verification: "relevant_incomplete",
+      }),
+    ).toBe(false);
+    expect(lc.shouldReplaceSourceUrl({ ...base, action: "corrected", verification: "relevant_incomplete" })).toBe(true);
+    expect(lc.shouldReplaceSourceUrl({ ...base, verified_url: null, action: "corrected" })).toBe(false);
+  });
+
+  it("validates inventory rows and refuses invented states", () => {
+    const rows = lc.buildMigrationRows([{ batch: "financial", rows: [base] }]);
+    expect(rows[0]).toMatchObject({ code: "X-1", replace_source_url: true, source_date: "2026-01-07" });
+    expect(() => lc.buildMigrationRows([{ batch: "b", rows: [{ ...base, verification: "approved" }] }])).toThrow(
+      /bad verification/,
+    );
+    expect(() => lc.buildMigrationRows([{ batch: "b", rows: [base, base] }])).toThrow(/duplicate/);
+    expect(() => lc.buildMigrationRows([{ batch: "b", rows: [{ ...base, document_page: 0 }] }])).toThrow(/bad page/);
+  });
+
+  it("renders the migration with the D246 withdrawals and never activates anything", () => {
+    const sql = lc.renderDataMigration(lc.buildMigrationRows([{ batch: "financial", rows: [base] }]), ["x.json"]);
+    expect(sql).toContain("review_state = 'draft'");
+    expect(sql).not.toMatch(/review_state\s*=\s*'(active|advisory)'\s*,/);
+    expect(sql).not.toMatch(/legally_reviewed/);
+    for (const code of Object.keys(lc.ADVISORY_WITHDRAWN)) expect(sql).toContain(code);
+  });
+
+  it("renders the report with every rule and the required columns", () => {
+    const md = lc.renderReport({
+      batches: [{ batch: "financial", rows: [base, { ...base, code: "X-2", action: "kept", advisory_eligible: true }] }],
+      links: [{ url: base.original_url, link_status: "ok" }],
+      nav: [{ check: "deep link", context: "public", result: "pass", notes: "" }],
+      generatedOn: "2026-11-29",
+    });
+    expect(md).toContain(
+      "| Rule Code | Authority | Rule Title | Original URL | Verified URL | Article/Page | Link Status | Source Relevance | Legal Review Status | Action Taken |",
+    );
+    expect(md).toMatch(/\| X-1 \| CMA \|/);
+    expect(md).toMatch(/\| X-2 \| CMA \|/);
+    expect(md).toContain("| Rules inspected | 2 |");
+    expect(md).toContain("33(a) · p. 40");
+  });
+});

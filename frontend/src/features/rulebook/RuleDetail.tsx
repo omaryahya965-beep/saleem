@@ -306,9 +306,14 @@ function OfficialReference({ rule }: { rule: RuleView }) {
   const { t, formatDate } = useI18n();
   const label = useLabels();
   const check = rule.sourceCheck;
-  const href = officialSourceHref({ source_verified_url: check?.verifiedUrl, source_url: rule.source?.url });
-  const title =
-    check?.documentTitle ||
+  // SALEEM's own checks cite no regulation: their stored link is the product site, never shown as an official source.
+  const internal = rule.status === "system" || check?.state === "internal_system_check";
+  const href = internal
+    ? null
+    : officialSourceHref({ source_verified_url: check?.verifiedUrl, source_url: rule.source?.url });
+  const title = internal
+    ? t("rb.srcv.internal_system_check")
+    : check?.documentTitle ||
     label.sourceTitle(rule) ||
     (href ? t("rb.detail.officialSource") : t("rb.detail.noSource"));
   const meta = [
