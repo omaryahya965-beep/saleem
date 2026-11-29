@@ -136,6 +136,7 @@ await demo("individual", ["/dashboard", "/new", "/promotions", "/archive", "/bil
 // provider (no paid AI): the report must say the speech was not transcribed in test mode, never «no speech».
 if (!process.argv.includes("--no-upload")) {
   const { ctx, page } = await newPage("upload-individual");
+  try {
   await page.goto(`${base}/login`);
   await page.locator("html[data-app-ready]").waitFor({ state: "attached" });
   await page.getByTestId("demo-audience-individual").click();
@@ -144,10 +145,16 @@ if (!process.argv.includes("--no-upload")) {
   await page.goto(`${base}/new`);
   await page.locator("html[data-app-ready]").waitFor({ state: "attached" });
   await page.locator('input[type="file"]').first().setInputFiles(path.resolve("backend/tests/fixtures/synthetic/slimming-tea-ar.webm"));
+  await page.waitForTimeout(6000); // browser extraction of frames/audio
   const next = page.locator("[data-testid=wizard-next]:visible");
   await next.click({ timeout: 60000 });
-  await page.getByRole("checkbox", { name: /سناب|Snapchat/ }).first().check();
+  // Step 2: the individual's usual channel is preselected (chips); choose Snapchat only if the step asks for one.
+  await page.getByText(/أين سي|Where will/).first().waitFor({ timeout: 30000 });
   await next.click();
+  if (!(await page.getByTestId("review-summary").waitFor({ timeout: 4000 }).then(() => true, () => false))) {
+    await page.getByRole("button", { name: /سناب|Snapchat/ }).or(page.getByRole("checkbox", { name: /سناب|Snapchat/ })).first().click();
+    await next.click();
+  }
   await page.getByTestId("review-summary").waitFor({ timeout: 30000 });
   await page.getByRole("checkbox").last().check();
   await page.locator("[data-testid=start-analysis]:visible").first().click();
@@ -165,7 +172,11 @@ if (!process.argv.includes("--no-upload")) {
   } else errors.push("upload: report has no video element");
   const text = await page.locator("main").innerText().catch(() => "");
   console.log(`upload landed on ${landed.replace(base, "")}; test-mode note: ${/test mode|وضع الاختبار|الاختبار/.test(text) ? "yes" : "NO"}; «لا يوجد كلام»: ${text.includes("لا يوجد كلام") ? "PRESENT (bug)" : "absent"}`);
-  await page.screenshot({ path: "D:\\saleem-shots\\qa3\\csp-upload-report.png", fullPage: false }).catch(() => {});
+  await page.screenshot({ path: "D:/saleem-shots/qa3/csp-upload-report.png", fullPage: false }).catch(() => {});
+  } catch (e) {
+    errors.push(`upload: ${String(e.message ?? e).split("\n")[0]} at ${page.url()}`);
+    await page.screenshot({ path: "D:/saleem-shots/qa3/csp-upload-fail.png", fullPage: true }).catch(() => {});
+  }
   await ctx.close();
 }
 

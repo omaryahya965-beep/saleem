@@ -102,3 +102,21 @@ Results (each line written right after its run):
   INFO (by design, v2_subscriptions §6): an individual demo may simulate checkout to Pro (40 → 120 checks/month);
   bounded by the daily demo AI cap (`DEMO_AI_DAILY_LIMIT=30` on the iso stack) and reset to Creator daily. Note for
   production: the simulated checkout lets any account take paid allowances for free until a payment provider exists.
+- **6. CSP** (`QA_DIST=D:\saleem-shots\qa3\dist-iso isolated-stack run -- node scripts/qa-csp-check.mjs 4184`; build
+  served like Vercel with the header on every HTML response, `*.supabase.co` mapped to the iso API origin):
+  **61 page loads, 0 CSP violations, 0 other console errors**. Covered: public pages in ar + en (home, individuals,
+  business, pricing, sample with video playback, rules + `/rules/COM-01`, login, `login?demo=individual`, signup,
+  `signup?plan=`, legal, demo report `/checks/d000…01`, log with QR, verify, invalid share); owner via the demo
+  login UI (dashboard, promotions, new, queue, rules, roles, features, billing + `?plan=business`, pricing,
+  settings, ask, company rules, analytics, audit, demo report); individual (dashboard, new, promotions, archive,
+  billing + `?plan=creator`, studio, ask, settings, rules); **new this session: a real video upload through /new**
+  (browser frame/audio extraction, storage upload, analysis) and its report with the video played and seeked.
+  That test-mode video report shows «يستحق مراجعة قبل النشر» (review) with coverage «مكتمل جزئياً» and the
+  test-mode note, never «لا يوجد كلام» (D251 confirmed). Validated header (coordinator: `frontend/vercel.json`,
+  `/(.*)` headers; optionally narrow `*.supabase.co` to the project's own host):
+
+  ```
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-EHgHX/bAyQbxa3aAD+/RWhdqenH8YvGwXcHHeI79Ass=' 'sha256-T7f+i28iYEPEKmrkS4vFqaL+sWYHmIizuNL5glTknwc=' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co; media-src 'self' blob: https://*.supabase.co; font-src 'self' data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://huggingface.co https://*.huggingface.co https://*.hf.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  ```
+  The two hashes are the inline language-boot script of `index.html`/`spa.html` (LF and CRLF checkouts); any edit
+  of that script needs new hashes (the check reports it as a violation).
