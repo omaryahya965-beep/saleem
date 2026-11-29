@@ -1,0 +1,186 @@
+{
+  "base": "http://localhost:4301",
+  "runs": 3,
+  "at": "2026-11-29T11:25:38.821Z",
+  "pages": {
+    "/": {
+      "ttfb_ms": 11,
+      "dcl_ms": 104,
+      "lcp_ms": 488,
+      "cls": 0.0401,
+      "settled_ms": 506,
+      "js_kb": 769,
+      "requests": 75,
+      "api_requests": 0,
+      "duplicate_api_requests": 0
+    },
+    "/rules": {
+      "ttfb_ms": 10,
+      "dcl_ms": 103,
+      "lcp_ms": 380,
+      "cls": 0.0138,
+      "settled_ms": 456,
+      "js_kb": 675,
+      "requests": 81,
+      "api_requests": 6,
+      "duplicate_api_requests": 0
+    },
+    "/login": {
+      "ttfb_ms": 9,
+      "dcl_ms": 100,
+      "lcp_ms": 312,
+      "cls": 0.0007,
+      "settled_ms": 339,
+      "js_kb": 642,
+      "requests": 68,
+      "api_requests": 0,
+      "duplicate_api_requests": 0
+    },
+    "/pricing": {
+      "ttfb_ms": 9,
+      "dcl_ms": 96,
+      "lcp_ms": 148,
+      "cls": 0.0001,
+      "settled_ms": 170,
+      "js_kb": 611,
+      "requests": 22,
+      "api_requests": 0,
+      "duplicate_api_requests": 0
+    }
+  },
+  "journeys": {
+    "owner": {
+      "login": {
+        "login_to_url_ms": 142,
+        "login_to_usable_ms": 356,
+        "api_requests": 22,
+        "duplicate_api_requests": 4
+      },
+      "nav": {
+        "nav-dashboard": {
+          "url_ms": 5032,
+          "settle_ms": 5032,
+          "api_requests": 0
+        },
+        "nav-promotions": {
+          "url_ms": 45,
+          "settle_ms": 45,
+          "api_requests": 0
+        },
+        "nav-new": {
+          "url_ms": 75,
+          "settle_ms": 162,
+          "api_requests": 23
+        },
+        "nav-queue": {
+          "url_ms": 34,
+          "settle_ms": 34,
+          "api_requests": 0
+        },
+        "nav-rules": {
+          "url_ms": 63,
+          "settle_ms": 259,
+          "api_requests": 22
+        },
+        "nav-companyRules": {
+          "url_ms": 30,
+          "settle_ms": 30,
+          "api_requests": 0
+        },
+        "nav-dashboard#revisit": {
+          "url_ms": null,
+          "settle_ms": 145,
+          "api_requests": 21
+        }
+      },
+      "failures": 0
+    },
+    "reviewer": {
+      "login": {
+        "login_to_url_ms": 134,
+        "login_to_usable_ms": 355,
+        "api_requests": 20,
+        "duplicate_api_requests": 4
+      },
+      "nav": {
+        "nav-dashboard": {
+          "url_ms": 5030,
+          "settle_ms": 5030,
+          "api_requests": 0
+        },
+        "nav-promotions": {
+          "url_ms": 41,
+          "settle_ms": 41,
+          "api_requests": 0
+        },
+        "nav-queue": {
+          "url_ms": 68,
+          "settle_ms": 127,
+          "api_requests": 17
+        },
+        "nav-rules": {
+          "url_ms": 37,
+          "settle_ms": 207,
+          "api_requests": 8
+        },
+        "nav-claims": {
+          "url_ms": 29,
+          "settle_ms": 29,
+          "api_requests": 0
+        },
+        "nav-disclaimers": {
+          "url_ms": 56,
+          "settle_ms": 98,
+          "api_requests": 10
+        },
+        "nav-dashboard#revisit": {
+          "url_ms": null,
+          "settle_ms": 0,
+          "api_requests": 0
+        }
+      },
+      "failures": 0
+    },
+    "individual": {
+      "login": {
+        "login_to_url_ms": 274,
+        "login_to_usable_ms": 465,
+        "api_requests": 20,
+        "duplicate_api_requests": 4
+      },
+      "nav": {
+        "nav-dashboard": {
+          "url_ms": 5030,
+          "settle_ms": 5030,
+          "api_requests": 0
+        },
+        "nav-promotions": {
+          "url_ms": 38,
+          "settle_ms": 38,
+          "api_requests": 0
+        },
+        "nav-new": {
+          "url_ms": 67,
+          "settle_ms": 123,
+          "api_requests": 11
+        },
+        "nav-rules": {
+          "url_ms": 29,
+          "settle_ms": 209,
+          "api_requests": 8
+        },
+        "nav-ask": {
+          "url_ms": 28,
+          "settle_ms": 28,
+          "api_requests": 0
+        },
+        "nav-dashboard#revisit": {
+          "url_ms": null,
+          "settle_ms": 104,
+          "api_requests": 14
+        }
+      },
+      "failures": 0
+    }
+  }
+}
