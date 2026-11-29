@@ -108,3 +108,27 @@ attempt). Keys stay in the git-ignored `backend/supabase/functions/.env`; never 
 
 Each stream keeps `docs/transformation/notes/<stream>.md` current (done, files, commits, tests run with results,
 blockers, integration needs). The coordinator updates `SALEEM_TRANSFORMATION_PROGRESS.md`.
+
+## 9. Owner UI/UX override: full redesign pass (2026-11-29, D249)
+
+The owner wants **real redesigns** (new structure, layout, journeys, hierarchy, simpler content), not restyling,
+of: the authenticated Rules page, the New Ad flow, the results page, the individual account, the organisation
+account, the login page and the pricing page (creator plan becomes **59 SAR/month**; free CTA → login/demo entry,
+paid CTAs → paid-plan flow). Fresh screenshots after implementation. Earlier "keep the layout" decisions are void.
+
+Ownership for this pass (replaces §1 where they overlap):
+
+| Stream | Owns |
+|---|---|
+| **FE** (org + shell) | `frontend/src/components/**` (app shell: sidebar, header, mobile nav, workspace/account switcher, for **both** account types), `features/{org,enterprise (except AskPage.tsx),review,roles,collab,submissions/DashboardPage.tsx,settings,admin,products,promotions,compliance-log,share,verify,legal,sample,landing,public}/**`, routes not listed below, i18n `work`, `web` |
+| **CREATOR** (individual) | `features/personal/**`, `features/fix/**`, `features/studio/**`, `features/enterprise/AskPage.tsx`, `features/archive/**`, i18n `me` |
+| **FLOW** (new ad + results) | `features/submissions/{NewCheckPage.tsx,wizard.ts}`, `routes/_app/new.tsx`, `features/reports/**` (including rule references, using REG's `lib/rules` link helpers), `routes/_app/checks*.tsx`, i18n `flow` (and `engine` for existing report strings) |
+| **ENTRY** (ex-BE: login + pricing) | `features/auth/**`, `routes/_app/{login,signup,welcome,forgot-password,reset-password}.tsx`, `features/{billing,pricing}/**`, `routes/_app/{billing,pricing}.tsx`, `lib/api/billing.ts`, i18n `billing`, migration `20261130150000_*` (price ladder), `SALEEM_BUSINESS_MODEL.md` |
+| **REG** | unchanged (rulebook, `lib/rules`, rule migrations, script, verification report) + the authenticated Rules page redesign |
+| **QA**, **PERF** | paused; resume after the redesign lands (QA no longer owns `features/reports`) |
+
+Design principles for every stream: Arabic-first RTL with correct English LTR; the existing logo, brand colours and
+design tokens (`styles.css`, `components/ui`) stay; one obvious primary action per screen; progressive disclosure
+(details collapsed, never deleted when they carry legal or evidential meaning); no fabricated numbers; no
+enterprise concepts in the creator experience; every demo persona keeps working. Shared UI primitives in
+`components/ui` are FE's: other streams compose them or keep new primitives inside their own feature folder.
