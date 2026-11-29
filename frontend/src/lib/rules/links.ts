@@ -52,7 +52,10 @@ export function ruleLinkProps(
 }
 
 /** The stable URL of a rule (`/rules/SAMA-ADV-01`, `?v=` for a historic version); null for INT-* or invalid codes. */
-export function ruleHref(code: string | null | undefined, opts: RuleLinkOptions = {}): string | null {
+export function ruleHref(
+  code: string | null | undefined,
+  opts: RuleLinkOptions = {},
+): string | null {
   const p = ruleLinkProps(code, opts);
   if (!p) return null;
   const path = `/rules/${encodeURIComponent(p.params.code)}`;

@@ -10,7 +10,12 @@ import {
 } from "@/features/rulebook/categories";
 import { toRuleViews, type RuleRowLike } from "@/features/rulebook/enrich";
 
-const row = (code: string, pack: string, review_state: string, extra: Partial<RuleRowLike> = {}): RuleRowLike =>
+const row = (
+  code: string,
+  pack: string,
+  review_state: string,
+  extra: Partial<RuleRowLike> = {},
+): RuleRowLike =>
   ({
     id: code,
     code,
@@ -89,19 +94,29 @@ describe("rules page explorer", () => {
       "SA-HAJ-001",
     ]);
     // searching finds an archived rule by its code
-    expect(filterRules(rules, { ...EMPTY_FILTER, q: "haj-001" }).map((r) => r.code)).toEqual(["SA-HAJ-001"]);
+    expect(filterRules(rules, { ...EMPTY_FILTER, q: "haj-001" }).map((r) => r.code)).toEqual([
+      "SA-HAJ-001",
+    ]);
     expect(categoryCounts(rules).get("travel")).toBeUndefined();
   });
 
   it("filters by category, organisation sector, authority and search", () => {
-    expect(filterRules(rules, { ...EMPTY_FILTER, cat: "finance" }).map((r) => r.code)).toEqual(["SAMA-ADV-01"]);
+    expect(filterRules(rules, { ...EMPTY_FILTER, cat: "finance" }).map((r) => r.code)).toEqual([
+      "SAMA-ADV-01",
+    ]);
     expect(
-      filterRules(rules, { ...EMPTY_FILTER, cat: "sector" }, { sectorAuthorities: ["SAMA", "SFDA"] }).map(
-        (r) => r.code,
-      ),
+      filterRules(
+        rules,
+        { ...EMPTY_FILTER, cat: "sector" },
+        { sectorAuthorities: ["SAMA", "SFDA"] },
+      ).map((r) => r.code),
     ).toEqual(["SAMA-ADV-01", "SA-FOOD-001"]);
-    expect(filterRules(rules, { ...EMPTY_FILTER, auth: "GMEDIA" }).map((r) => r.code)).toEqual(["MAW-01"]);
-    expect(filterRules(rules, { ...EMPTY_FILTER, q: "أفصح" }).map((r) => r.code)).toEqual(["MAW-01"]);
+    expect(filterRules(rules, { ...EMPTY_FILTER, auth: "GMEDIA" }).map((r) => r.code)).toEqual([
+      "MAW-01",
+    ]);
+    expect(filterRules(rules, { ...EMPTY_FILTER, q: "أفصح" }).map((r) => r.code)).toEqual([
+      "MAW-01",
+    ]);
     expect(
       filterRules(rules, { ...EMPTY_FILTER, q: "food" }, { labels: () => [] }).map((r) => r.code),
     ).toEqual(["SA-FOOD-001"]);
@@ -109,7 +124,11 @@ describe("rules page explorer", () => {
 
   it("gives previous and next rule in the list on screen", () => {
     const list = filterRules(rules, EMPTY_FILTER);
-    expect(neighbours(list, "MAW-01")).toMatchObject({ index: 0, prev: null, next: { code: "SYS-CLAIMS" } });
+    expect(neighbours(list, "MAW-01")).toMatchObject({
+      index: 0,
+      prev: null,
+      next: { code: "SYS-CLAIMS" },
+    });
     expect(neighbours(list, "SA-FOOD-001").next).toBeNull();
     expect(neighbours(list, "NOPE")).toMatchObject({ index: -1, prev: null, next: null });
   });

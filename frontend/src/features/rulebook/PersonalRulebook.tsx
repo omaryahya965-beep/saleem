@@ -35,7 +35,11 @@ export function PersonalRulebook({ data, detailOpen, children }: RulebookViewPro
         />
         {!data.isPending && !data.isError && <RulebookSummary totals={data.totals} />}
         {picks.length > 0 && (
-          <section aria-labelledby="rb-picks" className="flex flex-col gap-2" data-testid="rb-picks">
+          <section
+            aria-labelledby="rb-picks"
+            className="flex flex-col gap-2"
+            data-testid="rb-picks"
+          >
             <h2 id="rb-picks" className="text-sm font-semibold text-fg-muted">
               {t("rb.picks.title")}
             </h2>

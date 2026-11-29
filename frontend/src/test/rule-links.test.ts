@@ -55,7 +55,10 @@ describe("rule deep links", () => {
 
   it("opens the verified official source first, http(s) only", () => {
     expect(
-      officialSourceHref({ source_verified_url: "https://a.gov.sa/x.pdf", source_url: "https://b" }),
+      officialSourceHref({
+        source_verified_url: "https://a.gov.sa/x.pdf",
+        source_url: "https://b",
+      }),
     ).toBe("https://a.gov.sa/x.pdf");
     expect(officialSourceHref({ source_verified_url: null, source_url: "https://b.gov.sa" })).toBe(
       "https://b.gov.sa",

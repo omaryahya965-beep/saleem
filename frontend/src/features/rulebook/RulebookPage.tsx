@@ -69,7 +69,12 @@ export function RulebookPage() {
   const legacy = !params.code ? normalizeRuleCode(search.rule) : null;
   useEffect(() => {
     if (legacy)
-      void navigate({ to: "/rules/$code", params: { code: legacy }, search: { v: search.v }, replace: true });
+      void navigate({
+        to: "/rules/$code",
+        params: { code: legacy },
+        search: { v: search.v },
+        replace: true,
+      });
   }, [legacy, navigate, search.v]);
 
   const code = params.code ?? null;

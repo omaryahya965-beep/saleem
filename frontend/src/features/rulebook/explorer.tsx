@@ -51,7 +51,10 @@ export function RuleExplorer({
     const present = new Set(rules.map((r) => r.authority));
     return (AUTHORITY_ORDER as readonly string[]).filter((a) => present.has(a));
   }, [rules]);
-  const hasArchived = useMemo(() => rules.some((r) => statusGroup(r.status) === "archived"), [rules]);
+  const hasArchived = useMemo(
+    () => rules.some((r) => statusGroup(r.status) === "archived"),
+    [rules],
+  );
 
   const set = (patch: Partial<ExplorerFilter>) => {
     setShown(PAGE);
@@ -71,7 +74,12 @@ export function RuleExplorer({
       n: counts.get(c.id),
     })),
   ];
-  const groups: StatusGroup[] = ["checked", "advisory", "reference", ...(hasArchived ? (["archived"] as const) : [])];
+  const groups: StatusGroup[] = [
+    "checked",
+    "advisory",
+    "reference",
+    ...(hasArchived ? (["archived"] as const) : []),
+  ];
 
   return (
     <section className="flex flex-col gap-4" aria-label={t("rb.title")}>
@@ -111,7 +119,9 @@ export function RuleExplorer({
                   >
                     {c.label}
                     {c.n != null && (
-                      <span className={cn("tabular text-xs", on ? "text-white/80" : "text-fg-muted")}>
+                      <span
+                        className={cn("tabular text-xs", on ? "text-white/80" : "text-fg-muted")}
+                      >
                         {c.n}
                       </span>
                     )}
@@ -148,7 +158,11 @@ export function RuleExplorer({
             <label htmlFor="rb-authority" className="text-xs font-medium text-fg-muted">
               {t("rb.explore.authority")}
             </label>
-            <Select id="rb-authority" value={filter.auth} onChange={(e) => set({ auth: e.target.value })}>
+            <Select
+              id="rb-authority"
+              value={filter.auth}
+              onChange={(e) => set({ auth: e.target.value })}
+            >
               <option value="all">{t("rb.explore.allAuthorities")}</option>
               {authorities.map((a) => (
                 <option key={a} value={a}>

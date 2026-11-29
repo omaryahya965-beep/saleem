@@ -48,7 +48,12 @@ export interface ExplorerFilter {
 export const EMPTY_FILTER: ExplorerFilter = { q: "", cat: "all", auth: "all", status: "all" };
 
 /** Order inside the list: what is checked first, then advisory, then reference; by authority, then code. */
-const GROUP_ORDER: Record<StatusGroup, number> = { checked: 0, advisory: 1, reference: 2, archived: 3 };
+const GROUP_ORDER: Record<StatusGroup, number> = {
+  checked: 0,
+  advisory: 1,
+  reference: 2,
+  archived: 3,
+};
 
 export function filterRules(
   rules: RuleView[],

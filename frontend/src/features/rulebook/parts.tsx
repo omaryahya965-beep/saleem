@@ -35,7 +35,12 @@ export function useLabels() {
       },
       status: (s: EffectiveStatus) => t(statusLabelKey(s)),
       title: (r: RuleView) => (lang === "en" ? r.title.en : r.title.ar),
-      summary: (r: RuleView) => (lang === "en" ? (r.summary.en ?? r.summary.ar) : r.summary.ar),
+      /** The short explanation; null when it only repeats the title (several CSV rules do). */
+      summary: (r: RuleView) => {
+        const s = lang === "en" ? (r.summary.en ?? r.summary.ar) : r.summary.ar;
+        const title = lang === "en" ? r.title.en : r.title.ar;
+        return s && s.trim() !== title.trim() ? s : null;
+      },
       sourceTitle: (r: RuleView) =>
         r.source
           ? lang === "en"
@@ -133,7 +138,6 @@ export function StatusLegend() {
   );
 }
 
-
 /** The source verification state, kept light (an outline label; green only when the text was actually read). */
 export function SourceCheckBadge({ state }: { state: string | null | undefined }) {
   const { t } = useI18n();
@@ -148,11 +152,21 @@ export function SourceCheckBadge({ state }: { state: string | null | undefined }
 }
 
 /** One light line instead of coverage tables: what is checked, advisory and listed for reference today. */
-export function RulebookSummary({ totals, className }: { totals: RulebookData["totals"]; className?: string }) {
+export function RulebookSummary({
+  totals,
+  className,
+}: {
+  totals: RulebookData["totals"];
+  className?: string;
+}) {
   const { t } = useI18n();
   return (
     <p className={className ?? "text-sm text-fg-muted"} data-testid="coverage-summary">
-      {t("rb.summary", { checked: totals.applied, advisory: totals.advisory, reference: totals.notApplied })}
+      {t("rb.summary", {
+        checked: totals.applied,
+        advisory: totals.advisory,
+        reference: totals.notApplied,
+      })}
     </p>
   );
 }

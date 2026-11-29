@@ -20,7 +20,12 @@ import {
 import { useMemo, type ReactNode } from "react";
 import { Badge, Button, IconButton, Skeleton, toast } from "@/components/ui";
 import { useI18n, type TKey } from "@/i18n";
-import { isCompanyRuleCode, officialSourceHref, ruleLinkProps, ruleShareUrl } from "@/lib/rules/links";
+import {
+  isCompanyRuleCode,
+  officialSourceHref,
+  ruleLinkProps,
+  ruleShareUrl,
+} from "@/lib/rules/links";
 import { effectiveSeverity, isEvaluated, statusHintKey } from "@/lib/rules/status";
 import { useRuleLookup } from "./api";
 import { neighbours, statusGroup } from "./categories";
@@ -54,10 +59,7 @@ export function RuleDetail(props: RuleDetailProps) {
   const needLookup = !company && (historic || !rule);
   const lookup = useRuleLookup(code, historic ? version : undefined, needLookup);
   const looked = useMemo(
-    () =>
-      lookup.data?.rule
-        ? (toRuleViews([lookup.data.rule], packs, sources)[0] ?? null)
-        : null,
+    () => (lookup.data?.rule ? (toRuleViews([lookup.data.rule], packs, sources)[0] ?? null) : null),
     [lookup.data, packs, sources],
   );
 
@@ -67,11 +69,16 @@ export function RuleDetail(props: RuleDetailProps) {
   else if (!needLookup) shown = rule;
   else if (lookup.isLoading) body = <DetailSkeleton />;
   else if (looked) shown = looked;
-  else if (historic && rule) shown = rule; // that version is gone or not public: show today's rule
+  else if (historic && rule)
+    shown = rule; // that version is gone or not public: show today's rule
   else body = <NotFound />;
 
   return (
-    <article className="flex flex-col gap-5" data-testid="rule-detail" aria-labelledby="rule-detail-title">
+    <article
+      className="flex flex-col gap-5"
+      data-testid="rule-detail"
+      aria-labelledby="rule-detail-title"
+    >
       <DetailNav {...props} />
       {shown ? (
         <>
@@ -190,7 +197,12 @@ function DetailNav({ code, list, onClose }: RuleDetailProps) {
             <Link2 />
           </IconButton>
         )}
-        <IconButton size="sm" label={t("rb.rule.close")} className="hidden lg:inline-flex" onClick={onClose}>
+        <IconButton
+          size="sm"
+          label={t("rb.rule.close")}
+          className="hidden lg:inline-flex"
+          onClick={onClose}
+        >
           <X />
         </IconButton>
       </span>
@@ -198,7 +210,15 @@ function DetailNav({ code, list, onClose }: RuleDetailProps) {
   );
 }
 
-function Notice({ icon, tone, children }: { icon: ReactNode; tone: "neutral" | "amber"; children: ReactNode }) {
+function Notice({
+  icon,
+  tone,
+  children,
+}: {
+  icon: ReactNode;
+  tone: "neutral" | "amber";
+  children: ReactNode;
+}) {
   if (!children) return null;
   return (
     <div
@@ -241,7 +261,11 @@ function RuleBody({
             {rule.code}
           </Badge>
         </span>
-        <h2 id="rule-detail-title" className="text-xl leading-snug font-bold text-fg sm:text-2xl" dir="auto">
+        <h2
+          id="rule-detail-title"
+          className="text-xl leading-snug font-bold text-fg sm:text-2xl"
+          dir="auto"
+        >
           {label.title(rule)}
         </h2>
       </header>
@@ -261,16 +285,14 @@ function RuleBody({
         <p className="text-sm text-fg-muted">{t(statusHintKey(rule.status))}</p>
       </div>
 
-      <section className="flex flex-col gap-1.5">
-        <h3 className="text-sm font-semibold text-fg-muted">{t("rb.rule.inShort")}</h3>
-        {summary ? (
+      {summary && (
+        <section className="flex flex-col gap-1.5">
+          <h3 className="text-sm font-semibold text-fg-muted">{t("rb.rule.inShort")}</h3>
           <p className="leading-relaxed text-fg" dir="auto">
             {summary}
           </p>
-        ) : (
-          <p className="text-fg-muted">{t("rb.detail.notAvailable")}</p>
-        )}
-      </section>
+        </section>
+      )}
 
       <OfficialReference rule={rule} />
 
@@ -314,14 +336,17 @@ function OfficialReference({ rule }: { rule: RuleView }) {
   const title = internal
     ? t("rb.srcv.internal_system_check")
     : check?.documentTitle ||
-    label.sourceTitle(rule) ||
-    (href ? t("rb.detail.officialSource") : t("rb.detail.noSource"));
+      label.sourceTitle(rule) ||
+      (href ? t("rb.detail.officialSource") : t("rb.detail.noSource"));
   const meta = [
     rule.articleRef ? t("rb.rule.article", { a: rule.articleRef }) : null,
     check?.page ? t("rb.rule.page", { n: check.page }) : null,
   ].filter(Boolean) as string[];
   return (
-    <section className="flex flex-col gap-2.5 rounded-lg border border-border bg-surface p-4" data-testid="rule-reference">
+    <section
+      className="flex flex-col gap-2.5 rounded-lg border border-border bg-surface p-4"
+      data-testid="rule-reference"
+    >
       <h3 className="text-sm font-semibold text-fg-muted">{t("rb.rule.reference")}</h3>
       <p className="font-medium leading-snug text-fg" dir="auto">
         {title}
@@ -337,14 +362,22 @@ function OfficialReference({ rule }: { rule: RuleView }) {
         </p>
       )}
       <span className="flex flex-wrap items-center gap-2 text-xs text-fg-muted">
-        <SourceCheckBadge state={check?.state ?? (rule.status === "system" ? "internal_system_check" : null)} />
-        {check?.verifiedAt && <span>{t("rb.rule.verifiedOn", { d: formatDate(check.verifiedAt) })}</span>}
+        <SourceCheckBadge
+          state={check?.state ?? (rule.status === "system" ? "internal_system_check" : null)}
+        />
+        {check?.verifiedAt && (
+          <span>{t("rb.rule.verifiedOn", { d: formatDate(check.verifiedAt) })}</span>
+        )}
       </span>
       {(check?.version || check?.effectiveDate || rule.sourceDate) && (
         <p className="text-xs text-fg-muted" dir="auto">
-          {check?.version && <span className="block">{t("rb.rule.version", { v: check.version })}</span>}
+          {check?.version && (
+            <span className="block">{t("rb.rule.version", { v: check.version })}</span>
+          )}
           {check?.effectiveDate && (
-            <span className="block">{t("rb.rule.effective", { d: formatDate(check.effectiveDate) })}</span>
+            <span className="block">
+              {t("rb.rule.effective", { d: formatDate(check.effectiveDate) })}
+            </span>
           )}
           {!check?.version && rule.sourceDate && (
             <span className="block">
@@ -391,7 +424,9 @@ function ArabicText({ children }: { children: string }) {
       <span dir="rtl" lang="ar" className="block whitespace-pre-line">
         {children}
       </span>
-      {lang === "en" && <span className="mt-1 block text-xs text-fg-muted">{t("rb.detail.arabicOnly")}</span>}
+      {lang === "en" && (
+        <span className="mt-1 block text-xs text-fg-muted">{t("rb.detail.arabicOnly")}</span>
+      )}
     </>
   );
 }
@@ -443,9 +478,16 @@ function Related({ rule, all }: { rule: RuleView; all: RuleView[] }) {
     () =>
       all
         .filter(
-          (r) => r.authority === rule.authority && r.code !== rule.code && statusGroup(r.status) !== "archived",
+          (r) =>
+            r.authority === rule.authority &&
+            r.code !== rule.code &&
+            statusGroup(r.status) !== "archived",
         )
-        .sort((a, b) => Number(statusGroup(a.status) !== "checked") - Number(statusGroup(b.status) !== "checked"))
+        .sort(
+          (a, b) =>
+            Number(statusGroup(a.status) !== "checked") -
+            Number(statusGroup(b.status) !== "checked"),
+        )
         .slice(0, 4),
     [all, rule],
   );
@@ -493,7 +535,10 @@ function DetailSkeleton() {
 function NotFound() {
   const { t } = useI18n();
   return (
-    <div className="flex flex-col items-start gap-3 rounded-lg border border-border bg-surface p-5" data-testid="rule-not-found">
+    <div
+      className="flex flex-col items-start gap-3 rounded-lg border border-border bg-surface p-5"
+      data-testid="rule-not-found"
+    >
       <SearchX aria-hidden="true" className="size-6 text-fg-muted" />
       <h2 id="rule-detail-title" className="text-lg font-bold text-fg">
         {t("rb.rule.notFoundTitle")}
@@ -509,7 +554,10 @@ function NotFound() {
 function CompanyRuleNotice({ canOpen }: { canOpen: boolean }) {
   const { t } = useI18n();
   return (
-    <div className="flex flex-col items-start gap-3 rounded-lg border border-border bg-surface p-5" data-testid="rule-company">
+    <div
+      className="flex flex-col items-start gap-3 rounded-lg border border-border bg-surface p-5"
+      data-testid="rule-company"
+    >
       <Lock aria-hidden="true" className="size-6 text-fg-muted" />
       <h2 id="rule-detail-title" className="text-lg font-bold text-fg">
         {t("rb.rule.companyTitle")}

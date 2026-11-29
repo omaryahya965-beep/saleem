@@ -19,7 +19,11 @@ export interface VersionInfo {
  * The rule as a given rulebook version holds it (a historic report's `?v=`), or, without a version, its most recent
  * row in any public version (an archived/removed rule). Never queried for company (INT-*) codes.
  */
-export function useRuleLookup(code: string | undefined, version: string | undefined, enabled: boolean) {
+export function useRuleLookup(
+  code: string | undefined,
+  version: string | undefined,
+  enabled: boolean,
+) {
   const c = normalizeRuleCode(code);
   const v = normalizeVersionId(version);
   return useQuery({
@@ -47,7 +51,12 @@ export function useRuleLookup(code: string | undefined, version: string | undefi
       return {
         rule,
         version: pick
-          ? { id: pick.id, version_label: pick.version_label, status: pick.status, is_active: pick.is_active }
+          ? {
+              id: pick.id,
+              version_label: pick.version_label,
+              status: pick.status,
+              is_active: pick.is_active,
+            }
           : null,
       };
     },

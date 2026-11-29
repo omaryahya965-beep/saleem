@@ -22,7 +22,9 @@ export function PublicRulebook({ data, detailOpen, children }: RulebookViewProps
             {t("rb.title")}
           </h1>
           <p className="max-w-2xl text-base text-muted sm:text-lg">{t("rb.lead.public")}</p>
-          {!data.isPending && !data.isError && <RulebookSummary totals={data.totals} className="text-sm text-muted" />}
+          {!data.isPending && !data.isError && (
+            <RulebookSummary totals={data.totals} className="text-sm text-muted" />
+          )}
         </Page>
       </header>
       <Page className="flex flex-col gap-8">
@@ -33,7 +35,8 @@ export function PublicRulebook({ data, detailOpen, children }: RulebookViewProps
             <p className="flex items-start gap-2.5 text-muted">
               <Info aria-hidden="true" className="mt-0.5 size-4.5 shrink-0 text-gold-deep" />
               <span>
-                <span className="font-semibold text-forest">{t("rb.notice.title")}.</span> {t("rb.notice.body")}
+                <span className="font-semibold text-forest">{t("rb.notice.title")}.</span>{" "}
+                {t("rb.notice.body")}
               </span>
             </p>
             <Link

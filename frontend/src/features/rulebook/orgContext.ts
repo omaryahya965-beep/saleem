@@ -56,7 +56,10 @@ export function useOrgRulebookContext(active: boolean) {
     companyRulesOn: flags["internal_rules"] === true,
     seeCompanyRules: active && canSeePage("companyRules", access),
     canEnableCompanyRules:
-      active && !flags["internal_rules"] && can(picker.role, "manage_settings") && canSeePage("features", access),
+      active &&
+      !flags["internal_rules"] &&
+      can(picker.role, "manage_settings") &&
+      canSeePage("features", access),
     canCheck: active && canSeePage("new", access),
     canEditSector: active && can(picker.role, "manage_settings"),
   };
