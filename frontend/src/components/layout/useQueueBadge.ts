@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import type { OrgRole } from "@/lib/permissions";
 
-const OPEN = ["pending_review", "in_review", "escalated"];
+const OPEN = ["pending_review", "in_review", "escalated"] as const;
 
 export function useQueueBadge(orgId: string | null, role: OrgRole | null, userId: string | null) {
   const kind =
