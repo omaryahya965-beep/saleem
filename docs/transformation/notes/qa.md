@@ -46,3 +46,14 @@ Results (each line written right after its run):
   CTA → `/billing?plan=` summary, free → `/dashboard`, `/login?plan=` and `/signup?plan=` → order summary; demo owner
   Team CTA → summary with the seat block (demo org exceeds 5 seats, correct); individual on a business plan →
   mismatch notice. No HTTP ≥ 400 / page errors. Screens in `qa3\pricing`.
+- **3. Rule deep links** (`isolated-stack run -- node scripts/qa-deep-links.mjs http://127.0.0.1:4183`): **14/14 ✓**
+  (first run 12/14: the two INT failures were my probe matching a 1-character test-rule title «x»; it now picks an
+  INT rule with real text). Direct load of `/rules/AI-01`, `/rules/SA-DRUG-002`, `/rules/SYS-INJECTION` shows exactly
+  that rule (code + title, URL unchanged) as visitor, individual, owner, reviewer and external uploader (public
+  rules are public, so the external role may open them by URL). Public demo report → rule link
+  `/rules/MAW-01?v=…` opens MAW-01; owner's org ad → `/rules/SAMA-ADV-03-9?v=…` opens it. `/rules/INT-MX231IH0`:
+  visitor and individual see only the «company rule» notice, its title/instruction in neither the DOM nor any API
+  response; owner gets the notice + «open company rules». `NOPE-999`, `sama-adv-01-x`, `'<img src=x>`,
+  `a/../../etc` → calm not-found state, no page error.
+  Note (by design, not a bug): `/checks/d000…01` (public demo report) redirects to `/promotions/<demo id>?v=1`
+  (v2: a check is a version of a promotion); QA-2's sweep flagged it as a redirect.
