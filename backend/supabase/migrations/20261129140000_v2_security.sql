@@ -344,10 +344,15 @@ end $$;
 -- Destination check at save time (defence in depth; webhooks-deliver also resolves the host before each send).
 create or replace function public.webhook_url_allowed(_url text)
 returns boolean language plpgsql immutable set search_path = '' as $$
-declare _host text := lower(substring(coalesce(_url, '') from '^https://([^/:?#]+)')); _port text := substring(coalesce(_url, '') from '^https://[^/:?#]+:([0-9]+)');
+declare _host text := lower(substring(coalesce(_url, '') from '^https://(\[[^\]/]*\]|[^/:?#\[\]@]+)(?:[:/?#]|$)'));
+  _port text := substring(coalesce(_url, '') from '^https://(?:\[[^\]/]*\]|[^/:?#\[\]@]+):([0-9]+)');
   _ip inet;
 begin
-  if _host is null or _host = '' then return false; end if;
+  if _host is null or _host = '' or coalesce(_url, '') ~ '^https://[^/]*@' then return false; end if;
+  -- IPv6 literals: only a parseable public address is allowed.
+  if left(_host, 1) = '[' then
+    begin _ip := trim(both '[]' from _host)::inet; exception when others then return false; end;
+  end if;
   if _port is not null and _port <> '443' then return false; end if;
   if _host in ('localhost', 'metadata', 'metadata.google.internal') or _host ~ '\.(local|internal|localhost|lan|home|corp)$' then return false; end if;
   begin _ip := trim(both '[]' from _host)::inet; exception when others then _ip := null; end;

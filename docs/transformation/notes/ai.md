@@ -11,5 +11,7 @@ Status: IN PROGRESS. This file is updated as work lands; the final version repla
 - analyze migrated (engine, metering, path check, C2 columns). Aligned with DB migrations
   `20261129100000_v2_analysis_outcomes.sql`, `20261129120000_v2_ai_metering.sql`, `20261129130000_v2_rule_lifecycle.sql`.
 
+- ask, fix, studio, internal-rules-draft, diagnostics migrated to the chain + metering (checkpoint c7deca1+).
+
 ## Remaining
-ask, fix, studio, internal-rules-draft, diagnostics, tests, eval, .env.example, final notes.
+deno check all, tests (new suites + update old), eval cases/scripts, .env.example, final notes.

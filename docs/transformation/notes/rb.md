@@ -40,7 +40,8 @@ All seven audit defects were confirmed in the code before fixing:
   maximum finding level, summary and official source with its verification label.
 - Rule window: status + plain meaning, requirement, official reference (source, article, source date, verification),
   official Arabic text when present, applicability, how SALEEM checks it, evidence policy, legal review record.
-  Missing fields read «غير متوفر» or are hidden. No pack, check keys, model instructions or admin actions.
+  Missing fields read «غير متوفر» or are hidden; a homepage-only citation (DB `citation_scope`) is labelled as such.
+  No pack, check keys, model instructions or admin actions.
 - A "SALEEM is not a regulator" notice with a link to the sample report.
 
 ### B. Individual (`/rules`, personal workspace)
@@ -64,7 +65,7 @@ All seven audit defects were confirmed in the code before fixing:
   considers every authority (D217).
 - **Company rules** card: "Open company rules" when `canSeePage("companyRules")` (role + `internal_rules` flag);
   when the flag is off and the role can manage features, a link to `/features`; otherwise hidden.
-- All rules with status (same browser); the rule window also shows the pack and sector.
+- All rules with status (same browser, the sector's authorities listed first); the rule window also shows the pack and sector.
 - **Rule packs**, in a collapsed secondary area, as read-only information (counts per pack by status) with the D217
   explanation. The pack switches, «include drafts» and the rule-override card are removed: none had a server effect.
 - Platform admins (any signed-in context) get "Change review state" in the rule window (RPC re-checks; `advisory` is
@@ -123,6 +124,24 @@ Removed:
   Its claims ("verified", "complete", "all Kingdom regulations") contradicted the database. The generator
   `scripts/gen-rules-data.mjs` (not RB-owned) now writes an orphan file: **cleanup wave should delete it**.
 
+## Fixes after viewing the screenshots
+
+- Public Arabic: the version label rendered reversed (`v2-2026.11`) in RTL; it is now wrapped in Unicode isolates.
+- English: SA-* rules showed their code as title and requirement (the v0.1 rows store the code in `title_en` and
+  `description_en`). A code used as an English value is now treated as missing, so the Arabic title/summary shows.
+- Organisation: the rule groups now list the sector's authorities first, matching the coverage table.
+- Organisation header: dropped the role badge (it needed a non-`rb` key and the account menu already shows the role).
+
+## Coverage cross-check against `rulebook_coverage()` (isolated stack, 2026-11-29)
+
+Client-side per-authority counts (`computeCoverage` over the 238 rows) equal the SQL function's counts:
+GMEDIA 10 applied / 0 advisory / 5 not applied; MC 1/0/25; SDAIA 1/0/6; SAMA 0/25/39; CMA 0/20/17; REGA 0/0/19;
+MT 0/0/7; SFDA 0/0/56. Totals: 12 applied (all illustrative), 45 advisory, 174 not yet applied; MOHU's 4 rules are
+archived and SALEEM's 3 system checks are not coverage. The SQL result is long format per sector and a multi-sector
+rule counts once per sector (SFDA sums to 80 across sectors for 56 rules), so **per-authority totals must not be
+summed from SQL sector rows**; the rulebook computes them from distinct rules. The authority of a rule is its pack's
+(else OTHER), exactly as in SQL.
+
 ## Notes for other streams
 
 - **DB:** `rulebook_coverage()` picks the version by `status = 'published' order by published_at desc`; `fetchRulebook`
@@ -130,6 +149,6 @@ Removed:
   computes coverage client-side from the rows it shows, so it works with or without `rulebook_coverage()`.
 - **Workspace wave:** `features/libraries/OverridesCard.tsx` is no longer rendered anywhere (it only ever listed
   regulatory rules, which the engine never overrides). Wire it to company (INT-*) rules or delete it.
-- **WEB:** for coverage numbers on `/`, use `rulebook_coverage()` or `computeCoverage` + `effectiveStatus` so the
-  landing and the rulebook agree.
+- **WEB:** for coverage numbers on `/`, use `computeCoverage` + `effectiveStatus` (or `rulebook_coverage()` filtered
+  to one sector) so the landing and the rulebook agree; never sum `rulebook_coverage()` rows across sectors.
 - Shared vocabularies still read from `ar.json`: applicability value labels (`products.*`, `promo.*`) in `model.ts`.

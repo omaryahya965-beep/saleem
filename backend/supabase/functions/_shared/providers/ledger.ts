@@ -23,10 +23,7 @@ export interface LedgerSnapshot {
 const empty = (): LedgerSnapshot => ({ attempts: 0, trace: [], fallback: false, tokens: [], audioSeconds: {}, answered: null, failure: null });
 
 export class Ledger {
-  private s: LedgerSnapshot;
-  constructor(snapshot?: Partial<LedgerSnapshot> | null) {
-    this.s = { ...empty(), ...(snapshot ?? {}) };
-  }
+  private s: LedgerSnapshot = empty();
 
   /** Continues a stored ledger (a resumed job): earlier attempts are kept, later ones are added. */
   restore(snapshot: Partial<LedgerSnapshot> | null | undefined) {

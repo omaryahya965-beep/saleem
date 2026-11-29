@@ -170,6 +170,11 @@ export function toRuleViews(
     const status = effectiveStatus(r);
     // Same as public.rulebook_coverage(): the authority is the pack's, else OTHER.
     const authority = p?.authority || "OTHER";
+    // v0.1 rows carry the rule code as their English title/description: that is not a translation, so the Arabic shows.
+    const english = (v: string | null | undefined) => {
+      const x = text(v);
+      return x && x !== r.code ? x : null;
+    };
     const ownTitle = text(r.source_name);
     const ownUrl = text(r.source_url);
     return {
@@ -180,10 +185,10 @@ export function toRuleViews(
       sector: (r.pack && PACK_SECTOR[r.pack]) || "OTHER",
       pack: r.pack,
       packName: p ? { ar: p.name_ar, en: p.name_en } : null,
-      title: { ar: r.title_ar, en: text(r.title_en) ?? r.title_ar },
+      title: { ar: r.title_ar, en: english(r.title_en) ?? r.title_ar },
       summary: {
         ar: text(r.summary_ar) ?? text(r.description_ar),
-        en: text(r.summary_en) ?? text(r.description_en),
+        en: english(r.summary_en) ?? english(r.description_en),
       },
       severity: r.default_severity,
       articleRef: text(r.article_ref),

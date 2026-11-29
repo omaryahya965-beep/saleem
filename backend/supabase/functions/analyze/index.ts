@@ -30,7 +30,7 @@ import { reserve, settle, type Reservation } from "../_shared/usage.ts";
 import { MEDIA_PATH_ERROR, mediaPathsValid } from "../_shared/media/paths.ts";
 import { runDeterministicChecks } from "../_shared/rules/deterministic.ts";
 import { decideAudioMode, filterSegments, shouldTranscribe, type AudioMode, type AudioProbe } from "../_shared/rules/speech.ts";
-import type { AnalysisContext, Finding, OnScreenText, RuleRecord, RuleRow, SubmissionData, TranscriptSegment } from "../_shared/types.ts";
+import type { AnalysisContext, Finding, OnScreenText, RuleRow, SubmissionData, TranscriptSegment } from "../_shared/types.ts";
 import { corsHeaders, json, log } from "../_shared/http.ts";
 import { evidencePath, pixelateRgba } from "../_shared/media/blur.ts";
 import { Image } from "https://deno.land/x/imagescript@1.3.0/mod.ts";
@@ -408,7 +408,7 @@ async function runPipeline(db: Db, sub: SubV2, runId: string, engine: AnalysisEn
         ? db.storage.from("media").createSignedUrls(frames.map((f) => f.path), 900)
         : Promise.resolve({ data: [] }),
     ]);
-    return { rules: (rulesData ?? []) as RuleRecord[], ruleRows, ctx, frames, signed: (signedRes?.data ?? []) as { signedUrl?: string | null }[] };
+    return { ruleRows, ctx, frames, signed: (signedRes?.data ?? []) as { signedUrl?: string | null }[] };
   });
   prepared.catch(() => {}); // awaited below; avoids an unhandled rejection while transcription runs
 

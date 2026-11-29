@@ -93,4 +93,19 @@ describe("rulebook enrichment", () => {
     expect(searchText(out[0]!, ["Media"])).toContain("maw-01");
     expect(searchText(out[0]!, ["Media"])).toContain("media");
   });
+  it("treats the rule code used as an English placeholder as no translation", () => {
+    const [v] = toRuleViews(
+      [
+        rule("SA-BANK-022", "sa-cos", "advisory", null, {
+          title_en: "SA-BANK-022",
+          description_en: "SA-BANK-022",
+        }),
+      ],
+      PACKS,
+      SOURCES,
+    );
+    expect(v!.title.en).toBe("عنوان SA-BANK-022");
+    expect(v!.summary.en).toBeNull();
+    expect(v!.status).toBe("advisory");
+  });
 });
