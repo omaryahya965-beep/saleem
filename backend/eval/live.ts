@@ -9,7 +9,7 @@ import { ocrToOnScreen } from "../supabase/functions/_shared/pipeline/schema-v2.
 import type { SubmissionData, TranscriptSegment } from "../supabase/functions/_shared/types.ts";
 import { releaseRules } from "./rules-v2.ts";
 
-const PACKS = ["sa-gmedia-creators", "sa-sdaia-ai", "sa-mc-ecommerce", "sa-sama-advertising", "sa-cma-securities", "sa-system"]
+export const PACKS = ["sa-gmedia-creators", "sa-sdaia-ai", "sa-mc-ecommerce", "sa-sama-advertising", "sa-cma-securities", "sa-system"]
   .map((code) => ({ code, default_sectors: [], enabled_by_default: true, always_enabled: code === "sa-system" }));
 
 export function liveEngine(env: (k: string) => string | undefined) {

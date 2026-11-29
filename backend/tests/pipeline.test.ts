@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { normalizeArabic } from "../supabase/functions/_shared/rules/arabic.ts";
 import { CLAIM_PATTERNS, DISCOUNT_CODE, runDeterministicChecks } from "../supabase/functions/_shared/rules/deterministic.ts";
 import { mergeAndFilterFindings, overallStatusOf } from "../supabase/functions/_shared/pipeline/merge.ts";
-import { SchemaError, parseModelJson, validateAnalysis } from "../supabase/functions/_shared/pipeline/schema.ts";
+import { SchemaError, parseModelJson } from "../supabase/functions/_shared/pipeline/schema.ts";
 import { audioCost, textCost } from "../supabase/functions/_shared/pipeline/cost.ts";
 import type { Finding, SubmissionData, TranscriptSegment } from "../supabase/functions/_shared/types.ts";
 
@@ -179,22 +179,8 @@ describe("runDeterministicChecks", () => {
   });
 });
 
+// D233: the v1 validator (validateAnalysis) is gone; the v2 validator is covered in rules-v2.test.ts.
 describe("schema validation", () => {
-  const good = {
-    on_screen_text: [{ t: 3, text: " خصم 50٪ " }],
-    findings: [
-      { rule_code: "com-01", severity: "violation", t_start: 20, t_end: 12, evidence_type: "transcript", evidence_text: "ينحف", explanation_ar: "ا", explanation_en: "e", fix_ar: "ف", fix_en: "f", confidence: 1.4 },
-    ],
-  };
-  it("normalizes codes, clamps confidence/time and swaps reversed ranges", () => {
-    const out = validateAnalysis(good, 15);
-    expect(out.findings[0]).toMatchObject({ rule_code: "COM-01", t_start: 12, t_end: 15, confidence: 1, source: "llm" });
-    expect(out.on_screen_text).toEqual([{ t: 3, text: "خصم 50٪" }]);
-  });
-  it("rejects bad severities and missing arrays", () => {
-    expect(() => validateAnalysis({ on_screen_text: [], findings: [{ ...good.findings[0], severity: "critical" }] }, null)).toThrow(SchemaError);
-    expect(() => validateAnalysis({ findings: [] }, null)).toThrow(SchemaError);
-  });
   it("parses fenced JSON and rejects prose", () => {
     expect(parseModelJson('```json\n{"a":1}\n```')).toEqual({ a: 1 });
     expect(() => parseModelJson("Sure! here you go")).toThrow(SchemaError);
