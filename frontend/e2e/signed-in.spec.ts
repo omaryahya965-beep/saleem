@@ -135,3 +135,15 @@ test("app navigation lives in the sidebar/drawer; the account menu stays small",
   await expect(items).toHaveCount(3);
   await expect(items.last()).toHaveText(tr(lang, "تسجيل الخروج", "Sign out"));
 });
+
+// D249 (REG): deep links work inside the organisation rulebook too; company (INT-*) codes stay private (a notice
+// with the way to the company-rules page for those allowed, never the public rule view).
+test("rule deep link inside the organisation workspace", async ({ signedIn: page }) => {
+  await page.goto("/rules/MAW-01");
+  await expect(page.getByTestId("rule-detail")).toContainText("MAW-01");
+  await expect(page.getByTestId("rule-reference")).toBeVisible();
+  await page.goto("/rules/INT-001");
+  await expect(page.getByTestId("rule-company")).toBeVisible();
+  await page.goto("/rules/NOPE-404");
+  await expect(page.getByTestId("rule-not-found")).toBeVisible();
+});

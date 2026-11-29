@@ -122,6 +122,10 @@ test("demo report: summary, grouped findings, seek and transcript sync", async (
       )
       .first(),
   ).toBeVisible();
+  // D249 (REG + FLOW): a finding's «view the rule» opens that exact rule by its stable deep link.
+  await com.getByTestId("rule-link").click();
+  await expect(page).toHaveURL(/\/rules\/COM-01(\?|$)/);
+  await expect(page.getByTestId("rule-detail")).toContainText("COM-01");
 });
 
 // The fixed-vs-previous view now lives in the comparison tab (D181), not repeated in the report.
