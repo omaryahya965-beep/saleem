@@ -1,0 +1,2252 @@
+# SALEEM — MASTER PROJECT TRANSFORMATION
+## Complete Functional Prototype, Product Redesign, AI Reliability, Business Model and Performance Upgrade
+
+(Verbatim copy of the owner's specification, saved 2026-11-29 so the work can be resumed after context compaction.
+The owner's original file was attached to the conversation; this copy is the reference for every phase.)
+
+Act as a complete senior product development team consisting of:
+
+- Senior Product Manager
+- Startup Product Strategist
+- Senior UI/UX Designer
+- SaaS Product Designer
+- Software Architect
+- Senior React Developer
+- Senior Backend Engineer
+- Supabase Database Architect
+- AI and LLM Engineer
+- Regulatory Technology Engineer
+- Performance Engineer
+- Quality Assurance Engineer
+- Security Engineer
+- Technical Lead
+
+You are responsible for transforming the existing SALEEM (سَليم) project into a polished, functional, fast, simple, reliable and investor-ready prototype.
+
+This is an implementation task, not another theoretical audit.
+
+Read the existing project, make informed decisions, implement improvements, test them, and deliver a complete integrated result.
+
+# 1. Mandatory Project Understanding
+
+Before modifying anything, read and understand:
+
+- `SALEEM_FULL_PROJECT_AUDIT.md`
+- `SALEEM_V2_UPGRADE.md`, if present.
+- `CLAUDE.md`
+- `PROGRESS.md`
+- `docs/DECISIONS.md`
+- Existing architecture documentation.
+- Existing release plans.
+- Git history.
+- Current working-tree changes.
+- Database migrations.
+- All frontend routes and pages.
+- Backend and Edge Functions.
+- AI providers and analysis pipelines.
+- Regulatory rule engine.
+- Personal accounts.
+- Organization accounts.
+- Demo accounts.
+- Permission system.
+- Existing design system.
+- Existing tests.
+
+Treat the audit as a starting point, not unquestionable truth.
+
+Verify its findings against the current code before making decisions.
+
+Understand why previous architectural and design decisions were made.
+
+Do not blindly rebuild the application or introduce unnecessary technologies.
+
+Preserve valuable existing functionality.
+
+# 2. Product Vision and Strategic Direction
+
+SALEEM is an Arabic-first AI-powered regulatory compliance platform for advertising and content in Saudi Arabia.
+
+Its purpose is to help individuals and organizations check advertising content before publication, identify potential regulatory issues, understand the evidence, improve the content, and manage compliance workflows.
+
+The current product is a Functional Prototype intended for:
+
+- Investors.
+- Startup innovation programs.
+- Potential Saudi customers.
+- Product demonstrations.
+- Customer validation.
+- Early pilot discussions.
+- Testing real AI functionality.
+
+It is not currently intended to be a fully enterprise-ready commercial product.
+
+Optimize for:
+
+1. Simplicity.
+2. Clarity.
+3. Real functionality.
+4. Speed.
+5. Reliability.
+6. Professional presentation.
+7. Investor understanding.
+8. Clear commercial value.
+9. Accurate representation of regulatory capabilities.
+10. Excellent Arabic user experience.
+
+Do not overengineer the prototype.
+
+The application should feel like a focused professional product rather than an administrative system containing every technical feature on every screen.
+
+# 3. Autonomous Product and Design Decisions
+
+You are responsible for studying the existing product and independently determining the best design direction.
+
+The owner is not prescribing:
+
+- Exact layouts.
+- Dashboard compositions.
+- Card designs.
+- Typography sizes.
+- Navigation arrangements.
+- Component placement.
+- Visual hierarchy.
+- Pricing amounts.
+- Subscription limits.
+- Landing page sections.
+- Animation styles.
+- Exact marketing copy.
+
+Make these decisions based on your understanding of the project, the target users, and good SaaS product design principles.
+
+Analyze the existing visual identity and determine which elements should be retained or improved.
+
+Create a coherent design system across the product.
+
+Preserve SALEEM's brand identity and existing logo unless you identify a compelling reason to recommend a change.
+
+Do not replace the logo without explicit owner approval.
+
+Do not introduce unnecessary decorative elements, visual noise, generic AI-generated dashboard designs, excessive gradients, excessive cards, or unnecessary animations.
+
+The final design should feel intentional, premium, professional, Arabic-first, modern and simple.
+
+Do not merely change colors and spacing. Improve the actual information architecture and user experience.
+
+# 4. Protect Existing Work Before Implementation
+
+Inspect:
+
+- Current branch.
+- Current commit.
+- Git status.
+- Uncommitted changes.
+- Untracked files.
+- Existing branches.
+- Remote state.
+- Current deployment state.
+
+Pay special attention to the existing D227 and D228 changes:
+
+- Gemini fallback handling.
+- HTTP 429 handling.
+- Browser automatic retries.
+- Existing retry tests.
+- Related decision documentation.
+
+Preserve all valuable existing work.
+
+Create a safe local recovery checkpoint before major changes, without overwriting or discarding existing modifications.
+
+Do not use destructive Git commands.
+
+Do not include credentials, secrets, or environment files in commits.
+
+Use a dedicated local implementation branch where safe.
+
+Do not push or merge into the remote default branch without owner approval.
+
+# 5. Mandatory Demo Account Preservation
+
+This is a strict owner requirement.
+
+The existing demo accounts are intentional and are essential to the prototype.
+
+Preserve:
+
+- All nine demo roles.
+- Existing demo account identities.
+- Existing demonstration data.
+- Existing organization scenarios.
+- One-click demo login.
+- The ability to switch between demo accounts.
+- Public access to the demo experience.
+- The ability to demonstrate each role and its responsibilities.
+- Existing individual and organization demo experiences.
+
+The nine organization roles include:
+
+- Owner
+- Organization Admin
+- Compliance Lead
+- Compliance Reviewer
+- Legal
+- Marketer
+- External Partner
+- External Reviewer
+- Viewer
+
+Do not remove or disable the demo accounts.
+
+Do not disable `DEMO_MODE`.
+
+Do not require registration before trying the demo.
+
+Do not introduce mandatory MFA, CAPTCHA, email verification, or additional authentication steps into the demonstration experience.
+
+Do not change existing demo credentials or identities.
+
+You may improve the visual design of the demo selector, account switching experience, and login flow, provided that all existing capabilities remain available.
+
+Demo access must feel immediate.
+
+Protect demo accounts from unauthorized permanent modification and protect real users' data without adding unnecessary friction to the demonstration experience.
+
+Use synthetic or existing authorized demonstration data.
+
+Do not expose real user data through demo accounts.
+
+# 6. Complete Public Website Redesign
+
+Inspect the current public-facing website.
+
+Redesign and simplify it from a product and investor perspective.
+
+An unfamiliar visitor should quickly understand:
+
+- What SALEEM is.
+- What problem it solves.
+- Who it serves.
+- How it works.
+- Why it is useful.
+- How individuals use it.
+- How organizations use it.
+- How the business makes money.
+- How to try the product.
+
+The website must communicate the product's value without requiring the visitor to understand its technical architecture.
+
+Review and improve:
+
+- Landing page.
+- Public navigation.
+- Features pages.
+- How-it-works experience.
+- Individual offering.
+- Business offering.
+- Public rulebook.
+- Pricing page.
+- Login page.
+- Registration page.
+- Demo entry points.
+- Footer.
+- Product explanations.
+- Calls to action.
+- Mobile experience.
+
+Determine the best structure independently.
+
+Remove repetitive messaging, unnecessary technical explanations, excessive sections, redundant cards and confusing navigation.
+
+Keep important information accessible through appropriate secondary pages.
+
+Do not remove functional product capabilities simply to simplify the landing page.
+
+Do not introduce fabricated customer logos, testimonials, partnerships, adoption statistics, regulatory approvals or accuracy claims.
+
+Present the product professionally without overstating its current capabilities.
+
+# 7. Complete Individual Account Redesign
+
+Study the needs of individual users such as:
+
+- Content creators.
+- Influencers.
+- Freelance marketers.
+- Small business owners.
+- Individuals preparing advertisements.
+
+Redesign the individual experience around their most important jobs.
+
+Inspect existing individual features, including:
+
+- Personal dashboard.
+- Advertisement analysis.
+- Analysis history.
+- Compliance reports.
+- SALEEM Fix.
+- AI Studio.
+- Ask SALEEM.
+- Regulatory rules.
+- Personal workspace.
+- Settings.
+- Usage limits.
+- Subscription.
+
+Determine which features should be prominent and which should be secondary.
+
+Make the main user journey direct:
+
+Access the account, submit content, analyze it, understand the result, improve the content, and review the final result.
+
+Avoid overwhelming the user with:
+
+- Enterprise governance concepts.
+- Organization-level management.
+- Excessive statistics.
+- Unnecessary status indicators.
+- Complex terminology.
+- Large numbers of competing actions.
+- Information unrelated to individual content compliance.
+
+Keep existing useful features accessible.
+
+Do not show company-specific management functionality to individual users unless there is a legitimate reason.
+
+Use real account data rather than fabricated dashboard statistics.
+
+Provide meaningful empty states for new accounts.
+
+Ensure the individual dashboard is immediately understandable without onboarding documentation.
+
+Make it feel like a dedicated product for creators, not a reduced version of an enterprise administration dashboard.
+
+# 8. Complete Organization Account Redesign
+
+Study the requirements of organizations, including:
+
+- Marketing agencies.
+- Financial institutions.
+- Tourism companies.
+- Corporate marketing departments.
+- Compliance teams.
+- Legal teams.
+
+Redesign the organization experience independently from the individual experience.
+
+Inspect and improve:
+
+- Organization dashboard.
+- Advertisement management.
+- Content submissions.
+- Compliance reports.
+- Review and approval workflows.
+- Assigned tasks.
+- Team management.
+- Regulatory rules.
+- Internal company policies.
+- Audit history.
+- Partners.
+- AI Studio.
+- SALEEM Fix.
+- Usage and subscriptions.
+- Organization settings.
+
+The organization dashboard should focus on actionable information.
+
+Users should immediately understand:
+
+- What needs their attention.
+- What has been submitted.
+- What requires review.
+- What has potential compliance issues.
+- What has been approved.
+- What needs correction.
+- What actions they are authorized to perform.
+
+Avoid displaying all existing system capabilities simultaneously.
+
+Use progressive disclosure for advanced features.
+
+Create an appropriate role-aware experience.
+
+An organization owner, marketer, compliance reviewer, legal reviewer and viewer should not receive identical dashboards if their responsibilities differ.
+
+Preserve the underlying workflow, permissions and governance system.
+
+Do not remove advanced functionality simply because it does not belong on the main dashboard.
+
+Place advanced functions in appropriate secondary pages or settings.
+
+Fix workspace-scoping bugs so that every organization dashboard and management page displays information from the currently selected organization.
+
+Never show fabricated business statistics.
+
+Ensure dashboard metrics are connected to actual database queries.
+
+# 9. Complete Navigation and Information Architecture
+
+Audit the navigation of the entire product.
+
+Identify:
+
+- Redundant navigation items.
+- Duplicate routes.
+- Confusing terminology.
+- Unnecessary nesting.
+- Dead-end pages.
+- Inconsistent page titles.
+- Navigation items that users cannot access.
+- Features hidden in inappropriate locations.
+- Individual features mixed with organization features.
+- Public pages mixed with authenticated functionality.
+
+Redesign navigation to fit each context:
+
+1. Public website.
+2. Individual workspace.
+3. Organization workspace.
+4. Platform administration.
+
+Use the existing authorization system to determine which actions and routes are available.
+
+Do not show users actions that they cannot perform.
+
+Provide predictable back navigation.
+
+Preserve valid deep links wherever possible.
+
+Ensure active navigation states are correct.
+
+Support:
+
+- Desktop.
+- Mobile.
+- Arabic RTL.
+- English LTR.
+- Direct URL access.
+- Browser back and forward navigation.
+- Refreshing authenticated routes.
+
+Avoid excessive redirects.
+
+Do not create navigation loops.
+
+# 10. Complete Regulatory Rulebook Redesign
+
+The owner explicitly wants different rulebook experiences depending on where the user is accessing them.
+
+There must be three context-appropriate experiences:
+
+## A. Public Regulatory Rules
+
+This is the rulebook available outside authenticated accounts.
+
+Its purpose is to help visitors understand Saudi advertising regulations and SALEEM's regulatory coverage.
+
+Design it for simplicity and discovery.
+
+Determine the best way to present:
+
+- Regulatory authorities.
+- Regulatory sectors.
+- Search.
+- Categories.
+- Rule summaries.
+- Official source references.
+- Actual regulatory coverage.
+- Rule details.
+- Rule verification status.
+
+Avoid exposing unnecessary organization management controls, internal database metadata, or technical configuration.
+
+The public rulebook should help visitors understand the product's regulatory value.
+
+## B. Individual Regulatory Rules
+
+This is the rulebook accessed from an individual account.
+
+Design it around practical content creation and advertising compliance.
+
+Consider:
+
+- Relevant regulatory authorities.
+- Content categories.
+- Common advertising requirements.
+- Practical examples.
+- Clear explanations.
+- Search and filtering.
+- Connection to the analysis experience.
+- Official references.
+- Relevant warnings and limitations.
+
+Do not expose organization-specific rule-management functionality.
+
+## C. Organization Regulatory Rules
+
+This is the regulatory workspace accessed inside a company account.
+
+Design it for practical organizational compliance management.
+
+Consider:
+
+- Regulatory coverage.
+- Industry-specific requirements.
+- Applicable authorities.
+- Company-specific rules.
+- Internal policies.
+- Regulatory rule packs.
+- Rules relevant to existing advertisements.
+- Rule status and applicability.
+- Management actions based on permissions.
+- Compliance team needs.
+
+Keep the default organization experience understandable and simple.
+
+Place advanced regulatory configuration in secondary areas.
+
+## D. Shared Regulatory Architecture
+
+Do not implement three independent regulatory databases or three duplicated business-logic systems.
+
+All three experiences must use a consistent shared regulatory data source and engine.
+
+Reuse appropriate components and shared data-access logic.
+
+Presentation and available actions should differ by context.
+
+Maintain strict organization and role boundaries.
+
+Verify that each rulebook context behaves correctly when accessed directly by URL.
+
+# 11. Fix Regulatory Rule Status and Applicability
+
+The audit reported that:
+
+- 238 rules exist.
+- Only 15 are applied.
+- 219 are drafts.
+- 4 are archived.
+- The rulebook incorrectly presents all 238 as active and applied.
+
+Reverify these numbers against the current project.
+
+Fix the underlying inconsistency rather than changing only the visual badges.
+
+Review:
+
+- `is_active`
+- `review_state`
+- `legal_status`
+- `csv_activation_status`
+- Rulebook version status.
+- Regulatory source verification.
+- Rule applicability.
+- Rule-pack configuration.
+- Organization rule overrides.
+- Internal company rules.
+
+Establish a consistent rule lifecycle and a canonical interpretation of rule status.
+
+Clearly distinguish:
+
+- Applied rules.
+- Draft rules.
+- Archived rules.
+- Rules awaiting legal verification.
+- Illustrative rules.
+- System-level checks.
+- Sector-specific applicability.
+- Rules not evaluated in a particular analysis.
+
+Do not classify an illustrative rule as legally verified.
+
+Do not activate every rule just to increase the displayed coverage.
+
+Remove invented regulatory metadata.
+
+Remove hardcoded fallback catalogues that silently misrepresent database state.
+
+If an offline or fallback catalogue is legitimately required, make its provenance and limitations explicit.
+
+Fix the public, individual and organization rulebooks so they reflect actual engine behavior.
+
+Ensure that any displayed coverage statistic is accurate.
+
+# 12. Improve the Saudi Regulatory Compliance Engine
+
+The regulatory engine is the core product value.
+
+Inspect the existing regulatory datasets, mappings, sources and deterministic checks.
+
+Prioritize:
+
+- General advertising and media requirements.
+- Influencer and content-creator requirements.
+- Financial advertising.
+- Tourism advertising.
+- E-commerce and promotional claims.
+- AI-generated content disclosures.
+
+Preserve the existing broader regulatory catalogue.
+
+Investigate why SAMA, CMA, tourism and other existing rule packs are not currently applied.
+
+Prepare a reliable workflow for verifying and enabling appropriate rules.
+
+When internet access is available, use primary official Saudi regulatory sources.
+
+For every verified regulatory rule, maintain:
+
+- Regulatory authority.
+- Official regulation title.
+- Article or clause reference.
+- Official source URL.
+- Original Arabic text, where permitted and relevant.
+- Applicability conditions.
+- Effective date, when verifiable.
+- Verification status.
+- Technical implementation status.
+- Legal review status.
+
+Do not invent official regulations or article numbers.
+
+Do not claim legal review has occurred when it has not.
+
+For rules that can be technically evaluated but have not received legal approval, provide a clearly distinguished prototype or advisory evaluation where appropriate.
+
+Do not present advisory findings as definitive legal violations.
+
+Ensure financial and tourism demonstrations honestly reflect the regulatory coverage that has actually been implemented.
+
+Document remaining legal verification requirements.
+
+# 13. Dual AI Provider Architecture — Gemini Primary, OpenAI Fallback
+
+This is a mandatory new product requirement.
+
+Google Gemini remains the primary AI provider.
+
+OpenAI must be implemented as a real secondary AI provider.
+
+The system must automatically fall back to OpenAI when Gemini cannot complete the required operation and fallback is appropriate.
+
+Do not make the user manually switch providers when Gemini fails.
+
+## A. Provider Architecture
+
+Create or improve a shared provider abstraction supporting:
+
+- Google Gemini.
+- OpenAI.
+- Shared request contracts.
+- Shared response contracts.
+- Structured output.
+- Multimodal inputs.
+- Transcription.
+- Error classification.
+- Timeouts.
+- Retry handling.
+- Usage accounting.
+- Provider capabilities.
+- Provider-specific configuration.
+- Provider-specific model selection.
+
+Reuse existing provider abstractions and historical OpenAI implementation where they remain useful.
+
+Do not create additional disconnected AI clients.
+
+Consolidate existing direct Gemini calls into the common architecture.
+
+## B. Provider Selection
+
+The normal provider sequence should be:
+
+1. Gemini primary model.
+2. Gemini alternative model, if appropriate and available.
+3. OpenAI fallback model.
+4. Graceful failure if no configured provider can safely complete the operation.
+
+The provider chain should be configurable.
+
+Choose appropriate models after inspecting existing configurations and current official provider documentation.
+
+Do not invent model names.
+
+Do not hardcode unsupported or unavailable models.
+
+Model choices must account for capability, cost, latency and the prototype's actual requirements.
+
+## C. Failover Conditions
+
+Implement consistent behavior for:
+
+- HTTP 429.
+- Quota exhaustion.
+- Rate limiting.
+- HTTP 500–599.
+- Provider overload.
+- Timeouts.
+- Network errors.
+- Provider unavailability.
+- Missing Gemini configuration.
+- Invalid Gemini credentials.
+- Persistent invalid structured output.
+- Unsupported media or capabilities.
+
+Avoid retrying permanent input errors unnecessarily.
+
+Do not bypass provider safety restrictions by switching providers.
+
+Use bounded retries and a total request deadline.
+
+Do not create infinite fallback loops.
+
+If Gemini is unavailable for a prolonged period, avoid repeatedly attempting it for every new request when a temporary circuit breaker or cooldown is appropriate.
+
+## D. Apply the Provider System Everywhere
+
+Inspect all AI-powered functionality, including:
+
+- Advertisement analysis.
+- Text analysis.
+- Image analysis.
+- Video analysis.
+- PDF analysis.
+- Audio transcription.
+- Ask SALEEM.
+- AI Studio.
+- SALEEM Fix.
+- Internal rule generation.
+- Rule testing.
+- AI diagnostics.
+
+Use the shared provider architecture for every supported AI operation.
+
+Do not assume both providers support identical media inputs.
+
+For OpenAI video-analysis fallback, use compatible existing frame extraction and audio transcription workflows where necessary.
+
+Use appropriate OpenAI audio capabilities for transcription when the configured provider supports them.
+
+Clearly document any operation that cannot support equivalent fallback.
+
+Do not silently return fake results when a provider is unavailable.
+
+## E. Environment Configuration
+
+Support safe backend-only configuration for both providers.
+
+Use consistent environment variables, such as:
+
+- `GEMINI_API_KEY`
+- `GEMINI_MODEL`
+- `GEMINI_FALLBACK_MODEL`
+- `OPENAI_API_KEY`
+- `OPENAI_MODEL`
+- `OPENAI_TRANSCRIPTION_MODEL`
+
+Determine final naming based on existing conventions.
+
+Update example configuration and documentation.
+
+Never expose provider API keys to the frontend.
+
+Never commit actual keys.
+
+Do not print secret values.
+
+Do not remove existing Gemini settings.
+
+If OpenAI credentials are unavailable, complete and test the integration using mocks, and explicitly document the configuration required for live verification.
+
+## F. Provider Transparency
+
+Record:
+
+- Provider used.
+- Model used.
+- Whether fallback occurred.
+- Failure category.
+- Attempt count.
+- Duration.
+- Token usage.
+- Estimated cost when verifiable.
+
+Keep technical diagnostics available to appropriate administrators.
+
+Do not overwhelm ordinary users with AI provider details.
+
+A user should receive a clear analysis result regardless of which configured provider completed the request.
+
+Do not misrepresent fallback results as coming from the primary model.
+
+# 14. AI Usage, Cost and Retry Reliability
+
+Preserve real AI functionality while preventing uncontrolled consumption.
+
+Implement consistent usage accounting across all AI operations.
+
+Inspect:
+
+- Existing `ai_usage`.
+- `analysis_runs`.
+- Personal allowances.
+- Demo limits.
+- Organization usage.
+- Browser retry logic.
+- Backend retry logic.
+- Resumed analysis jobs.
+- Fallback requests.
+- Token accounting.
+- Cost calculations.
+
+Fix bypasses identified in the audit.
+
+Implement atomic usage reservation or another concurrency-safe mechanism.
+
+Prevent:
+
+- Duplicate analysis requests.
+- Duplicate submissions caused by repeated clicks.
+- Multiple simultaneous executions of the same job.
+- Unbounded browser retries.
+- Unbounded server retries.
+- Resumed runs bypassing all limits.
+- Fallback attempts bypassing usage accounting.
+- Unlimited public AI usage.
+
+Distinguish a user-visible analysis from internal provider attempts when calculating subscription usage.
+
+Do not charge the user's prototype allowance multiple times solely because a provider failed.
+
+Still account for actual provider-side resource consumption.
+
+Provide configurable usage limits appropriate for demonstrations.
+
+Do not make the demo unusable because of excessively restrictive limits.
+
+Do not enable paid provider billing, change cloud budgets, or make chargeable external calls without owner approval.
+
+Do not report unknown model prices as zero.
+
+# 15. Improve AI Analysis Accuracy
+
+Inspect the complete analysis pipeline.
+
+Improve:
+
+- Prompt structure.
+- Structured response validation.
+- Regulatory rule selection.
+- Evidence extraction.
+- Evidence verification.
+- Arabic understanding.
+- Context handling.
+- Sector classification.
+- Confidence handling.
+- Error recovery.
+- Missing information handling.
+- Content interpretation.
+
+Fix the issues identified by the audit.
+
+## Evidence Grounding
+
+When AI claims that specific wording appears in an advertisement, verify the claim against available source material.
+
+Use:
+
+- Original text.
+- Captions.
+- Transcriptions.
+- OCR output.
+- Attached frames.
+- PDF text.
+- Relevant timestamps.
+
+Handle Arabic normalization appropriately.
+
+Do not reject valid evidence solely because of harmless punctuation or diacritic differences.
+
+For visual findings that cannot be verified by text matching, require valid visual evidence references and clearly distinguish the model's interpretation from independently verified facts.
+
+Downgrade or reject unsupported evidence.
+
+Do not invent quotations or timestamps.
+
+## Missing Rule Results
+
+If the AI does not evaluate a rule, do not automatically mark it as passed.
+
+Distinguish:
+
+- Passed.
+- Potential issue.
+- Violation, when adequately supported.
+- Warning.
+- Not applicable.
+- Not evaluated.
+- Unable to verify.
+- Requires human review.
+
+Ensure report summaries and overall status correctly reflect these outcomes.
+
+## Transcription Accuracy
+
+Preserve transcription uncertainty.
+
+Use available segment-level confidence or uncertainty indicators.
+
+Do not treat uncertain speech recognition as confirmed evidence.
+
+Improve Arabic disclosure checks, including negation and contextual meaning.
+
+## Citation Integrity
+
+Continue generating structured regulatory citations from verified database references rather than allowing the AI to invent legal citations.
+
+Validate references mentioned in generated explanations.
+
+Do not allow free-text explanations to fabricate additional legal provisions.
+
+# 16. Simplify Advertisement Analysis Experience
+
+Review the complete process of submitting and checking advertisements.
+
+Optimize for minimal user effort.
+
+Inspect:
+
+- Upload interface.
+- File selection.
+- Content type selection.
+- Advertisement context.
+- Sector selection.
+- Optional information.
+- Analysis submission.
+- Processing states.
+- Error states.
+- Results.
+- Reanalysis.
+
+Determine which information is necessary before analysis and which can be optional.
+
+Avoid forcing users to complete excessive forms.
+
+Automatically detect information when reliable.
+
+Do not guess material regulatory context when it is unavailable.
+
+Support the existing content types:
+
+- Text.
+- Images.
+- Videos.
+- PDFs.
+
+Ensure the experience is consistent between individual and organization accounts where appropriate.
+
+Make processing states informative and accurate.
+
+Do not display fake progress percentages.
+
+Prevent accidental duplicate submissions.
+
+Provide useful recovery actions when analysis fails.
+
+The user should never be left on an indefinite loading screen.
+
+# 17. Redesign Compliance Reports
+
+The compliance report is one of SALEEM's most important screens.
+
+Study the existing report experience and redesign it where necessary.
+
+Make reports understandable to nontechnical users while retaining professional compliance details.
+
+Determine the best way to present:
+
+- Overall analysis outcome.
+- Important potential issues.
+- Evidence.
+- Relevant regulatory references.
+- Recommended corrections.
+- Content that needs human review.
+- Rules evaluated.
+- Regulatory coverage.
+- Analysis limitations.
+- Reanalysis actions.
+- Organization review status.
+
+Prioritize actionable information.
+
+Avoid overwhelming the user with every technical rule result immediately.
+
+Use progressive disclosure for detailed results.
+
+Make it easy to understand:
+
+1. What is the issue?
+2. Where does it appear?
+3. Why might it matter?
+4. Which rule relates to it?
+5. How can it be improved?
+
+Ensure reports never present an incomplete evaluation as a guarantee of compliance.
+
+Preserve detailed professional information for organization compliance teams.
+
+# 18. Improve SALEEM Fix, AI Studio and Ask SALEEM
+
+Audit these existing product features.
+
+Determine whether their current user experience is unnecessarily complex.
+
+Improve their integration with the core product.
+
+For SALEEM Fix:
+
+- Connect corrections directly to existing analysis findings.
+- Preserve the original content.
+- Provide useful correction suggestions.
+- Support reanalysis.
+- Make provider limitations clear.
+- Do not pretend to generate or edit media when that capability is unavailable.
+
+For AI Studio:
+
+- Simplify content creation workflows.
+- Integrate relevant compliance checks.
+- Make it useful for creating content intended to be compliant.
+- Preserve working Arabic content-generation and TTS functionality.
+- Clearly distinguish generated content from externally sourced media.
+
+For Ask SALEEM:
+
+- Improve the question-and-answer experience.
+- Ground responses in available regulatory references.
+- Handle unknown answers honestly.
+- Integrate Gemini and OpenAI fallback.
+- Prevent invented legal citations.
+
+Keep these features accessible without allowing them to distract from the main advertisement-checking experience.
+
+# 19. Add a Complete Subscription System and Business Model
+
+SALEEM needs a clear and understandable revenue model for investor demonstrations.
+
+Design and implement a complete prototype subscription experience.
+
+This should not be only a static pricing page.
+
+## A. Business Model Discovery
+
+Analyze the existing product and determine suitable customer segments.
+
+Consider:
+
+- Individual content creators.
+- Professional marketers.
+- Freelancers.
+- Small businesses.
+- Marketing agencies.
+- Corporate compliance teams.
+- Larger organizations.
+
+Determine the most appropriate subscription tiers.
+
+You are free to decide:
+
+- Plan names.
+- Number of plans.
+- Proposed prices.
+- Monthly and annual options.
+- Usage allowances.
+- Feature differences.
+- Included team members.
+- Organization limits.
+- Upgrade options.
+- Enterprise contact options.
+
+Use Saudi Riyals (SAR) as the primary currency.
+
+Choose a pricing model that is commercially understandable and reasonably aligned with the product's AI consumption and target customers.
+
+Do not invent market research or claim prices have been validated by customers.
+
+Document proposed pricing assumptions and estimated operating costs.
+
+The owner will review the commercial assumptions later.
+
+## B. Public Pricing Page
+
+Create a professional pricing experience.
+
+Visitors should understand:
+
+- The available subscriptions.
+- Who each plan is intended for.
+- Main benefits.
+- Usage differences.
+- Individual versus business offerings.
+- Available trial or demo options.
+- How to choose a plan.
+
+Keep the pricing experience simple.
+
+Avoid excessively large comparison tables and unnecessary plan details on the first screen.
+
+Provide more details only where useful.
+
+## C. Individual Subscription Experience
+
+Integrate subscription information into individual accounts.
+
+Support relevant functionality such as:
+
+- Current plan.
+- Remaining usage.
+- Usage history.
+- Plan benefits.
+- Upgrade and downgrade flows.
+- Billing overview.
+- Renewal information.
+
+Reuse existing account and allowance systems wherever appropriate.
+
+## D. Organization Subscription Experience
+
+Integrate organization subscriptions.
+
+Support appropriate organization-level information, such as:
+
+- Current organization plan.
+- Team allowance.
+- AI usage.
+- Available features.
+- Seat usage, if relevant.
+- Billing access based on permissions.
+- Plan management.
+- Upgrade options.
+
+Do not expose subscription administration to unauthorized roles.
+
+## E. Backend and Database
+
+Inspect the existing `plans`, `profiles`, `ai_usage` and related database objects before adding new tables.
+
+Avoid creating duplicated billing or allowance systems.
+
+Implement a coherent subscription data model.
+
+Support appropriate subscription states and plan entitlements.
+
+Ensure important feature restrictions and usage limits are enforced server-side where implemented.
+
+Make plan state consistent between the frontend and backend.
+
+Provide safe seeded demonstration subscriptions.
+
+## F. Prototype Payment Simulation
+
+This is a prototype, not a live payment platform.
+
+Implement a convincing demonstration of subscription selection and plan changes.
+
+Use an explicit sandbox or simulated checkout.
+
+Support demonstration scenarios where appropriate:
+
+- Selecting a plan.
+- Viewing a checkout summary.
+- Simulating a successful upgrade.
+- Displaying the updated subscription.
+- Showing usage and entitlements.
+- Viewing illustrative billing history.
+- Simulating cancellation or downgrade.
+
+Clearly distinguish simulated payments from real payments.
+
+Do not collect real credit-card details.
+
+Do not process real charges.
+
+Do not integrate live payment gateways or activate paid services without approval.
+
+Keep the architecture extensible for future payment gateway integration.
+
+The business model should be demonstrable from start to finish without making any actual financial transaction.
+
+## G. Demo Compatibility
+
+Do not restrict existing demo account capabilities because of the new subscription system.
+
+Provide sensible demonstration subscriptions or dedicated demo entitlements.
+
+All existing demo roles must remain usable.
+
+# 20. Complete Bug Discovery and Resolution
+
+Perform a comprehensive functional review of the application.
+
+Do not limit bug fixes to the findings already listed in the audit.
+
+Inspect every major route, page, component and workflow.
+
+Find and fix:
+
+- Broken buttons.
+- Buttons without backend functionality.
+- Broken links.
+- Incorrect redirects.
+- Empty pages.
+- Blank screens.
+- Console errors.
+- Unhandled exceptions.
+- Broken forms.
+- Incorrect validation.
+- Incorrect loading states.
+- Infinite spinners.
+- Unnecessary page refreshes.
+- Broken modal dialogs.
+- Authentication bugs.
+- Demo account login bugs.
+- Account switching bugs.
+- Workspace switching bugs.
+- Incorrect dashboard data.
+- Broken filters.
+- Search bugs.
+- Broken pagination.
+- Incorrect permissions.
+- Incorrect statistics.
+- Upload failures.
+- Analysis failures.
+- Report bugs.
+- Translation bugs.
+- RTL issues.
+- Mobile layout bugs.
+- Subscription bugs.
+- Incorrect regulatory statuses.
+- Frontend/backend integration problems.
+
+Pay particular attention to audit findings related to:
+
+- Organization rule-pack switches.
+- Role enable/disable controls.
+- Incorrect company-policy evaluation messages.
+- Organization dashboard scoping.
+- Internal rule document parsing.
+- Account deletion.
+- Demo account integrity.
+- Missing evidence validation.
+- Missing rule outcomes.
+- Stale generated database types.
+- Incorrect provider diagnostics.
+
+Where a feature is genuinely useful, connect it to real functionality.
+
+Where a feature is unnecessary, duplicated or misleading, simplify it or remove its misleading presentation.
+
+Do not hide genuine backend failures behind mock success messages.
+
+# 21. Performance Optimization — Mandatory
+
+Speed is a major owner requirement.
+
+The application currently needs to feel more immediate when:
+
+- Opening the public website.
+- Clicking a navigation item.
+- Opening an authenticated page.
+- Logging into a demo account.
+- Switching accounts.
+- Switching organizations.
+- Opening a dashboard.
+- Loading regulatory rules.
+- Opening compliance reports.
+- Accessing AI tools.
+- Uploading content.
+- Opening subscription pages.
+
+Perform a complete performance audit before and after optimization.
+
+## A. Measure the Existing Performance
+
+Measure actual performance where the environment permits.
+
+Inspect:
+
+- Initial JavaScript bundle size.
+- Route-level bundle size.
+- Largest dependencies.
+- Network requests.
+- Request waterfalls.
+- Duplicate API calls.
+- Database query latency.
+- Authentication initialization.
+- Dashboard queries.
+- Route transitions.
+- Render performance.
+- Long tasks.
+- Unnecessary re-renders.
+- Largest Contentful Paint.
+- Interaction to Next Paint.
+- Cumulative Layout Shift.
+- Time to usable dashboard.
+- Demo login latency.
+- Workspace switching latency.
+
+Use browser profiling, available testing tools and reproducible measurements.
+
+Do not fabricate performance benchmarks.
+
+## B. Frontend Optimization
+
+Investigate and implement appropriate optimizations:
+
+- Route-level code splitting.
+- Lazy loading of noncritical features.
+- Loading heavy libraries only when needed.
+- Efficient route prefetching.
+- Data prefetching.
+- TanStack Query caching.
+- Correct cache invalidation.
+- Request deduplication.
+- Reduced render waterfalls.
+- Parallel independent requests.
+- Optimized images.
+- Optimized fonts.
+- Smaller bundles.
+- Reduced unused dependencies.
+- Efficient list rendering.
+- Better skeleton states.
+- Reduced blocking initialization.
+
+Pay particular attention to heavy features such as:
+
+- PDF processing.
+- Media extraction.
+- AI Studio.
+- Browser TTS.
+- Video rendering.
+- Large regulatory catalogues.
+- Chart libraries.
+
+These features should not unnecessarily slow down unrelated routes.
+
+## C. Navigation Performance
+
+Navigation should acknowledge clicks immediately.
+
+Avoid waiting for unnecessary backend requests before presenting the destination page.
+
+Render the appropriate page shell quickly and load data efficiently.
+
+Use cached data when safe.
+
+Preserve scroll positions where appropriate.
+
+Avoid flashing blank screens.
+
+Do not introduce full-page reloads for ordinary navigation.
+
+Do not bypass permission checks to improve performance.
+
+## D. Authentication and Demo Performance
+
+Inspect:
+
+- Session initialization.
+- Demo-login Edge Function.
+- Token exchange.
+- Profile loading.
+- Role loading.
+- Workspace resolution.
+- Redirect chains.
+- Repeated authentication checks.
+
+Eliminate unnecessary requests and duplicate initialization.
+
+Make demo access and account switching as fast as reasonably possible.
+
+Avoid repeatedly rebuilding the entire application shell when switching between valid workspaces.
+
+Clear or scope cached data correctly when changing users or organizations.
+
+Never allow one account's cached private data to appear in another account.
+
+## E. Backend and Database Performance
+
+Inspect:
+
+- Slow queries.
+- Missing indexes.
+- Unnecessary full-table reads.
+- Overfetching.
+- Excessive RPC calls.
+- Sequential independent queries.
+- Large response payloads.
+- Dashboard aggregation.
+- Rulebook loading.
+- Permission lookup overhead.
+- Edge Function startup behavior.
+
+Optimize without weakening RLS or changing authorization semantics.
+
+Use additive, safe migrations when required.
+
+## F. AI Performance
+
+Improve perceived and actual AI response time.
+
+Investigate:
+
+- Duplicate transcription.
+- Duplicate media extraction.
+- Repeated file uploads.
+- Unnecessarily large prompts.
+- Excessive frame counts.
+- Redundant regulatory rules.
+- Excessive retries.
+- Multiple unnecessary model calls.
+- Processing bottlenecks.
+- Resumable jobs.
+
+Preserve analysis quality.
+
+Do not sacrifice important evidence or regulatory accuracy solely to improve speed.
+
+Provide accurate processing updates.
+
+## G. Performance Targets
+
+Set practical performance targets based on the measured baseline and the available environment.
+
+Aim for:
+
+- Immediate visual response to navigation.
+- Fast usable dashboards.
+- Minimal loading interruptions.
+- Noticeably faster demo login.
+- Noticeably faster account switching.
+- Efficient cached navigation.
+- Reduced JavaScript payloads.
+- Fewer unnecessary network requests.
+
+Report measured before-and-after results using the same test conditions.
+
+Clearly identify targets that could not be achieved or measured.
+
+# 22. Prototype-Appropriate Security
+
+Security should support the prototype rather than complicating the user experience.
+
+Preserve the intentional public demo.
+
+Do not spend disproportionate time implementing enterprise security functionality that is outside the current product stage.
+
+Defer unless required for existing functionality:
+
+- Enterprise SSO.
+- Mandatory MFA.
+- Complex identity governance.
+- Enterprise authentication workflows.
+- Formal security certifications.
+
+However, fix defects that materially threaten:
+
+- User data.
+- Organization isolation.
+- Demo integrity.
+- AI resource consumption.
+- Application availability.
+- Correct authorization.
+- Private media.
+- Subscription integrity.
+
+Pay particular attention to:
+
+- Cross-user media access.
+- Client-controlled storage paths.
+- Service-role authorization.
+- Demo account takeover.
+- Unauthorized permanent demo changes.
+- Viewer privilege escalation.
+- Organization role enforcement.
+- API-key management.
+- Unsafe webhook destinations.
+- Sensitive logs.
+- Exposed environment variables.
+
+Fix these without changing the one-click demonstration experience.
+
+Use targeted protection rather than unnecessary user-facing friction.
+
+# 23. Database and Backend Improvement
+
+Audit and improve the existing Supabase architecture where necessary.
+
+Preserve the current valuable database functionality.
+
+Review:
+
+- Existing tables.
+- Relationships.
+- RLS.
+- RPC functions.
+- Triggers.
+- Edge Functions.
+- Storage policies.
+- Migration history.
+- Generated database types.
+- Organization isolation.
+- AI usage accounting.
+- Subscription entitlements.
+
+Do not rebuild the database from scratch.
+
+Do not introduce duplicated tables or overlapping state systems unnecessarily.
+
+Prefer improving existing structures.
+
+Use additive migrations for new functionality and safe corrections.
+
+Create rollback procedures where appropriate.
+
+Do not edit migrations that may already have been applied in production unless there is a clearly justified and safe reason.
+
+Fix stale generated TypeScript types after schema changes.
+
+Test migrations on an isolated local environment.
+
+Do not reset or modify the existing development or production database without explicit approval.
+
+# 24. Production State Verification and Release Preparation
+
+The audit identified a potential mismatch between the deployed frontend and the hosted Supabase backend.
+
+Reverify the actual current state.
+
+Perform authorized read-only checks of:
+
+- GitHub default branch.
+- Current remote commit.
+- Vercel production deployment.
+- Deployed frontend commit, where available.
+- Linked Supabase project.
+- Applied production migrations.
+- Local migrations.
+- Deployed Edge Functions.
+- Required secret names.
+- Deployment configuration.
+- Existing production AI configuration, where verifiable.
+
+Never expose secret values.
+
+Use existing authenticated tooling.
+
+If access is unavailable, record exact blockers.
+
+Determine whether the previously identified 12 missing migrations are still missing.
+
+Do not assume the previous release plan remains accurate.
+
+Prepare:
+
+- Updated migration inventory.
+- Frontend/backend compatibility assessment.
+- Deployment sequence.
+- Required environment variables.
+- Required Edge Function deployments.
+- Required production configuration changes.
+- Backup requirements.
+- Rollback plan.
+- Post-deployment verification checklist.
+
+Do not deploy, push, apply hosted migrations, or change production secrets without explicit owner approval.
+
+Complete the local implementation and release preparation first.
+
+# 25. Code Quality and Complete Project Cleanup
+
+Review the entire project after completing functional changes.
+
+Identify and address:
+
+- Duplicate implementations.
+- Redundant Gemini clients.
+- Outdated OpenAI remnants that conflict with the new architecture.
+- Legacy v1 and v2 code paths.
+- Unused components.
+- Unused routes.
+- Dead code.
+- Unused dependencies.
+- Excessive imports.
+- Duplicated styles.
+- Repeated UI logic.
+- Stale documentation.
+- Temporary files.
+- Hardcoded mock responses.
+- Unused development scripts.
+- Obsolete configuration.
+- Excessively large components.
+- Inconsistent naming.
+
+Preserve useful historical documentation, audit history, migrations and recovery information.
+
+Do not delete files merely because a search did not find references.
+
+Check dynamic imports, runtime dependencies, routes and scripts before removal.
+
+Do not perform broad destructive cleanup.
+
+Do not remove working functionality in the name of simplicity.
+
+Prefer a clean, maintainable architecture over unnecessary abstractions.
+
+# 26. Arabic and English Experience
+
+SALEEM must remain Arabic-first.
+
+Review both Arabic and English experiences.
+
+Ensure:
+
+- Correct RTL layout.
+- Correct LTR layout.
+- Professional Arabic typography.
+- Natural Arabic product language.
+- Consistent terminology.
+- Appropriate Saudi regulatory terminology.
+- Correct currency formatting.
+- Correct dates and numbers.
+- Complete translations.
+- Correct alignment of icons and navigation.
+- Mobile responsiveness.
+
+Remove awkward machine-translated copy.
+
+Do not introduce excessive English technical terminology into the Arabic interface when a clear Arabic alternative exists.
+
+Keep public pages, login and registration visually consistent.
+
+If theme switching is implemented, preserve separation between authenticated workspace themes and the public-facing website unless the existing product requirements specify otherwise.
+
+Do not make dark mode a major project priority unless it materially improves the prototype.
+
+# 27. User Experience Quality Standards
+
+Every important screen should answer:
+
+- What is this page for?
+- What is the most important information?
+- What should the user do next?
+- What can this user actually do?
+- Is the page using real data?
+- What happens when there is no data?
+- What happens when an error occurs?
+
+Use consistent:
+
+- Buttons.
+- Input fields.
+- Typography.
+- Spacing.
+- Dialogs.
+- Tables.
+- Search.
+- Filters.
+- Status indicators.
+- Notifications.
+- Loading states.
+- Empty states.
+- Error handling.
+- Navigation patterns.
+
+Avoid adding features that create more complexity without improving the product.
+
+Professional simplicity is a mandatory design requirement.
+
+# 28. Complete Testing and Verification
+
+Do not declare the transformation complete based only on successful compilation.
+
+Test actual user journeys.
+
+Run the existing quality gates and add relevant regression tests.
+
+Use isolated environments for destructive or state-changing tests.
+
+## A. Technical Tests
+
+Run where applicable:
+
+- Frontend lint.
+- TypeScript checks.
+- Production build.
+- Frontend unit tests.
+- Backend unit tests.
+- Deno checks.
+- Database migration tests.
+- pgTAP.
+- Permission tests.
+- Integration tests.
+- Playwright end-to-end tests.
+- Performance tests.
+
+Document any tests that cannot be run.
+
+Do not silently skip failing tests.
+
+## B. Public Website Tests
+
+Verify:
+
+- Landing page.
+- Public navigation.
+- Public rulebook.
+- Pricing.
+- Login.
+- Registration.
+- Demo entry.
+- Responsive layouts.
+- Arabic and English versions.
+
+## C. Individual Journey
+
+Verify:
+
+- Individual account access.
+- Personal dashboard.
+- New content analysis.
+- Processing states.
+- Results.
+- Evidence.
+- Correction suggestions.
+- Reanalysis.
+- History.
+- Individual rulebook.
+- AI Studio.
+- Ask SALEEM.
+- Subscription information.
+- Simulated upgrade flow.
+
+## D. Organization Journey
+
+Verify:
+
+- Organization access.
+- Dashboard.
+- Workspace switching.
+- Advertisement creation.
+- Analysis.
+- Reviewer assignment.
+- Compliance review.
+- Legal review where applicable.
+- Approval and rejection.
+- Comments.
+- Version management.
+- Team management.
+- Organization rules.
+- Company policies.
+- Subscription management.
+- Role-specific navigation.
+
+## E. Demo Accounts
+
+Test all nine existing demo roles.
+
+Verify:
+
+- One-click login.
+- Correct role.
+- Correct dashboard.
+- Correct permissions.
+- Correct visible features.
+- Correct organization.
+- Account switching.
+- Session behavior.
+- No unauthorized access to real user data.
+- No regression caused by subscription entitlements.
+
+## F. AI Provider Tests
+
+Create repeatable mocked tests covering:
+
+1. Gemini succeeds.
+2. Gemini primary model fails and its alternative succeeds.
+3. Gemini is unavailable and OpenAI succeeds.
+4. Gemini quota is exhausted.
+5. Gemini returns HTTP 429.
+6. Gemini returns HTTP 503.
+7. Gemini times out.
+8. Gemini credentials are missing or invalid.
+9. Gemini returns malformed structured output.
+10. OpenAI fallback is unavailable.
+11. Both providers fail.
+12. Duplicate requests occur.
+13. Retry limits are reached.
+14. Usage limits are reached.
+15. Transcription fallback occurs.
+16. Media analysis fallback occurs.
+17. Evidence is fabricated.
+18. A rule is omitted from model output.
+19. A provider returns an unsupported capability error.
+20. A provider rejects content for safety reasons.
+
+Use deterministic or mocked providers for routine testing.
+
+Live model evaluation requires owner-approved credentials and a bounded test budget.
+
+## G. Regulatory Tests
+
+Verify:
+
+- Draft rules are not represented as legally applied.
+- Archived rules are not evaluated as active rules.
+- Rulebook labels match actual engine state.
+- Official citations originate from valid sources.
+- Missing evidence does not become confirmed evidence.
+- Omitted evaluations do not become passed rules.
+- Applicable sectors are selected correctly.
+- Organization policies respect organization scope.
+- Public, individual and organization rulebooks are context-appropriate.
+
+## H. Subscription Tests
+
+Verify:
+
+- Plan display.
+- Individual subscription.
+- Organization subscription.
+- Usage calculation.
+- Simulated upgrade.
+- Simulated downgrade.
+- Entitlement changes.
+- Permission enforcement.
+- Demo account compatibility.
+- Usage reservation under concurrent requests.
+- No actual financial charges.
+- No real payment information collection.
+
+# 29. Browser-Based Visual and Functional Review
+
+Do not rely exclusively on code inspection.
+
+Run the application locally.
+
+Use available browser automation and browser development tools.
+
+Inspect actual rendered pages.
+
+Review screenshots at appropriate desktop and mobile sizes.
+
+Pay particular attention to:
+
+- Arabic RTL layouts.
+- Public homepage.
+- Individual dashboard.
+- Organization dashboard.
+- Each role-specific dashboard.
+- Public rulebook.
+- Individual rulebook.
+- Organization rulebook.
+- Pricing page.
+- Subscription page.
+- Demo selector.
+- Login.
+- Analysis upload.
+- Compliance report.
+- AI Studio.
+- SALEEM Fix.
+
+Identify:
+
+- Overflow.
+- Alignment problems.
+- Excessive whitespace.
+- Dense interfaces.
+- Inconsistent components.
+- Poor hierarchy.
+- Unnecessary scrolling.
+- Slow interactions.
+- Broken controls.
+- Mobile navigation issues.
+
+Iteratively improve the actual user experience.
+
+Do not consider a design successful merely because it looks good in source code.
+
+# 30. Implementation Workflow
+
+Execute the project transformation in organized phases.
+
+Recommended order:
+
+## Phase 0 — Baseline and Preservation
+
+- Understand the repository.
+- Reverify the audit.
+- Preserve existing changes.
+- Record baseline functionality.
+- Record baseline performance.
+- Verify production state where possible.
+
+## Phase 1 — Product and UX Direction
+
+- Define the simplified product structure.
+- Design the public, individual and organization experiences.
+- Define navigation.
+- Define rulebook contexts.
+- Define prototype subscription strategy.
+
+## Phase 2 — Core Reliability
+
+- Implement shared AI provider architecture.
+- Integrate Gemini and OpenAI fallback.
+- Fix retry and usage accounting.
+- Fix analysis evidence integrity.
+- Resolve critical functional and data-isolation defects.
+
+## Phase 3 — Product Transformation
+
+- Redesign public website.
+- Redesign individual accounts.
+- Redesign organization accounts.
+- Improve role-specific experiences.
+- Redesign navigation.
+- Redesign regulatory rulebooks.
+- Redesign reports and core workflows.
+
+## Phase 4 — Business Model
+
+- Implement subscriptions.
+- Implement pricing.
+- Implement usage and entitlements.
+- Implement simulated billing.
+- Verify individual and organization subscription experiences.
+
+## Phase 5 — Regulatory Improvement
+
+- Correct regulatory status.
+- Improve rule lifecycle.
+- Improve rule applicability.
+- Verify priority regulatory sources.
+- Improve analysis-to-rule integration.
+- Document remaining legal review requirements.
+
+## Phase 6 — Performance and Cleanup
+
+- Optimize navigation.
+- Optimize account switching.
+- Optimize dashboard loading.
+- Optimize frontend bundles.
+- Optimize backend queries.
+- Improve AI processing.
+- Remove safe duplication and obsolete functionality.
+
+## Phase 7 — Final QA
+
+- Run automated tests.
+- Run browser tests.
+- Test every demo role.
+- Verify complete user journeys.
+- Recheck performance.
+- Resolve regressions.
+- Verify the integrated prototype.
+
+## Phase 8 — Release Preparation
+
+- Prepare the final technical report.
+- Prepare the investor demonstration walkthrough.
+- Prepare deployment instructions.
+- Prepare migration instructions.
+- Prepare rollback instructions.
+- Document unresolved blockers.
+
+Adapt the sequence when dependencies require it.
+
+Do not stop after producing plans or designs.
+
+Continue with implementation, verification and improvement.
+
+Use incremental checkpoints so that completed work is not lost if the session ends.
+
+Maintain a progress document identifying completed, in-progress, blocked and remaining tasks.
+
+If one task requires unavailable external credentials, continue implementing and testing other independent tasks.
+
+# 31. Decisions and Restrictions
+
+You are authorized to:
+
+- Inspect the entire local project.
+- Modify application source code.
+- Redesign existing pages.
+- Add necessary components.
+- Improve frontend and backend logic.
+- Create appropriate migrations.
+- Create tests.
+- Update relevant documentation.
+- Refactor verified duplicated code.
+- Improve local architecture.
+- Create safe local implementation checkpoints.
+- Run safe local builds and tests.
+- Use isolated local test environments.
+
+You must not:
+
+- Remove existing demo accounts.
+- Disable demo access.
+- Change existing demo identities or credentials.
+- Remove useful core product functionality.
+- Fabricate AI analysis.
+- Fabricate legal citations.
+- Fabricate regulatory approval.
+- Fabricate financial transactions.
+- Collect real payment details.
+- Expose secrets.
+- Use destructive Git operations.
+- Delete important existing work.
+- Reset the owner's development database.
+- Modify the production database.
+- Apply hosted migrations.
+- Deploy to production.
+- Push changes to remote branches.
+- Merge into remote master.
+- Activate paid services.
+- Consume paid AI resources without approval.
+
+If any of these restricted actions becomes necessary, document the requirement and continue with all independent local work.
+
+# 32. Documentation and Final Deliverables
+
+Create the following documentation:
+
+## A. `SALEEM_TRANSFORMATION_PROGRESS.md`
+
+Maintain:
+
+- Implementation phases.
+- Completed tasks.
+- Current task.
+- Remaining tasks.
+- Architecture decisions.
+- Design decisions.
+- Known blockers.
+- Test status.
+
+## B. `SALEEM_AI_ARCHITECTURE.md`
+
+Document:
+
+- Gemini integration.
+- OpenAI integration.
+- Provider abstraction.
+- Provider selection.
+- Model configuration.
+- Failover behavior.
+- Retry policy.
+- Timeouts.
+- Usage accounting.
+- Cost accounting.
+- Evidence grounding.
+- Error handling.
+- Required environment variables.
+- Tests.
+- Known limitations.
+
+Include architecture and sequence diagrams.
+
+## C. `SALEEM_BUSINESS_MODEL.md`
+
+Document:
+
+- Customer segments.
+- Subscription strategy.
+- Proposed pricing.
+- Plan differences.
+- Feature entitlements.
+- Usage allowances.
+- Pricing assumptions.
+- Estimated AI operating costs.
+- Potential revenue streams.
+- Prototype payment simulation.
+- Future billing integration.
+
+Clearly distinguish proposed assumptions from validated market findings.
+
+## D. `SALEEM_PERFORMANCE_REPORT.md`
+
+Document:
+
+- Baseline measurements.
+- Performance bottlenecks.
+- Optimizations implemented.
+- Before-and-after measurements.
+- Bundle-size differences.
+- Network-request differences.
+- Navigation performance.
+- Demo login performance.
+- Account-switching performance.
+- Dashboard performance.
+- Remaining limitations.
+
+## E. `SALEEM_FINAL_TRANSFORMATION_REPORT.md`
+
+Include:
+
+1. Executive summary.
+2. Original project state.
+3. New product direction.
+4. Implemented redesign.
+5. Public website changes.
+6. Individual account changes.
+7. Organization account changes.
+8. Role-specific experiences.
+9. Navigation changes.
+10. Public rulebook.
+11. Individual rulebook.
+12. Organization rulebook.
+13. Regulatory engine improvements.
+14. Gemini architecture.
+15. OpenAI fallback.
+16. AI accuracy improvements.
+17. Subscription system.
+18. Business model.
+19. Performance improvements.
+20. Bugs discovered.
+21. Bugs fixed.
+22. Database changes.
+23. Security improvements.
+24. Demo account preservation.
+25. Code cleanup.
+26. Files added.
+27. Files modified.
+28. Files removed and reasons.
+29. Tests executed.
+30. Test results.
+31. Production compatibility.
+32. Deployment plan.
+33. Remaining blockers.
+34. Known limitations.
+35. Final prototype readiness assessment.
+
+For important claims, include exact implementation paths and supporting evidence.
+
+## F. `SALEEM_INVESTOR_DEMO_GUIDE.md`
+
+Create a practical walkthrough showing how to demonstrate:
+
+- The public website.
+- SALEEM's value proposition.
+- The individual account.
+- Advertisement analysis.
+- Compliance results.
+- Evidence and regulatory references.
+- Content correction.
+- The organization account.
+- Organization compliance workflows.
+- Different demo roles.
+- Review and approval.
+- Subscription plans.
+- The business model.
+
+The demonstration should focus on the product's value, not its internal technical complexity.
+
+# 33. Definition of Done
+
+The transformation is complete only when the following have been implemented and verified, or an explicit blocker is documented:
+
+- Public website is understandable and professional.
+- Individual account is simple and direct.
+- Organization account is focused and role-aware.
+- Navigation is coherent.
+- Important pages load quickly.
+- Demo accounts remain accessible.
+- All nine roles remain available.
+- Account switching works correctly.
+- Public rulebook is context-appropriate.
+- Individual rulebook is context-appropriate.
+- Organization rulebook is context-appropriate.
+- Regulatory rule states are accurate.
+- Gemini is the primary AI provider.
+- OpenAI fallback is integrated.
+- Provider failures are handled gracefully.
+- AI retries are bounded.
+- AI usage is controlled and recorded.
+- Evidence grounding is improved.
+- Missing rule evaluations are handled correctly.
+- Advertisement analysis works.
+- Compliance reports are understandable.
+- SALEEM Fix works within its supported capabilities.
+- AI Studio works within its supported capabilities.
+- Subscription plans are visible.
+- Subscription functionality is demonstrable.
+- Business model is understandable.
+- Prototype payment flows are explicitly simulated.
+- Existing important workflows are preserved.
+- Discovered high-priority bugs are fixed.
+- Frontend and backend remain compatible.
+- Database changes are tested locally.
+- Important tests pass.
+- Performance improvements are measured.
+- Final documentation is complete.
+- The project is ready for an owner-led prototype demonstration within its verified limitations.
+
+# 34. Final Instructions
+
+Think like a product owner, designer, architect and engineer.
+
+Do not simply execute superficial visual changes.
+
+Do not add unnecessary features.
+
+Do not make the project more complicated than it already is.
+
+Do not treat the audit's enterprise-readiness requirements as mandatory prototype features.
+
+Prioritize the experience of a person opening SALEEM for the first time.
+
+Make the product easy to understand and easy to use.
+
+Preserve the technical depth behind the scenes while simplifying the visible experience.
+
+Make design and implementation decisions autonomously based on the actual project.
+
+Do not repeatedly ask the owner to choose layouts, colors, component placement or routine technical approaches.
+
+Ask for approval only when an action requires external spending, credentials, production access changes, destructive operations, or another explicitly restricted decision.
+
+Do not stop at recommendations.
+
+Implement, test, inspect, improve and document.
+
+At the end, provide a concise terminal summary containing:
+
+- What was redesigned.
+- What was implemented.
+- What was fixed.
+- How Gemini and OpenAI fallback work.
+- How subscriptions work.
+- How the individual experience changed.
+- How the organization experience changed.
+- How the three rulebook experiences differ.
+- Performance improvements.
+- Test results.
+- Demo account verification.
+- Remaining limitations.
+- Required owner actions.
+- Deployment readiness.
+
+Provide an evidence-based final verdict:
+
+- GO FOR PROTOTYPE DEMONSTRATION
+- CONDITIONAL GO
+- NO-GO
+
+Do not claim commercial production readiness unless the evidence supports it.
+
+Start by inspecting the complete project and preserving the current working state. Then proceed through the implementation phases.
+
+Your objective is to deliver a complete, polished, reliable and convincing SALEEM prototype, not another incomplete development plan.

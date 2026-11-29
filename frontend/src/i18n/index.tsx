@@ -8,7 +8,11 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import ar from "./ar.json";
+import arBase from "./ar.json";
+import { arModules, loadEnModules, type ArModules } from "./modules";
+
+/** The Arabic dictionary: ar.json plus the feature modules (see ./modules.ts). */
+const ar = { ...arBase, ...arModules } as typeof arBase & ArModules;
 
 export type Lang = "ar" | "en";
 export type Dir = "rtl" | "ltr";
@@ -28,8 +32,8 @@ let englishLoad: Promise<void> | null = null;
 /** Loads a language's dictionary (no-op for Arabic or when already loaded). */
 export function loadDictionary(lang: Lang): Promise<void> {
   if (lang === "ar" || dictionaries.en) return Promise.resolve();
-  englishLoad ??= import("./en.json").then((m) => {
-    dictionaries.en = m.default;
+  englishLoad ??= Promise.all([import("./en.json"), loadEnModules()]).then(([m, mods]) => {
+    dictionaries.en = { ...m.default, ...mods };
   });
   return englishLoad;
 }

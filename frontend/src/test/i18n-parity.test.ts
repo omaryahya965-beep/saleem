@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
-import ar from "@/i18n/ar.json";
-import en from "@/i18n/en.json";
+import arBase from "@/i18n/ar.json";
+import enBase from "@/i18n/en.json";
+import { arModules, loadEnModules } from "@/i18n/modules";
+
+// D229: feature modules are part of the dictionaries.
+const ar = { ...arBase, ...arModules };
+const en = { ...enBase, ...(await loadEnModules()) };
 
 function keys(obj: unknown, prefix = ""): string[] {
   if (obj === null || typeof obj !== "object" || Array.isArray(obj)) return [prefix];
