@@ -22,7 +22,9 @@ test("landing: direction, value proposition and calls to action", async ({
   // D238: the home page leads with the one-click demo and the sample report.
   await expect(page.getByTestId("hero-demo")).toBeVisible();
   await expect(
-    page.getByRole("link", { name: tr(lang, "شاهد تقريراً نموذجياً", "See a sample report") }).first(),
+    page
+      .getByRole("link", { name: tr(lang, "شاهد تقريراً نموذجياً", "See a sample report") })
+      .first(),
   ).toBeVisible();
   await expect(page.locator("#how")).toBeAttached();
   // Live regulatory coverage (authority_coverage) and the compliance disclaimer.
