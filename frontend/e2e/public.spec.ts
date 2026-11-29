@@ -15,8 +15,8 @@ test("landing: direction, value proposition and calls to action", async ({
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     tr(
       lang,
-      "من الفكرة إلى إعلان جاهز للمراجعة والاعتماد.",
-      "From idea to an advertisement ready for review and approval.",
+      "افحص إعلانك وفق الأنظمة السعودية قبل أن تنشره.",
+      "Check your ad against Saudi rules before you publish it.",
     ),
   );
   // D238: the home page leads with the one-click demo and the sample report.
@@ -95,13 +95,13 @@ test("Nada Cream sample: guided stages, seeking evidence, comparison, read-only"
   ).toHaveCount(0);
 });
 
-// The older demo opens in the redesigned advertisement workspace (D177): compact summary, grouped findings
-// whose timestamp buttons seek the player, transcript seeking, advisory note.
+// The older demo opens in the redesigned results page (D177, D249 FLOW): one verdict, grouped issues whose
+// timestamp buttons seek the player, transcript seeking, advisory note.
 test("demo report: summary, grouped findings, seek and transcript sync", async ({ page, lang }) => {
   await page.goto(`/checks/${DEMO}`);
   await appReady(page);
   await expect(page.getByTestId("result-summary")).toContainText(
-    tr(lang, "ملاحظات تستلزم التعديل", "Findings that require changes"),
+    tr(lang, "يحتاج تعديلاً قبل النشر", "Needs changes before publishing"),
   );
   const groups = page.getByTestId("finding-group");
   await expect(groups.first()).toBeVisible();
@@ -113,7 +113,13 @@ test("demo report: summary, grouped findings, seek and transcript sync", async (
   await expect(page.getByRole("slider")).toHaveAttribute("aria-valuetext", "00:24");
   await expect(
     page
-      .getByText(tr(lang, "الملاحظات الآلية استرشادية", "Automated findings are advisory"))
+      .getByText(
+        tr(
+          lang,
+          "تنبيهات استرشادية وليست موافقة رسمية",
+          "Advisory alerts, not an official approval",
+        ),
+      )
       .first(),
   ).toBeVisible();
 });
@@ -126,7 +132,7 @@ test("ready report: no findings, and what was fixed vs the previous check", asyn
   await page.goto(`/checks/${DEMO_READY}`);
   await appReady(page);
   await expect(page.getByTestId("result-summary")).toContainText(
-    tr(lang, "لا ملاحظات آلية", "No automated findings"),
+    tr(lang, "لم نجد ملاحظات آلية", "No automated findings"),
   );
   await expect(
     page.getByRole("heading", { name: tr(lang, "ما تم إصلاحه", "What you fixed") }),
@@ -150,27 +156,47 @@ test("compliance log and public verification", async ({ page, lang }) => {
   ).toBeVisible();
 });
 
+// D249 (REG): one flat list with practical categories, a search box and stable /rules/$code deep links.
 test("rulebook search and categories", async ({ page, lang }) => {
   await page.goto("/rules");
   await appReady(page);
-  // D224: rules are listed under their authority; a click opens the authority's rules.
-  await expect(page.getByTestId("rule-results").getByText("MAW-01", { exact: true })).toHaveCount(
-    0,
-  );
-  await page.getByTestId("rule-group-toggle-GMEDIA").click();
-  await expect(page.getByTestId("rule-results").getByText("MAW-01", { exact: true })).toBeVisible();
-  await page.getByTestId("rule-group-toggle-GMEDIA").click();
-  await expect(page.getByTestId("rule-results").getByText("MAW-01", { exact: true })).toHaveCount(
-    0,
-  );
-  // Searching opens the matching authorities.
+  const results = page.getByTestId("rule-results");
+  await expect(results).toBeVisible();
+  // A practical category narrows the list: «creators & media» keeps MAW-01 and drops the commerce rule COM-01.
+  await page.getByTestId("rb-cat-creators").click();
+  await expect(page.getByTestId("rb-cat-creators")).toHaveAttribute("aria-pressed", "true");
+  await expect(results.getByTestId("rule-MAW-01")).toBeVisible();
+  await expect(results.getByTestId("rule-COM-01")).toHaveCount(0);
+  await page.getByTestId("rb-cat-all").click();
+  // Searching by code finds that rule only; opening it gives its deep link and the rule view.
   await page.getByRole("searchbox").fill("COM-01");
-  await expect(page.getByTestId("rule-results").getByText("COM-01", { exact: true })).toBeVisible();
-  await expect(page.getByTestId("rule-results").getByText("MAW-01", { exact: true })).toHaveCount(
-    0,
-  );
+  await expect(results.getByTestId("rule-COM-01")).toBeVisible();
+  await expect(results.getByTestId("rule-MAW-01")).toHaveCount(0);
+  await results.getByTestId("rule-COM-01").click();
+  await expect(page).toHaveURL(/\/rules\/COM-01(\?|$)/);
+  await expect(page.getByTestId("rule-detail")).toContainText("COM-01");
+  await page.goto("/rules");
+  await appReady(page);
   await page.getByRole("searchbox").fill("zzzz");
-  await expect(page.getByText(tr(lang, "لا توجد قواعد مطابقة", "No matching rules"))).toBeVisible();
+  await expect(
+    page.getByText(tr(lang, "لا توجد قواعد مطابقة", "No matching rules")).first(),
+  ).toBeVisible();
+});
+
+// D249 (REG): a deep link opens the exact rule directly; unknown codes and company (INT-*) codes are explained,
+// never shown publicly.
+test("rule deep links: exact rule, unknown code, company rule", async ({ page }) => {
+  await page.goto("/rules/MAW-01");
+  await appReady(page);
+  await expect(page.getByTestId("rule-detail")).toContainText("MAW-01");
+  await expect(page.getByTestId("rule-detail")).not.toContainText("COM-01");
+  await page.goto("/rules/ZZZ-404");
+  await appReady(page);
+  await expect(page.getByTestId("rule-not-found")).toBeVisible();
+  await page.goto("/rules/INT-001");
+  await appReady(page);
+  await expect(page.getByTestId("rule-company")).toBeVisible();
+  await expect(page.getByTestId("rule-reference")).toHaveCount(0);
 });
 
 test("protected pages redirect to sign-in; invalid share link is explained", async ({
@@ -180,9 +206,11 @@ test("protected pages redirect to sign-in; invalid share link is explained", asy
   await page.goto("/dashboard");
   await appReady(page);
   await expect(page).toHaveURL(/\/login\?redirect=/);
+  // D249 (ENTRY): the login page leads with «start the way that suits you», the sign-in form beside it.
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    tr(lang, "مرحباً بعودتك", "Welcome back"),
+    tr(lang, "ابدأ بالطريقة التي تناسبك", "Start the way that suits you"),
   );
+  await expect(page.getByTestId("signin-form")).toBeVisible();
   await page.goto("/share/not-a-token");
   await appReady(page);
   await expect(page.getByText(tr(lang, "الرابط غير صالح", "This link isn't valid"))).toBeVisible();
