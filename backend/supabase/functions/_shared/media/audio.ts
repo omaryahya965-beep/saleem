@@ -100,7 +100,7 @@ export function inspectWav(bytes: Uint8Array): WavInfo {
         }
         rms.push(Math.sqrt(sum / (stop - start)));
       }
-      const db = rms.map((r) => 20 * Math.log10(Math.max(r, 1e-9)));
+      const db = rms.map((r) => 20 * Math.log10(Math.max(r, 1e-6))); // floor -120 dBFS
       const peakDb = Math.max(...db);
       return {
         valid: true, sampleRate: fmt.rate, channels: fmt.channels, seconds: frames / fmt.rate,

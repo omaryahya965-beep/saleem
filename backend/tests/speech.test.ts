@@ -51,8 +51,8 @@ describe("audio mode decisions", () => {
     expect(decideAudioMode({ hasAudioStream: false, kept: [] })).toBe("no_audio");
     expect(shouldTranscribe({ has_audio: false, verdict: "silent" }, false)).toBe(false);
   });
-  it("silent track → skip transcription; music with nothing reliable → music_no_speech", () => {
-    expect(shouldTranscribe({ has_audio: true, verdict: "silent" }, true)).toBe(false);
+  it("silent track → still transcribed; music with nothing reliable → music_no_speech", () => {
+    expect(shouldTranscribe({ has_audio: true, verdict: "silent" }, true)).toBe(true); // VIDEO bug: the browser probe never skips an existing track
     expect(shouldTranscribe({ has_audio: true, verdict: "no_speech_likely" }, true)).toBe(true);
     expect(decideAudioMode({ hasAudioStream: true, kept: [] })).toBe("music_no_speech");
     expect(decideAudioMode({ hasAudioStream: true, kept: [seg("آه")] })).toBe("music_no_speech");

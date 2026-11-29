@@ -180,10 +180,11 @@ export async function runTranscription(input: TranscriptionInput): Promise<Trans
   } catch (e) {
     if (e instanceof Error && e.message === TEST_MODE_NO_TRANSCRIPTION) return base({ status: "not_performed_test_mode", reason: TEST_MODE_NO_TRANSCRIPTION, evidence });
     // No provider could read the browser's WAV: try the original container once before giving up.
-    if (source === "client_wav" && mediaRejected(e) && input.filePath) {
+    if (source === "client_wav" && e instanceof ProviderError && mediaRejected(e) && input.filePath) {
       evidence.push(`client_wav_rejected:${failureCode(e)}`);
       const o = await original();
-      if ("status" in o) return o;
+      // No usable original either: the providers' refusal of the WAV is the failure to report (or no audio stream).
+      if ("status" in o) return o.status === "no_audio_track" ? o : base({ status: "provider_failed", reason: failureCode(e), source, evidence, wav: wavSummary });
       source = "original";
       try {
         result = await input.engine.transcribe(o.blob, o.name, input.ledger, { verify });
