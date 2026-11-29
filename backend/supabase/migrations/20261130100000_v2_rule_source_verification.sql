@@ -100,6 +100,7 @@ returns trigger language plpgsql set search_path = '' as $$
 begin
   raise exception 'code:append_only rule_source_verifications is append-only' using errcode = '42501';
 end $$;
+revoke all on function public.rule_source_verifications_append_only() from public, anon, authenticated;
 drop trigger if exists rule_source_verifications_no_update on public.rule_source_verifications;
 create trigger rule_source_verifications_no_update before update or delete on public.rule_source_verifications
   for each row execute function public.rule_source_verifications_append_only();

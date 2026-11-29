@@ -38,9 +38,9 @@ begin
 
   -- Corrected links: no rule cites the WAF-blocked SAMA PDF or the superseded CMA file any more; originals kept.
   if exists (select 1 from public.rules where rulebook_version_id = v and (source_url ~* 'www\.sama\.gov\.sa/.*Rules_for_Advertising'
-             or source_url like '%the_Capital_Market_Institutions_Regulations_ar.pdf')) then raise exception 'outdated link still cited'; end if;
+             or source_url = 'https://cma.gov.sa/RulesRegulations/Regulations/Documents/the_Capital_Market_Institutions_Regulations_ar.pdf')) then raise exception 'outdated link still cited'; end if;
   if (select count(*) from public.rules where rulebook_version_id = v and source_url like '%the_Capital_Market_Institutions_Regulations-ar.pdf'
-      and source_original_url like '%Regulations_ar.pdf' and source_date = '2026-01-07') <> 37 then raise exception 'CMA current version'; end if;
+      and source_original_url = 'https://cma.gov.sa/RulesRegulations/Regulations/Documents/the_Capital_Market_Institutions_Regulations_ar.pdf' and source_date = '2026-01-07') <> 37 then raise exception 'CMA current version'; end if;
   if exists (select 1 from public.rules where rulebook_version_id = v and source_original_url is not null and source_original_url = source_url) then
     raise exception 'original equals corrected'; end if;
   if exists (select 1 from public.rule_source_verifications h join public.rules r on r.id = h.rule_id
