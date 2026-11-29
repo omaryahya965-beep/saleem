@@ -65,9 +65,9 @@ export function RuleDetail(props: RuleDetailProps) {
   let shown: RuleView | null = null;
   if (company) body = <CompanyRuleNotice canOpen={props.canOpenCompanyRules} />;
   else if (!needLookup) shown = rule;
-  else if (lookup.isPending) body = <DetailSkeleton />;
+  else if (lookup.isLoading) body = <DetailSkeleton />;
   else if (looked) shown = looked;
-  else if (historic && rule) shown = rule; // the version is gone or not public: today's rule, said so below
+  else if (historic && rule) shown = rule; // that version is gone or not public: show today's rule
   else body = <NotFound />;
 
   return (
