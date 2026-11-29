@@ -89,29 +89,25 @@ await step(page, "personal-dashboard", async () => {
 await step(page, "check-upload", async () => {
   await page.getByTestId("personal-check").click();
   await page.waitForURL((u) => u.pathname === "/new");
-  const upload = page.getByTestId("start-upload");
-  if (await upload.isVisible().catch(() => false)) await upload.click();
+  // D249 (FLOW): three steps — content (file + caption) → details (use, where, sector, name) → review.
   await page
     .locator('input[type="file"]')
     .first()
     .setInputFiles("frontend/public/sample/nada-cream-v1.mp4");
   await page.waitForTimeout(2500);
-  await page.locator("button:visible", { hasText: "التالي" }).last().click();
+  await page.getByLabel("الوصف (الكابشن)").fill(CAPTION);
+  await page.locator("[data-testid=wizard-next]:visible").click();
 });
 await step(page, "check-details", async () => {
-  await page.getByLabel("اسم الفحص").fill("كريم ندى — فحص شخصي");
-  await page.getByLabel("الوصف (الكابشن)").fill(CAPTION);
-  await page.getByLabel("فئة المنتج أو المحتوى").selectOption("beauty");
-  await page.locator("button:visible", { hasText: "التالي" }).last().click();
   await page.getByTestId("personal-context").waitFor();
+  await page.getByLabel("اسم الفحص").fill("كريم ندى — فحص شخصي");
 });
 await step(page, "check-sector", async () => {
-  // D213: the user chooses the SECTOR, never authorities. «General content» on purpose: the content is cosmetic,
-  // so the analysis must detect it and check the cosmetics rules anyway.
+  // D213: the user chooses the SECTOR, never authorities (the content category follows the sector). «General
+  // content» on purpose: the content is cosmetic, so the analysis must detect it and check the cosmetics rules anyway.
   await page.getByTestId("personal-sector").selectOption("general");
-  await page.getByTestId("personal-use").selectOption("sponsored");
+  await page.getByTestId("personal-use").getByRole("radio", { name: /برعاية جهة أخرى/ }).click();
   await page.getByTestId("automatic-authorities").waitFor();
-  await page.getByTestId("authority-coverage").waitFor();
   report.checks.noAuthorityChoice =
     (await page.getByTestId("authority-options").count()) === 0 &&
     (await page.getByRole("radio", { name: /أختارها بنفسي/ }).count()) === 0 &&
@@ -121,7 +117,7 @@ await step(page, "check-sector", async () => {
       .count()) === 0;
 });
 await step(page, "check-review", async () => {
-  await page.locator("button:visible", { hasText: "التالي" }).last().click();
+  await page.locator("[data-testid=wizard-next]:visible").click();
   await page.getByTestId("review-summary").waitFor();
   report.checks.noCampaignRow = !(await page
     .getByTestId("review-summary")
@@ -152,6 +148,8 @@ await step(page, "analysis", async () => {
   report.checks.noReviewStatus = !(await page
     .getByTestId("review-status")
     .count());
+  // D249: «what was checked» is collapsed under the issues; open it to read the per-authority coverage.
+  await page.getByTestId("what-was-checked").locator("summary").click();
   await page.getByTestId("run-coverage").waitFor({ timeout: 30000 });
   report.checks.coverage = await page
     .locator("[data-testid^=run-authority-]")
