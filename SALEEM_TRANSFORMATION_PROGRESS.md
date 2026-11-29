@@ -89,7 +89,18 @@
 
 ## Current task
 
-Wave 1 agents launched. The coordinator will integrate and run the full gate after each stream lands.
+- Wave 1 (AI, DB, RB) plus WEB are running. The session restarted twice, and the agents were resumed with SendMessage.
+- Interrupted partial work is saved as WIP commit `bbb238f`.
+- Perf baseline: `5c51721`, docs/transformation/perf/baseline-05c9c54.json. Measured with `scripts/perf-measure.mjs`
+  against a preview built from a detached worktree `../saleem-baseline` (node_modules junctions) on the isolated
+  stack.
+- Baseline highlights:
+  - demo login: 22 API calls, 4 of them duplicates;
+  - dashboard revisit: 21 requests refetched (no cache reuse);
+  - first-load JS: 640–770 KB raw;
+  - `saudiRulesCatalog` chunk: 264 KB;
+  - the `utils` chunk holds ar.json.
+- Next: review and commit each stream as it lands, then wave 2 (workspace + reports).
 
 ## Known blockers
 
