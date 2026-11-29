@@ -4,7 +4,7 @@
 // Always ONE worker (low commit memory on Windows; several workers stalled the static server, notes/qa.md QA-1).
 // E2E_BASE_URL=http://localhost:3200 reuses an already running, warm server on the isolated stack (no build);
 // otherwise playwright.config.ts builds and serves the production bundle with `vite preview` on :4173.
-// E2E_OUTPUT (default D:\saleem-shots\qa2\e2e-results when D: exists) keeps traces off the nearly full C: drive.
+// E2E_OUTPUT (default D:\saleem-shots\qa3\e2e-results when D: exists) keeps traces off the nearly full C: drive.
 import { existsSync } from "node:fs";
 import { spawn } from "node:child_process";
 const url = process.env.SUPABASE_LOCAL_URL ?? "";

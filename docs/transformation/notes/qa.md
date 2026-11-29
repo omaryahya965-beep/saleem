@@ -29,3 +29,10 @@ shared demo profile); CSP 60 page loads, 0 violations; sweep: visitor `/checks/d
 These are re-run below on a fresh build.
 
 Results (each line written right after its run):
+- Build: `perf-build-iso.mjs D:\saleem-shots\qa3\dist-iso` at b91eba5+ (16/16 prerendered), served by
+  `qa-serve-dist.mjs … 4183` (4181 is a leftover QA-2 server that this session could not stop).
+- **1. Demo personas** (`check-demo-personas.mjs http://127.0.0.1:4183`, login via `demo-open`/`demo-advanced-toggle`/
+  `demo-enter-<role>` and `demo-audience-individual`/`demo-enter-individual`): **11/11 ✓** — nine org roles +
+  individual (right home, role chip, allowed/forbidden sidebar entries, every sidebar page opens without error
+  state/HTTP ≥ 400/page error, demo chip, role in account menu, reload keeps session, sign-out ends it) and
+  switching owner → reviewer → individual → owner from the workspace card. Logins 0.9–1.2 s. Screens in `qa3\personas`.

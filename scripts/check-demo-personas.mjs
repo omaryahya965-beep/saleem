@@ -8,7 +8,7 @@
 // Server-side enforcement of every forbidden action is tested by pgTAP p8_roles_matrix and backend workflows.test.ts.
 // Needs: the demo seed, functions served with DEMO_MODE=true, a build/server with VITE_DEMO_MODE=true on baseURL.
 // Usage: node scripts/check-demo-personas.mjs [baseURL] [--no-pages] [--only=owner,individual]
-// Screenshots (each home, desktop) go to QA_SHOTS (default D:\saleem-shots\qa2\personas) when D: exists.
+// Screenshots (each home, desktop) go to QA_SHOTS (default D:\saleem-shots\qa3\personas) when D: exists.
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "@playwright/test";
 
