@@ -117,6 +117,22 @@ go through the `.iso/heavy.lock` mutex with a 1.5 GB free-commit gate.
 Secrets: `OPENAI_API_KEY` added to the git-ignored `backend/supabase/functions/.env` (not tracked; verified with
 `git check-ignore`). The owner pasted the key in chat: rotate it after the live tests.
 
+
+### Redesign pass (owner UI/UX override, D249) — started after the second session crash
+
+Streams (fresh agents; previous FE/REG/QA/PERF agents were cut off by session crashes, their committed work kept):
+
+| Stream | Scope | Notes | Status |
+|---|---|---|---|
+| FE | app shell (both account types) + organisation account, role homes, team/review/approval flows | `notes/fe.md` | running |
+| CREATOR | individual account: dashboard, history, Studio, Fix, Ask, settings | `notes/creator.md` | running |
+| FLOW | New Ad flow + results page | `notes/flow.md` | running |
+| ENTRY | login, pricing (59 SAR creator, new ladder, CTA routing), billing, migration `20261130150000` | `notes/entry.md` | running |
+| REG | source-verification migrations `20261130100000`/`130000`, deep links, verification report, Rules page redesign | `notes/reg.md` | running |
+| QA, PERF | paused (checkpoints `d681561`, `7b94e96`) | | resume after the redesign |
+
+Crash recovery: `git log`, this table, the notes files, `POLISH_CONTRACTS.md` §9, `OWNER_REDESIGN_OVERRIDE.md`.
+
 ## Current task (previous transformation)
 
 **All phases complete (2026-11-29).** Final report: SALEEM_FINAL_TRANSFORMATION_REPORT.md (verdict: CONDITIONAL GO

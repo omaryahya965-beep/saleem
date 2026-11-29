@@ -1032,3 +1032,12 @@ Per-stream notes: `docs/transformation/notes/*.md`.
   - Live run within the owner's US$5 cap: 27 requests, US$0.173; 15 mandatory cases LIVE VERIFIED, 1 (both
     providers down) DETERMINISTIC VERIFIED via injected failures; 5 extra feature checks LIVE VERIFIED
     (`SALEEM_LIVE_AI_VERIFICATION.md`).
+- **D249. Full redesign pass (owner UI/UX override, 2026-11-29).**
+  - The owner asked for real redesigns (not restyling) of the authenticated Rules page, the New Ad flow, the results
+    page, the individual and organisation accounts, the login page and the pricing page; the creator plan becomes
+    59 SAR/month with the ladder rebalanced; free CTAs lead to the login/demo entry, paid CTAs to a paid-plan path.
+    Verbatim: `docs/transformation/OWNER_REDESIGN_OVERRIDE.md`.
+  - Five parallel streams (`POLISH_CONTRACTS.md` §9): FE (app shell for both account types + organisation), CREATOR
+    (individual), FLOW (New Ad + results), ENTRY (login, pricing, billing, price-ladder migration `20261130150000`),
+    REG (source verification + Rules page). QA and PERF pause until the redesign lands (their partial work is
+    checkpointed in `d681561`, `7b94e96`).
