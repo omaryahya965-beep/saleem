@@ -104,7 +104,13 @@ const viewer = await persona("viewer");
   // probe restores the seeded name whatever happens («المدقق», backend/scripts/demo-seed.ts).
   const SEEDED_NAME = "المدقق";
   const md = await db.auth.updateUser({ data: { display_name: "QA tamper" } });
-  check("viewer cannot change the shared demo account metadata", Boolean(md.error), md.error?.message ?? "metadata accepted");
+  // D252: the trigger keeps a persona's stored metadata silently (so sign-in can never fail on it): check what was
+  // stored, read with the service role, rather than whether the request returned an error.
+  const svcKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (svcKey) {
+    const stored = (await createClient(url, svcKey, opts).auth.admin.getUserById(user.id)).data?.user?.user_metadata?.display_name;
+    check("viewer cannot change the shared demo account metadata", stored !== "QA tamper", `stored display_name «${stored}»`);
+  } else check("viewer cannot change the shared demo account metadata", Boolean(md.error), md.error?.message ?? "metadata accepted (no service key to read it back)");
   const pr = await db.from("profiles").update({ display_name: "QA tamper" }).eq("id", user.id).select("id");
   check("viewer cannot rename the shared demo profile", denied(pr), msg(pr));
   await db.auth.updateUser({ data: { display_name: SEEDED_NAME } });
