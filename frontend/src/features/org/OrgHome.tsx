@@ -449,7 +449,7 @@ function Meter({ used, limit, label }: { used: number; limit: number | null; lab
     <div className="flex flex-col gap-1.5">
       <div className="flex items-baseline justify-between gap-2 text-sm">
         <span className="text-fg-muted">{label}</span>
-        <span className="font-semibold tabular-nums">
+        <span className="font-semibold tabular-nums" dir="ltr">
           {limit === null ? used : `${used} / ${limit}`}
         </span>
       </div>
