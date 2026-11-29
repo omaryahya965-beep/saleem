@@ -22,9 +22,9 @@ function pages(title, A, B, keys) {
     console.log(row([`\`${p}\``, ...keys.map((k) => `${v(x[k])} → ${v(y[k])} ${ch(x[k], y[k])}`.trim())]));
   }
 }
-pages("Cold page loads", a.pages, b.pages, ["app_mounted_ms", "lcp_ms", "cls", "js_files", "js_gzip_kb", "js_raw_kb", "api_requests", "i18n_early_keys"]);
+pages("Cold page loads", a.pages, b.pages, ["app_mounted_ms", "lcp_ms", "cls", "js_gzip_kb_before_mount", "js_files_before_mount", "js_gzip_kb", "js_files", "demo_ready_ms", "api_requests", "i18n_early_keys"]);
 if (b.throttled && Object.keys(b.throttled).length)
-  pages("Throttled cold loads (150 ms RTT, 1.6 Mbit/s, 4× CPU)", a.throttled, b.throttled, ["fcp_ms", "lcp_ms", "app_mounted_ms", "demo_ready_ms", "js_files", "cls"]);
+  pages("Throttled cold loads (150 ms RTT, 1.6 Mbit/s, 4× CPU)", a.throttled, b.throttled, ["fcp_ms", "lcp_ms", "app_mounted_ms", "demo_ready_ms", "js_gzip_kb_before_mount", "js_files_before_mount", "js_files", "cls"]);
 
 function journeys(title, A, B) {
   for (const persona of Object.keys(B ?? {})) {

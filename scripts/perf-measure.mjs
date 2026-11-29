@@ -155,9 +155,19 @@ async function coldLoad(browser, path, { throttled = false, extra } = {}) {
       shifts: window.__shifts.sort((a, b) => b.v - a.v).slice(0, 5),
       // i18n keys looked up before the app part of the dictionary arrived (PERF split; should stay 0 on public pages)
       i18n_early: [...new Set(window.__saleemI18nEarly ?? [])],
+      // when each script finished loading (to split critical JS, before the app mounted, from deferred JS)
+      res: performance
+        .getEntriesByType("resource")
+        .filter((e) => /[.]js([?]|$)/.test(e.name))
+        .map((e) => [e.name.split("/").pop().split("?")[0], Math.round(e.responseEnd)]),
     };
   });
-  const { shifts, i18n_early, ...metrics } = m;
+  const { shifts, i18n_early, res: loaded, ...metrics } = m;
+  const early = new Set(loaded.filter(([, t]) => metrics.app_mounted_ms != null && t <= metrics.app_mounted_ms).map(([x]) => x));
+  const crit = scripts.filter((x) => early.has(x.file));
+  metrics.js_files_before_mount = crit.length;
+  metrics.js_gzip_kb_before_mount = Math.round(crit.reduce((a, x) => a + x.gzip, 0) / 1024);
+  metrics.js_raw_kb_before_mount = Math.round(crit.reduce((a, x) => a + x.raw, 0) / 1024);
   metrics.i18n_early_keys = i18n_early.length;
   const res = {
     ...metrics,
