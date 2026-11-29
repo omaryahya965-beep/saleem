@@ -133,6 +133,49 @@ const DEMO_TRANSCRIPT_1 = {
   ]
 };
 
+// Offline public catalogue (CI runs without a backend): captured from the isolated stack by
+// scripts/capture-public-fixtures.mjs. The static rule catalogue the app used to fall back on was removed (D237),
+// so offline runs need these rows to render the rulebook, pricing and coverage.
+let catalogue;
+function publicCatalogue() {
+  catalogue ??= JSON.parse(fs.readFileSync(new URL("../frontend/e2e/public-fixtures.json", import.meta.url), "utf8"));
+  return catalogue;
+}
+const CATALOGUE_TABLES = ["rules", "rulebook_versions", "regulatory_sources", "rule_packs"];
+const CATALOGUE_RPCS = ["plan_catalog", "authority_coverage"];
+
+/** Answers a public catalogue request from the fixture (PostgREST-style eq/in/is filters), or null if not one. */
+export function offlineCatalogue(request) {
+  const u = new URL(request.url());
+  const m = u.pathname.match(/\/rest\/v1\/(rpc\/)?([a-z_]+)$/);
+  if (!m) return null;
+  const fx = publicCatalogue();
+  if (m[1]) return CATALOGUE_RPCS.includes(m[2]) ? { status: 200, body: fx[m[2]] } : null;
+  if (!CATALOGUE_TABLES.includes(m[2])) return null;
+  let rows = fx[m[2]];
+  for (const [key, raw] of u.searchParams) {
+    if (["select", "order", "limit", "offset"].includes(key) || key.includes(".")) continue;
+    const [op, ...rest] = raw.split(".");
+    const val = rest.join(".");
+    if (op === "eq") rows = rows.filter((r) => String(r[key]) === val);
+    else if (op === "neq") rows = rows.filter((r) => String(r[key]) !== val);
+    else if (op === "is" && val === "null") rows = rows.filter((r) => r[key] == null);
+    else if (op === "in") {
+      const set = new Set(val.replace(/^\(|\)$/g, "").split(",").map((s) => s.replace(/^"|"$/g, "")));
+      rows = rows.filter((r) => set.has(String(r[key])));
+    }
+  }
+  if (m[2] === "rules" && (u.searchParams.get("select") ?? "").includes("rulebook_versions!inner"))
+    rows = rows.map((r) => ({ ...r, rulebook_versions: { is_active: true } }));
+  const limit = Number(u.searchParams.get("limit"));
+  if (limit > 0) rows = rows.slice(0, limit);
+  if (request.headers()["accept"]?.includes("vnd.pgrst.object"))
+    return rows.length === 1
+      ? { status: 200, body: rows[0] }
+      : { status: 406, body: { code: "PGRST116", message: `${rows.length} rows` } };
+  return { status: 200, body: rows };
+}
+
 let reachable;
 /** One probe per test run: is the Supabase REST endpoint from backend/.env (or the env) answering? */
 function backendReachable() {
@@ -232,6 +275,12 @@ export async function installMockPublic(context) {
     });
   });
 
+  for (const pattern of ["**/rest/v1/rules?**", "**/rest/v1/rulebook_versions?**", "**/rest/v1/regulatory_sources?**", "**/rest/v1/rule_packs?**", "**/rest/v1/rpc/plan_catalog**", "**/rest/v1/rpc/authority_coverage**"])
+    await realFirst(pattern, (route) => {
+      const r = offlineCatalogue(route.request());
+      if (!r) return route.fallback();
+      return route.fulfill({ status: r.status, contentType: "application/json", body: JSON.stringify(r.body) }).catch(() => {});
+    });
   await realFirst("**/rest/v1/evidence_frames**", (route) => json(route, []));
   await realFirst("**/rest/v1/sources**", (route) => json(route, []));
 }
@@ -266,7 +315,10 @@ export async function installMockAuth(context, { empty = false } = {}) {
     try {
       res = await route.fetch({ headers });
     } catch {
-      // Offline run (no reachable backend): answer like RLS would for rows the caller can't see.
+      // Offline run (no reachable backend): the public catalogue comes from the captured fixture; anything else is
+      // answered like RLS would for rows the caller can't see.
+      const cat = offlineCatalogue(route.request());
+      if (cat) return fulfil({ status: cat.status, contentType: "application/json", body: JSON.stringify(cat.body) });
       const single = headers["accept"]?.includes("vnd.pgrst.object");
       return single
         ? fulfil({ status: 406, contentType: "application/json", body: JSON.stringify({ code: "PGRST116", message: "0 rows" }) })
