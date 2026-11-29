@@ -80,10 +80,11 @@ export async function fetchPlanCatalog(): Promise<Plan[]> {
 }
 
 /** Public plans, ordered. Reference data: cached for the session. */
-export function usePlanCatalog() {
+export function usePlanCatalog(enabled = true) {
   return useQuery({
     queryKey: ["plan-catalog"],
     queryFn: fetchPlanCatalog,
+    enabled,
     staleTime: 30 * 60_000,
     retry: 1,
   });

@@ -19,7 +19,7 @@ import {
   type MySubscription,
   type Plan,
 } from "@/lib/api/billing";
-import { planFeatureLines } from "@/features/pricing/PricingPage";
+import { planFeatureLines } from "@/features/pricing/planModel";
 
 const plan = (id: string, monthly: number | null, extra: Partial<Plan> = {}): Plan => ({
   id,
@@ -37,11 +37,11 @@ const plan = (id: string, monthly: number | null, extra: Partial<Plan> = {}): Pl
   sort: 0,
   ...extra,
 });
-const team = plan("team", 1190, { seats: 5 });
-const business = plan("business", 3490, { seats: 20 });
+const team = plan("team", 799, { seats: 5 });
+const business = plan("business", 2490, { seats: 20 });
 const enterprise = plan("enterprise", null, { seats: null, contact_sales: true });
 const free = plan("free", 0, { audience: "individual", seats: 1 });
-const creator = plan("creator", 89, { audience: "individual", seats: 1 });
+const creator = plan("creator", 59, { audience: "individual", seats: 1 });
 
 const sub = (
   p: Plan,
@@ -89,22 +89,24 @@ describe("planChangeKind mirrors simulate_checkout", () => {
     expect(planChangeKind(sub(business, {}), enterprise, "month")).toBe("contact");
   });
   it("only checkouts and upgrades are due now", () => {
-    expect(amountDueNow("upgrade", team, "year")).toBe(11900);
-    expect(amountDueNow("checkout", team, "month")).toBe(1190);
+    expect(amountDueNow("upgrade", team, "year")).toBe(7990);
+    expect(amountDueNow("checkout", team, "month")).toBe(799);
     expect(amountDueNow("downgrade", team, "month")).toBe(0);
   });
 });
 
 describe("VAT and display prices", () => {
   it("adds 15% VAT rounded to halalas, like billing_record", () => {
-    expect(withVat(1190)).toEqual({ amount: 1190, vat: 178.5, total: 1368.5 });
-    expect(withVat(89)).toEqual({ amount: 89, vat: 13.35, total: 102.35 });
-    expect(withVat(34900).total).toBe(40135);
+    expect(withVat(799)).toEqual({ amount: 799, vat: 119.85, total: 918.85 });
+    expect(withVat(59)).toEqual({ amount: 59, vat: 8.85, total: 67.85 });
+    expect(withVat(24900).total).toBe(28635);
+    expect(withVat(149).total).toBe(171.35);
+    expect(withVat(2490).total).toBe(2863.5);
     expect(withVat(0)).toEqual({ amount: 0, vat: 0, total: 0 });
   });
   it("shows the monthly equivalent of a yearly price", () => {
-    expect(monthlyEquivalent(team, "year")).toBe(992);
-    expect(monthlyEquivalent(team, "month")).toBe(1190);
+    expect(monthlyEquivalent(team, "year")).toBe(666);
+    expect(monthlyEquivalent(team, "month")).toBe(799);
     expect(monthlyEquivalent(enterprise, "year")).toBeNull();
   });
 });
@@ -159,6 +161,6 @@ describe("plan cards claim only real features", () => {
     expect(lines).toContain("billing.pricing.agreement.dedicated_rule_packs");
     expect(lines).toContain("billing.pricing.features.api");
     expect(lines).toContain("billing.pricing.features.risk_acceptance");
-    expect(lines).toContain("web.pricing.features.partnerLinksUnlimited");
+    expect(lines).toContain("billing.plans.features.partnerLinksUnlimited");
   });
 });

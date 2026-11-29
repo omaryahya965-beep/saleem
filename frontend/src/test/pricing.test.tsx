@@ -1,4 +1,4 @@
-// D238: public pricing renders plan_catalog() data only (no hardcoded prices), toggles yearly prices, states VAT and the
+// D238 / ENTRY redesign: public pricing renders plan_catalog() data only (no hardcoded prices), toggles yearly prices, states VAT and the
 // simulated payment, routes each plan to the right next step, and shows an honest error state.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -13,11 +13,20 @@ vi.mock("@tanstack/react-router", () => ({
     children,
     to,
     search,
+    hash: _hash,
+    onClick: _onClick,
+    ...rest
   }: {
     children: unknown;
     to: string;
     search?: Record<string, string>;
-  }) => <a href={`${to}${search ? `?${new URLSearchParams(search)}` : ""}`}>{children as never}</a>,
+    hash?: string;
+    onClick?: unknown;
+  } & Record<string, unknown>) => (
+    <a {...rest} href={`${to}${search ? `?${new URLSearchParams(search)}` : ""}`}>
+      {children as never}
+    </a>
+  ),
   useSearch: () => ({}),
 }));
 
@@ -42,8 +51,8 @@ const PLANS = [
     audience: "individual",
     name_ar: "صانع محتوى",
     name_en: "Creator",
-    price_monthly_sar: "89",
-    price_yearly_sar: "890",
+    price_monthly_sar: "59",
+    price_yearly_sar: "590",
     seats: 1,
     limits: { analysis: 60 },
     features: { fix: true, studio: true, full_history: true },
@@ -55,8 +64,8 @@ const PLANS = [
     audience: "business",
     name_ar: "فريق",
     name_en: "Team",
-    price_monthly_sar: 1190,
-    price_yearly_sar: 11900,
+    price_monthly_sar: 799,
+    price_yearly_sar: 7990,
     seats: 5,
     limits: { analysis: 300 },
     features: { review_workflow: true, partner_links: 2 },
@@ -97,21 +106,26 @@ describe("public pricing", () => {
     view();
     await waitFor(() => expect(screen.getByTestId("plan-creator")).toBeTruthy());
     expect(rpc).toHaveBeenCalledWith("plan_catalog");
-    expect(screen.getByTestId("plan-price-creator").textContent).toContain("89");
+    expect(screen.getByTestId("plan-price-creator").textContent).toContain("59");
     expect(screen.queryByTestId("plan-team")).toBeNull(); // business plans are on the other tab
-    expect(screen.getByTestId("plan-creator").querySelector("a")!.getAttribute("href")).toBe(
-      "/signup?plan=creator",
+    expect(screen.getByTestId("plan-cta-creator").getAttribute("href")).toBe(
+      "/signup?plan=creator&interval=month",
     );
+    expect(screen.getByTestId("plan-cta-free").getAttribute("href")).toBe("/login?demo=individual");
     fireEvent.click(screen.getByRole("radio", { name: /سنوي/ }));
-    expect(screen.getByTestId("plan-price-creator").textContent).toContain("890");
+    expect(screen.getByTestId("plan-price-creator").textContent).toContain("590");
+    expect(screen.getByTestId("plan-cta-creator").getAttribute("href")).toBe(
+      "/signup?plan=creator&interval=year",
+    );
     fireEvent.click(screen.getByTestId("pricing-tab-business"));
-    expect(screen.getByTestId("plan-team").querySelector("a")!.getAttribute("href")).toBe(
-      "/signup?plan=team&intent=business",
+    expect(screen.getByTestId("plan-cta-team").getAttribute("href")).toBe(
+      "/signup?plan=team&interval=year&intent=business",
     );
-    expect(screen.getByTestId("plan-enterprise").querySelector("a")!.getAttribute("href")).toBe(
-      "/login?demo=organization",
+    expect(screen.getByTestId("plan-cta-enterprise").getAttribute("href")).toBe(
+      "/pricing?audience=business",
     );
-    expect(screen.getByTestId("pricing-simulated").textContent).toMatch(/تجريبي/);
+    expect(screen.getByTestId("pricing-enterprise")).toBeTruthy();
+    expect(screen.getByTestId("pricing-simulated").textContent).toMatch(/محاكاة/);
     expect(document.body.textContent).toMatch(/15٪/);
   });
 
