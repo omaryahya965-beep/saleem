@@ -7,7 +7,7 @@
 
 ```bash
 # 1. شغّل Docker Desktop، ثم:
-npx supabase start --workdir backend
+npm run db:start                     # Supabase المحلي بلا realtime/analytics غير المستخدمة
 npm run demo:seed                     # المساحة التجريبية + الأدوار + 4 إعلانات تمويل (آمن عند التكرار)
 npx supabase functions serve --workdir backend --env-file backend/supabase/functions/.env
 # في نافذة أخرى:

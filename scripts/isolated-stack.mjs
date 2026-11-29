@@ -35,14 +35,15 @@ function sync() {
   }
   cpSync(join(src, "seed.sql"), join(dst, "seed.sql"));
   // D201: automated runs on the isolated stack must never spend AI quota by accident (accepting a corrected video
-  // starts a real analysis). The Gemini key is blanked unless ISO_ALLOW_REAL_AI=1 is set for a deliberate run.
+  // starts a real analysis). Every paid provider key (Gemini, OpenAI) is blanked unless ISO_ALLOW_REAL_AI=1 is set
+  // for a deliberate run (D245).
   const fenv = join(dst, "functions", ".env");
   if (existsSync(fenv) && process.env.ISO_ALLOW_REAL_AI !== "1")
     writeFileSync(
       fenv,
       readFileSync(fenv, "utf8").replace(
-        /^GEMINI_API_KEY=.*$/m,
-        "GEMINI_API_KEY=",
+        /^(GEMINI_API_KEY|OPENAI_API_KEY)=.*$/gm,
+        "$1=",
       ) +
         // D211: ISO_TEST_PROVIDER=1 runs analyses with the deterministic test providers (no network call, runs
         // labelled «deterministic-test»); the demo cap then counts those free runs. Otherwise analyses fail fast.

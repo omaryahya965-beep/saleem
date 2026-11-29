@@ -990,3 +990,11 @@ Per-stream notes: `docs/transformation/notes/*.md`.
     INT-* rules.
   - `gen-rules-data.mjs` was removed (it generated the deleted catalogue).
   - The e2e tests follow the new public site.
+- **D244. Local resource limits.**
+  - Vitest runs at most 2 workers by default (`maxWorkers`, override with `VITEST_MAX_WORKERS` or `--maxWorkers`).
+    One jsdom fork per core (19 on a 20-core machine) exhausted Windows commit memory and crashed `npm test`.
+    Coverage is unchanged: the same files and tests run.
+  - `npm run db:start` starts the dev stack without `realtime`, `logflare` and `vector`; `npm run db:stop` stops it.
+    Nothing uses Realtime, and analytics only feeds Studio's log pages. The isolated stack already turns them off.
+  - `SALEEM_V2_UPGRADE.md` (the owner's V2 brief) moved from the repository root to `docs/saleem-v2/`, next to the
+    checklist that cites it.

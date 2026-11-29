@@ -7,6 +7,8 @@
   ],
   "scripts": {
     "dev": "npm --workspace=frontend run dev",
+    "db:start": "npx supabase start --workdir backend -x realtime,logflare,vector",
+    "db:stop": "npx supabase stop --workdir backend",
     "build": "npm --workspace=frontend run build",
     "lint": "npm --workspace=frontend run lint",
     "format": "npm --workspace=frontend run format",
