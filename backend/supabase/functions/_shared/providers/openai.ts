@@ -135,7 +135,9 @@ export class OpenAIAdapter implements ProviderAdapter {
       ...(req.schema ? { text: { format: { type: "json_schema", name: `saleem_${req.operation}`, strict: true, schema: strictSchema(req.schema) } } } : {}),
       max_output_tokens: req.maxOutputTokens ?? 12_000,
       ...(!this.unsupported.has("reasoning") ? { reasoning: { effort: EFFORT[req.thinking ?? "LOW"] } } : {}),
-      ...(req.temperature !== undefined && !this.unsupported.has("temperature") ? { temperature: req.temperature } : {}),
+      // Reasoning models (GPT-6.x) reject temperature (seen live, 2026-11-29: one wasted HTTP 400 per Fix/Studio call),
+      // so it is sent only to a model that refused the reasoning parameter.
+      ...(req.temperature !== undefined && this.unsupported.has("reasoning") && !this.unsupported.has("temperature") ? { temperature: req.temperature } : {}),
       store: false,
     };
   }

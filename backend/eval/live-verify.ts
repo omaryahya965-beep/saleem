@@ -504,7 +504,11 @@ await runCase("L12", "Injected malformed output on the Gemini primary → one co
   const c = adCase("cure-claim-text");
   const out = await analyse("L12", chainOf([G(M.gemini, geminiInjected(M.gemini, "malformed")), G(M.geminiFallback, geminiLive(GEMINI_KEY, M.geminiFallback))]), c.sub, c.segments, []);
   analysisChecks(checks, info, out, { provider: "gemini", model: M.geminiFallback, fallback: true }, c.expected);
-  check(checks, "trace: schema, schema (re-prompt), then the alternative model", JSON.stringify(out.analysis.trace.map((t) => t.failure)) === '["schema","schema",null]', out.analysis.trace);
+  // A real transient failure of the alternative model (overload, 429, timeout) may be retried in between.
+  const tr = out.analysis.trace;
+  check(checks, "trace: schema, schema (one re-prompt), then the alternative model (real transient retries allowed)",
+    tr[0]?.failure === "schema" && tr[1]?.failure === "schema" && tr[0]?.model === M.gemini && tr.at(-1)?.ok === true && tr.at(-1)?.model === M.geminiFallback &&
+    tr.slice(2, -1).every((t) => ["overloaded", "rate_limited", "provider_down"].includes(t.failure ?? "")), tr);
 });
 
 await runCase("L13", "Both providers unavailable → typed failure, no fabricated result, settled as failed", "INJECTED (no paid call)", async (checks, info) => {

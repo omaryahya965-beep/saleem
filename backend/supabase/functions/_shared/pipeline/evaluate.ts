@@ -81,6 +81,10 @@ const NOTE_UNVERIFIED = {
   ar: " (لم يُعثر على الدليل المقتبس في محتوى الإعلان؛ يتطلب مراجعة بشرية.)",
   en: " (The quoted evidence was not found in the advertisement; human review is required.)",
 };
+const NOTE_CONTRADICTED = {
+  ar: " (عثر فحص سَليم الآلي على العنصر المطلوب في الإعلان؛ يتطلب مراجعة بشرية.)",
+  en: " (SALEEM's automatic check found the required element in the advertisement; human review is required.)",
+};
 const NOTE_UNCERTAIN = {
   ar: " (الكلام في هذا الموضع غير واضح في التفريغ؛ يتطلب مراجعة بشرية.)",
   en: " (The speech at this point is unclear in the transcript; human review is required.)",
@@ -198,6 +202,13 @@ export function evaluate(input: EvaluateInput): EvaluateResult {
   candidates.push(...facts.findings);
 
   // ---- Model findings (only for rules the model may evaluate), grounded and with their free text checked ----
+  // A model saying a required element is MISSING is contradicted when SALEEM's own check for that rule found it:
+  // the registry check passed, or (creator rule MAW-01) the content is promotional and the legacy check found the
+  // «إعلان» disclosure. Live verification (2026-11-29) saw a Flash-Lite answer report MAW-01 «missing» on a post
+  // that starts with «#إعلان». Such a finding is never a violation: a warning for a human to confirm.
+  const legacyCodes = new Set(legacy.findings.map((f) => f.rule_code));
+  const presentPerChecks = (code: string) =>
+    detResults.get(code)?.outcome === "passed" || (code === "MAW-01" && legacy.promotional && !legacyCodes.has("MAW-01"));
   if (modelOk) {
     const sources = { kind: ctx.kind, texts, duration: input.media.duration ?? null, frameTimes: input.media.frameTimes ?? [] };
     for (const f of model!.findings) {
@@ -206,7 +217,8 @@ export function evaluate(input: EvaluateInput): EvaluateResult {
         dropped.unknownRule.push(f.rule_code);
         continue;
       }
-      candidates.push(checkCitations(grounded(f, groundFinding(f, sources)), rule));
+      const g = f.finding_type === "missing_required" && presentPerChecks(f.rule_code) ? contradicted(f) : grounded(f, groundFinding(f, sources));
+      candidates.push(checkCitations(g, rule));
     }
   }
 
@@ -394,6 +406,14 @@ function grounded(f: DraftFinding, status: EvidenceStatus): DraftFinding {
   return {
     ...f, evidence_status: status, severity: "warning", review_reason: "evidence_unverified",
     explanation_ar: f.explanation_ar + NOTE_UNVERIFIED.ar, explanation_en: f.explanation_en + NOTE_UNVERIFIED.en,
+  };
+}
+
+/** A model «missing» claim that SALEEM's own check contradicts: unverified, at most a warning, human review. */
+function contradicted(f: DraftFinding): DraftFinding {
+  return {
+    ...f, evidence_status: "unverified", severity: "warning", review_reason: "evidence_unverified",
+    explanation_ar: f.explanation_ar + NOTE_CONTRADICTED.ar, explanation_en: f.explanation_en + NOTE_CONTRADICTED.en,
   };
 }
 
