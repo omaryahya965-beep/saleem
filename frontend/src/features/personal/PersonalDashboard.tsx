@@ -3,45 +3,41 @@ import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
   CloudUpload,
-  FileText,
-  Film,
-  Image as ImageIcon,
   Info,
   Lightbulb,
   MessageCircleQuestion,
+  RefreshCw,
   Sparkles,
+  Wand2,
 } from "lucide-react";
-import type { ReactNode } from "react";
-import { Card, ErrorState, Page, ProgressBar, Skeleton, StatusChip } from "@/components/ui";
+import { ErrorState, Page, Skeleton } from "@/components/ui";
 import { useI18n, type TKey } from "@/i18n";
 import { useAuth } from "@/lib/api/auth";
 import { listPromotions, type PromotionListItem } from "@/lib/api/promotions";
 import { listDrafts } from "@/lib/api/studio";
-import {
-  fetchPersonalAllowances,
-  fetchVersionCards,
-  type PersonalWorkspace,
-  type VersionCard,
-} from "@/lib/api/personal";
+import { fetchVersionCards, type PersonalWorkspace } from "@/lib/api/personal";
 import { cn } from "@/lib/utils";
+import {
+  AdActionButton,
+  AdThumb,
+  CreatorLoop,
+  PlanSummary,
+  ResultChip,
+  findingsLine,
+  personalResult,
+  useRecheck,
+} from "./creator";
 
-/** The personal result of an advertisement: the automated result of its current version (never an approval). */
-export function personalResult(p: Pick<PromotionListItem, "current">): {
-  key: "none" | "unchecked" | "running" | "failed" | "ready" | "needs_fixes" | "review";
-  tone: "neutral" | "processing" | "violation" | "ready" | "warning";
-} {
-  const v = p.current;
-  if (!v) return { key: "none", tone: "neutral" };
-  if (v.status === "failed") return { key: "failed", tone: "violation" };
-  // D219: a version that was uploaded but never sent for analysis is «not checked», not «being checked».
-  if (v.status === "queued") return { key: "unchecked", tone: "neutral" };
-  if (v.status !== "done") return { key: "running", tone: "processing" };
-  if (v.overall_status === "ready") return { key: "ready", tone: "ready" };
-  if (v.overall_status === "needs_fixes") return { key: "needs_fixes", tone: "violation" };
-  return { key: "review", tone: "warning" };
-}
+export { personalResult } from "./creator";
 
-type Next = { body: string; cta: string; to: string };
+type Next = {
+  body: string;
+  cta: string;
+  tone: "fix" | "wait" | "start";
+  /** A page to open, or — for a failed or never-started check — the version to check again in place. */
+  to?: string;
+  recheck?: { versionId: string; mode: "retry" | "start" };
+};
 
 /**
  * The one next step that matters now, from the user's real advertisements only: fix the first ad that needs fixes,
@@ -58,6 +54,7 @@ export function nextStep(
       body: t("personal.home.next.fix", { title: fix.title }),
       cta: t("personal.home.next.fixCta"),
       to: `/promotions/${fix.id}/fix`,
+      tone: "fix",
     };
   const running = list.find((p) => personalResult(p).key === "running");
   if (running)
@@ -65,27 +62,40 @@ export function nextStep(
       body: t("personal.home.next.running", { title: running.title }),
       cta: t("personal.home.next.runningCta"),
       to: `/promotions/${running.id}`,
+      tone: "wait",
+    };
+  const failed = list.find((p) => personalResult(p).key === "failed");
+  if (failed?.current)
+    return {
+      body: t("me.home.nextFailed", { title: failed.title }),
+      cta: t("me.action.retry"),
+      recheck: { versionId: failed.current.id, mode: "retry" },
+      tone: "start",
     };
   const unchecked = list.find((p) => ["none", "unchecked"].includes(personalResult(p).key));
   if (unchecked)
-    return {
-      body: t("personal.home.next.unchecked", { title: unchecked.title }),
-      cta: t("personal.home.next.uncheckedCta"),
-      to: `/promotions/${unchecked.id}`,
-    };
+    return unchecked.current
+      ? {
+          body: t("personal.home.next.unchecked", { title: unchecked.title }),
+          cta: t("me.action.start"),
+          recheck: { versionId: unchecked.current.id, mode: "start" },
+          tone: "start",
+        }
+      : {
+          body: t("personal.home.next.unchecked", { title: unchecked.title }),
+          cta: t("personal.home.next.uncheckedCta"),
+          to: `/promotions/${unchecked.id}`,
+          tone: "start",
+        };
   return null;
 }
 
-const clock = (s: number) => {
-  const n = Math.round(s);
-  return `${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`;
-};
-
 /**
- * «الرئيسية» of the personal workspace (FE redesign; supersedes the D219/D221 home). One job first: check an ad before
- * publishing it. Then the single next step (only when there is one), the latest ads with their results, and the plan.
- * Everything is read from the server (RLS: own rows only). No statistics tiles, no organisation, no review queue,
- * no invented number.
+ * «الرئيسية» of the creator product (CREATOR redesign, D249). One job first: check an ad before publishing it (the
+ * hero and its single primary action). Then the one next step (only when there is one), the latest ads each with the
+ * action that moves it forward (fix, re-check, follow, open), and — beside them — the plan in one number, Studio
+ * drafts and a door to Ask. Everything is read from the server (RLS: own rows only). No statistics wall, no
+ * organisation, no review queue, no invented number.
  */
 export function PersonalDashboard({ workspace }: { workspace: PersonalWorkspace }) {
   const { t, lang } = useI18n();
@@ -95,12 +105,9 @@ export function PersonalDashboard({ workspace }: { workspace: PersonalWorkspace 
     queryFn: () => listPromotions({ personal: true }),
   });
   const drafts = useQuery({ queryKey: ["personal", "studio-drafts"], queryFn: listDrafts });
-  const allowances = useQuery({
-    queryKey: ["personal", "allowances"],
-    queryFn: fetchPersonalAllowances,
-  });
+  const recheck = useRecheck();
 
-  const list = promos.data ?? [];
+  const list = (promos.data ?? []).filter((p) => p.review_status !== "archived");
   const recent = list.slice(0, 5);
   const recentIds = recent.map((p) => p.current?.id).filter((x): x is string => Boolean(x));
   const cards = useQuery({
@@ -118,312 +125,264 @@ export function PersonalDashboard({ workspace }: { workspace: PersonalWorkspace 
     });
   const display = lang === "ar" ? "font-display" : "tracking-tight";
   const next = promos.data ? nextStep(list, t) : null;
+  const toFix = list.filter((p) =>
+    ["needs_fixes", "review"].includes(personalResult(p).key),
+  ).length;
 
   return (
-    <Page className="flex flex-col gap-8">
-      {/* 1. The job: check an ad before publishing (primary), with the one next step beside it. */}
-      <section
-        data-testid="personal-dashboard"
-        aria-labelledby="personal-hero-title"
-        className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]"
-      >
-        <div className="flex flex-col gap-5 rounded-[24px] border border-border bg-card p-6 sm:p-8">
-          <div className="flex flex-col gap-2">
-            <p className="text-sm text-fg-muted">
-              {name ? t("personal.hello", { name }) : t("personal.helloAnon")}
-            </p>
-            <h1
-              id="personal-hero-title"
-              className={cn("text-3xl leading-snug font-bold text-ink sm:text-[34px]", display)}
-            >
-              {t("me.home.title")}
-            </h1>
-            <p className="max-w-xl leading-relaxed text-fg-muted">{t("me.home.body")}</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <Link
-              to="/new"
-              data-testid="personal-check"
-              className="inline-flex h-12 items-center gap-2.5 rounded-full bg-green px-6 font-bold text-white shadow-[0_10px_24px_-12px_rgb(11_110_79/0.9)] transition-colors hover:bg-green-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green"
-            >
-              <CloudUpload aria-hidden="true" className="size-5" />
-              {t("me.home.cta")}
-            </Link>
-            <span className="text-sm text-fg-muted">{t("me.home.formats")}</span>
-          </div>
-          <div className="flex flex-wrap gap-x-5 gap-y-2 border-t border-border pt-4 text-sm">
-            <QuietLink to="/studio" icon={<Sparkles />} testId="personal-create">
-              {t("me.home.studio")}
-            </QuietLink>
-            <QuietLink to="/ask" icon={<MessageCircleQuestion />} testId="personal-ask">
-              {t("me.home.ask")}
-            </QuietLink>
-          </div>
-        </div>
-
-        {next ? (
-          <aside
-            aria-labelledby="personal-next"
-            className="flex flex-col gap-4 rounded-[24px] border border-green/20 bg-green-bg/60 p-6"
-            data-testid="personal-next"
-          >
-            <div className="flex flex-col gap-2">
-              <h2
-                id="personal-next"
-                className="flex items-center gap-1.5 text-sm font-bold text-green"
+    <Page className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-8">
+      <div className="flex min-w-0 flex-col gap-6">
+        {/* 1. The job: check an ad before publishing. One primary action. */}
+        <section
+          data-testid="personal-dashboard"
+          aria-labelledby="personal-hero-title"
+          className="relative overflow-hidden rounded-[28px] bg-forest p-6 text-white sm:p-9"
+        >
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-24 size-72 rounded-full bg-green/40 blur-3xl ltr:-right-16 rtl:-left-16"
+          />
+          <div className="relative flex flex-col gap-6">
+            <div className="flex flex-col gap-2.5">
+              <p className="text-sm text-white/70">
+                {name ? t("personal.hello", { name }) : t("personal.helloAnon")}
+              </p>
+              <h1
+                id="personal-hero-title"
+                className={cn("text-[28px] leading-tight font-bold sm:text-[38px]", display)}
               >
-                <Lightbulb aria-hidden="true" className="size-4" />
-                {t("personal.home.next.title")}
-              </h2>
-              <p className="leading-relaxed text-ink">{next.body}</p>
+                {t("me.home.title")}
+              </h1>
+              <p className="max-w-xl leading-relaxed text-white/75">{t("me.home.body")}</p>
             </div>
-            <Link
-              to={next.to}
-              className="inline-flex h-10 items-center gap-2 self-start rounded-full border border-green/40 bg-white px-4 text-sm font-bold text-green hover:bg-green-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green"
-            >
-              {next.cta}
-              <ArrowLeft aria-hidden="true" className="size-4 ltr:rotate-180" />
-            </Link>
-          </aside>
-        ) : (
-          <HowItWorks />
-        )}
-      </section>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <Link
+                to="/new"
+                data-testid="personal-check"
+                className="inline-flex h-13 items-center justify-center gap-2.5 rounded-full bg-mint px-7 text-lg font-bold text-ink transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+              >
+                <CloudUpload aria-hidden="true" className="size-5" />
+                {t("me.home.cta")}
+              </Link>
+              <Link
+                to="/studio"
+                data-testid="personal-create"
+                className="inline-flex h-13 items-center justify-center gap-2 rounded-full border border-white/25 px-6 font-medium text-white transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+              >
+                <Sparkles aria-hidden="true" className="size-4 text-mint" />
+                {t("me.home.studio")}
+              </Link>
+            </div>
+            <div className="flex flex-col gap-3 border-t border-white/10 pt-5">
+              <p className="text-xs text-white/60">{t("me.home.formats")}</p>
+              <CreatorLoop tone="dark" />
+            </div>
+          </div>
+        </section>
 
-      {/* 2. Latest ads and their results; the plan beside them. */}
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <Card className="flex min-w-0 flex-col gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className={cn("text-lg font-bold", display)}>{t("me.home.recentTitle")}</h2>
+        {/* 2. The one next step, from real state. */}
+        {next && (
+          <section
+            aria-labelledby="personal-next"
+            data-testid="personal-next"
+            className={cn(
+              "flex flex-col gap-4 rounded-[20px] border p-5 sm:flex-row sm:items-center sm:justify-between",
+              next.tone === "fix"
+                ? "border-amber/40 bg-amber-bg"
+                : "border-green/25 bg-green-bg/70",
+            )}
+          >
+            <div className="flex items-start gap-3">
+              <span
+                className={cn(
+                  "grid size-10 shrink-0 place-items-center rounded-full",
+                  next.tone === "fix" ? "bg-amber/20 text-amber-text" : "bg-green/15 text-green",
+                )}
+              >
+                {next.tone === "fix" ? (
+                  <Wand2 aria-hidden="true" className="size-5" />
+                ) : (
+                  <Lightbulb aria-hidden="true" className="size-5" />
+                )}
+              </span>
+              <div className="flex flex-col gap-0.5">
+                <h2 id="personal-next" className="text-sm font-bold text-ink">
+                  {t("me.home.nextTitle")}
+                </h2>
+                <p className="leading-relaxed text-ink/85">{next.body}</p>
+              </div>
+            </div>
+            {next.recheck ? (
+              <button
+                type="button"
+                disabled={recheck.isPending}
+                aria-busy={recheck.isPending || undefined}
+                onClick={() => recheck.mutate(next.recheck!)}
+                className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-green px-5 text-sm font-bold text-white hover:bg-green-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green disabled:opacity-60"
+                data-testid="personal-next-recheck"
+              >
+                <RefreshCw
+                  aria-hidden="true"
+                  className={cn("size-4", recheck.isPending && "animate-spin")}
+                />
+                {next.cta}
+              </button>
+            ) : (
+              <Link
+                to={next.to!}
+                className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-green px-5 text-sm font-bold text-white hover:bg-green-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green"
+              >
+                {next.cta}
+                <ArrowLeft aria-hidden="true" className="size-4 ltr:rotate-180" />
+              </Link>
+            )}
+          </section>
+        )}
+
+        {/* 3. Latest ads, each with the action that moves it forward. */}
+        <section aria-labelledby="personal-recent-title" className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-end justify-between gap-2 px-1">
+            <div className="flex flex-col gap-0.5">
+              <h2 id="personal-recent-title" className={cn("text-xl font-bold", display)}>
+                {t("me.home.recentTitle")}
+              </h2>
+              {list.length > 0 && (
+                <p className="text-sm text-fg-muted">
+                  {toFix
+                    ? t("me.home.recentToFix", { n: toFix, total: list.length })
+                    : t("me.home.recentTotal", { total: list.length })}
+                </p>
+              )}
+            </div>
             {list.length > 0 && (
               <Link
                 to="/promotions"
-                className="inline-flex items-center gap-1 rounded-sm text-sm font-medium text-green hover:underline focus-visible:outline-2 focus-visible:outline-green"
+                className="inline-flex items-center gap-1 rounded-sm text-sm font-bold text-green hover:underline focus-visible:outline-2 focus-visible:outline-green"
               >
-                {t("personal.home.recent.all")}
+                {t("me.home.all")}
                 <ArrowLeft aria-hidden="true" className="size-3.5 ltr:rotate-180" />
               </Link>
             )}
           </div>
           {promos.isPending ? (
-            <Skeleton className="h-56" />
+            <Skeleton className="h-56 rounded-[20px]" />
           ) : promos.isError ? (
             <ErrorState title={t("errors.generic")} onRetry={() => void promos.refetch()} />
           ) : list.length === 0 ? (
-            <FirstSteps />
+            <FirstAd />
           ) : (
             <ul
-              className="-mx-2 flex flex-col divide-y divide-border"
+              className="flex flex-col divide-y divide-border overflow-hidden rounded-[20px] border border-border bg-surface"
               data-testid="personal-recent"
             >
               {recent.map((p) => {
                 const r = personalResult(p);
                 const card = p.current ? cards.data?.get(p.current.id) : undefined;
-                const counted =
-                  ["ready", "needs_fixes", "review"].includes(r.key) &&
-                  card &&
-                  card.violations !== null;
-                const chip = (
-                  <StatusChip tone={r.tone} size="sm">
-                    {t(`personal.result.${r.key}` as TKey)}
-                  </StatusChip>
-                );
+                const line = findingsLine(card, r.key, t);
                 return (
-                  <li key={p.id}>
+                  <li key={p.id} className="flex items-center gap-3 p-3 sm:gap-4 sm:px-4">
                     <Link
                       to="/promotions/$id"
                       params={{ id: p.id }}
-                      className="group flex items-center gap-3 rounded-[14px] px-2 py-3 transition-colors hover:bg-sunken/60 focus-visible:outline-2 focus-visible:outline-green sm:gap-4"
+                      className="group flex min-w-0 flex-1 items-center gap-3 rounded-[12px] focus-visible:outline-2 focus-visible:outline-green sm:gap-4"
                     >
-                      <Thumb card={card} title={p.title} kind={p.current?.kind ?? null} />
-                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <span className="truncate font-medium group-hover:text-green">
+                      <AdThumb card={card} title={p.title} kind={p.current?.kind ?? null} />
+                      <span className="flex min-w-0 flex-1 flex-col gap-1">
+                        <span className="truncate font-bold text-ink group-hover:text-green">
                           <bdi>{p.title}</bdi>
                         </span>
-                        <span className="text-xs text-fg-muted">
-                          {date(p.updated_at)}
-                          {counted &&
-                            ` · ${
-                              card.violations! + (card.warnings ?? 0) === 0
-                                ? t("personal.home.recent.clean")
-                                : t("personal.home.recent.findings", {
-                                    v: card.violations!,
-                                    w: card.warnings ?? 0,
-                                  })
-                            }`}
+                        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fg-muted">
+                          <ResultChip promotion={p} />
+                          <span>{date(p.updated_at)}</span>
+                          {line && <span>· {line}</span>}
                         </span>
-                        <span className="mt-1 sm:hidden">{chip}</span>
                       </span>
-                      <span className="hidden sm:block">{chip}</span>
                     </Link>
+                    <AdActionButton promotion={p} recheck={recheck} className="max-sm:hidden" />
                   </li>
                 );
               })}
             </ul>
           )}
-        </Card>
+        </section>
 
-        <aside className="flex flex-col gap-6">
-          <Card className="flex flex-col gap-3" data-testid="personal-allowance">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-bold">{t("me.home.plan")}</h2>
-              <Link
-                to="/billing"
-                className="text-sm font-medium text-green hover:underline focus-visible:outline-2 focus-visible:outline-green"
-              >
-                {t("me.home.planLink")}
-              </Link>
-            </div>
-            {allowances.isPending ? (
-              <Skeleton className="h-24" />
-            ) : !allowances.data ? (
-              <p className="text-sm text-fg-muted">{t("personal.allowanceUnavailable")}</p>
-            ) : (
-              (["analysis", "correction", "script", "ask"] as const).map((k) => {
-                const a = allowances.data![k];
-                return (
-                  <div key={k} className="flex flex-col gap-1">
-                    <div className="flex justify-between text-xs">
-                      <span>{t(`personal.capability.${k}` as TKey)}</span>
-                      <span className="tabular-nums text-fg-muted" dir="ltr">
-                        {a.used} / {a.limit}
-                      </span>
-                    </div>
-                    <ProgressBar
-                      value={a.limit ? (a.used / a.limit) * 100 : 100}
-                      label={t(`personal.capability.${k}` as TKey)}
-                      tone={a.ok ? "green" : "red"}
-                    />
-                  </div>
-                );
-              })
-            )}
-            {workspace.is_demo && (
-              <p className="text-xs leading-relaxed text-fg-muted">{t("personal.allowanceDemo")}</p>
-            )}
-          </Card>
-
-          {studioDrafts.length > 0 && (
-            <Card className="flex flex-col gap-1">
-              <h2 className="mb-1 text-sm font-bold">{t("me.home.drafts")}</h2>
-              <ul className="-mx-2 flex flex-col">
-                {studioDrafts.slice(0, 3).map((d) => (
-                  <li key={d.id}>
-                    <Link
-                      to="/studio"
-                      search={{ draft: d.id }}
-                      className="flex items-center gap-2.5 rounded-[12px] px-2 py-2 text-sm hover:bg-sunken focus-visible:outline-2 focus-visible:outline-green"
-                    >
-                      <Sparkles aria-hidden="true" className="size-4 text-green" />
-                      <span className="min-w-0 flex-1 truncate">
-                        <bdi>{d.brief.product.name || t("personal.untitledDraft")}</bdi>
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </Card>
-          )}
-        </aside>
+        <p className="flex items-start gap-2 px-1 text-xs leading-relaxed text-fg-muted">
+          <Info aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+          {t("personal.advisory")}
+        </p>
       </div>
 
-      <p className="flex items-start gap-2 text-xs leading-relaxed text-fg-muted">
-        <Info aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-        {t("personal.advisory")}
-      </p>
+      {/* Beside: the plan in one number, Studio drafts, and a door to Ask. */}
+      <aside className="flex flex-col gap-4 lg:sticky lg:top-24">
+        <PlanSummary demo={workspace.is_demo} />
+
+        {studioDrafts.length > 0 && (
+          <section
+            aria-labelledby="personal-drafts"
+            className="flex flex-col gap-2 rounded-[20px] border border-border bg-surface p-5"
+          >
+            <h2 id="personal-drafts" className="text-sm font-bold">
+              {t("me.home.drafts")}
+            </h2>
+            <ul className="-mx-2 flex flex-col">
+              {studioDrafts.slice(0, 3).map((d) => (
+                <li key={d.id}>
+                  <Link
+                    to="/studio"
+                    search={{ draft: d.id }}
+                    className="flex items-center gap-2.5 rounded-[12px] px-2 py-2 text-sm hover:bg-sunken focus-visible:outline-2 focus-visible:outline-green"
+                  >
+                    <Sparkles aria-hidden="true" className="size-4 shrink-0 text-green" />
+                    <span className="min-w-0 flex-1 truncate">
+                      <bdi>{d.brief.product.name || t("personal.untitledDraft")}</bdi>
+                    </span>
+                    <ArrowLeft
+                      aria-hidden="true"
+                      className="size-3.5 text-fg-muted ltr:rotate-180"
+                    />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        <Link
+          to="/ask"
+          data-testid="personal-ask"
+          className="group flex items-start gap-3 rounded-[20px] border border-border bg-surface p-5 transition-colors hover:border-green/40 focus-visible:outline-2 focus-visible:outline-green"
+        >
+          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-green-bg text-green">
+            <MessageCircleQuestion aria-hidden="true" className="size-5" />
+          </span>
+          <span className="flex flex-col gap-0.5">
+            <span className="font-bold text-ink group-hover:text-green">
+              {t("me.home.askTitle")}
+            </span>
+            <span className="text-sm leading-relaxed text-fg-muted">{t("me.home.askBody")}</span>
+          </span>
+        </Link>
+      </aside>
     </Page>
   );
 }
 
-function QuietLink({
-  to,
-  icon,
-  testId,
-  children,
-}: {
-  to: string;
-  icon: ReactNode;
-  testId: string;
-  children: ReactNode;
-}) {
-  return (
-    <Link
-      to={to}
-      data-testid={testId}
-      className="inline-flex items-center gap-1.5 rounded-sm font-medium text-ink hover:text-green focus-visible:outline-2 focus-visible:outline-green [&_svg]:size-4 [&_svg]:text-green"
-    >
-      {icon}
-      {children}
-    </Link>
-  );
-}
-
-/** Shown beside the check when there is no pending next step: the three steps of a check, once. */
-function HowItWorks() {
-  const { t } = useI18n();
-  return (
-    <aside
-      aria-labelledby="personal-how"
-      className="flex flex-col gap-3 rounded-[24px] border border-border bg-sunken/50 p-6"
-    >
-      <h2 id="personal-how" className="text-sm font-bold text-ink">
-        {t("me.home.howTitle")}
-      </h2>
-      <ol className="flex flex-col gap-3">
-        {(["step1", "step2", "step3"] as const).map((k, i) => (
-          <li key={k} className="flex items-start gap-3 text-sm leading-relaxed">
-            <span className="grid size-6 shrink-0 place-items-center rounded-full bg-green text-xs font-bold text-white">
-              {i + 1}
-            </span>
-            <span>{t(`personal.home.empty.${k}` as TKey)}</span>
-          </li>
-        ))}
-      </ol>
-    </aside>
-  );
-}
-
-/** Real preview of the version (signed thumbnail) with its duration, or an icon for its media kind. */
-function Thumb({ card, title, kind }: { card?: VersionCard; title: string; kind: string | null }) {
-  const { t } = useI18n();
-  const Icon = kind === "image" ? ImageIcon : kind === "video" ? Film : FileText;
-  return (
-    <span className="relative grid h-14 w-20 shrink-0 place-items-center overflow-hidden rounded-[12px] bg-sunken text-fg-muted">
-      {card?.previewUrl ? (
-        <img
-          src={card.previewUrl}
-          alt={t("personal.home.recent.preview", { title })}
-          loading="lazy"
-          className="size-full object-cover"
-        />
-      ) : (
-        <Icon aria-hidden="true" className="size-6" />
-      )}
-      {card?.durationSeconds ? (
-        <span
-          dir="ltr"
-          className="absolute end-1 bottom-1 rounded bg-ink/75 px-1 text-[11px] leading-4 font-medium text-white tabular-nums"
-        >
-          {clock(card.durationSeconds)}
-        </span>
-      ) : null}
-    </span>
-  );
-}
-
-/** Empty state for a new user: one sentence and the primary action (the steps are beside the hero). */
-function FirstSteps() {
+/** Empty state for a new user: the loop once, and the primary action. */
+function FirstAd() {
   const { t } = useI18n();
   return (
     <div
-      className="flex flex-col items-start gap-3 rounded-[16px] border border-dashed border-green/30 bg-green-bg/40 p-5"
+      className="flex flex-col items-start gap-4 rounded-[20px] border border-dashed border-green/35 bg-green-bg/40 p-6"
       data-testid="personal-first-steps"
     >
-      <p className="font-bold">{t("personal.home.empty.title")}</p>
-      <p className="text-sm text-fg-muted">{t("personal.home.next.first")}</p>
+      <div className="flex flex-col gap-1">
+        <p className="text-lg font-bold">{t("personal.home.empty.title")}</p>
+        <p className="text-sm text-fg-muted">{t("me.home.emptyBody")}</p>
+      </div>
+      <CreatorLoop at="check" />
       <Link
         to="/new"
-        className="inline-flex h-10 items-center gap-2 rounded-full bg-green px-5 text-sm font-bold text-white hover:bg-green-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green"
+        className="inline-flex h-11 items-center gap-2 rounded-full bg-green px-5 text-sm font-bold text-white hover:bg-green-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green"
       >
         <CloudUpload aria-hidden="true" className="size-4" />
         {t("personal.home.next.firstCta")}

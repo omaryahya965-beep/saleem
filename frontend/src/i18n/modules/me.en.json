@@ -15,18 +15,142 @@
         "personalAccount": "Account"
       }
     },
+    "loop": {
+      "label": "Your ad's journey in SALEEM",
+      "check": "Check",
+      "understand": "Understand",
+      "fix": "Fix",
+      "recheck": "Re-check"
+    },
+    "action": {
+      "fix": "Fix it",
+      "retry": "Re-check",
+      "start": "Check now",
+      "follow": "Follow check",
+      "open": "Open",
+      "recheckStarted": "Check started. The result will be ready in a few minutes."
+    },
+    "findings": "{v} violations · {w} warnings",
+    "plan": {
+      "title": "Your plan",
+      "manage": "Manage plan",
+      "checks": "Checks this month",
+      "left": "{n} left · renews {date}",
+      "ai": "AI tool allowance",
+      "cap": {
+        "correction": "Smart fixes",
+        "script": "Studio scripts",
+        "ask": "Ask SALEEM"
+      }
+    },
     "home": {
       "title": "Check your ad before you publish it",
-      "body": "Upload a video, image or text. SALEEM matches it against the Saudi rules that apply to it and suggests how to fix it.",
+      "body": "Upload a video, image or text. In a few minutes SALEEM tells you what breaks Saudi rules and how to fix it.",
       "cta": "Check an ad",
-      "formats": "Video, image or text · a few minutes",
-      "studio": "Create a new ad in the Studio",
-      "ask": "Ask SALEEM about a rule",
-      "howTitle": "How does a check work?",
-      "recentTitle": "Your latest ads",
-      "plan": "Your plan this month",
-      "planLink": "Manage plan",
-      "drafts": "Studio drafts"
+      "formats": "Video, image or text · results in minutes",
+      "studio": "Create an ad in the Studio",
+      "nextTitle": "Your next step",
+      "recentTitle": "Your ads",
+      "recentToFix": "{n} of {total} need fixes",
+      "recentTotal": "{total} ads in your space",
+      "all": "All ads",
+      "drafts": "Continue in the Studio",
+      "askTitle": "A question before you post?",
+      "askBody": "Ask SALEEM about disclosure, the Mawthooq licence or how to word a claim, and get the answer with its source.",
+      "emptyBody": "Upload your first ad and SALEEM will show you the result, the findings and a suggested fix.",
+      "nextFailed": "The check of “{title}” could not finish. Re-check it to see the result."
+    },
+    "history": {
+      "title": "My ads",
+      "body": "All your ads and their check results in one place. Open any ad to see its versions and reports, or fix it straight away.",
+      "f": {
+        "all": "All",
+        "needs_fixes": "Need fixes",
+        "ready": "Ready",
+        "pending": "Awaiting check",
+        "archived": "Archived"
+      },
+      "noMatch": "Try another filter or a different search term.",
+      "archiveTitle": "Check your older clips in one go",
+      "archiveBody": "Upload clips you already published, in one batch, to see which ones may need a second look."
+    },
+    "fix": {
+      "title": "Fix your ad",
+      "stage": {
+        "choose": "Choose how to fix it. Once saved, the ad is checked again automatically.",
+        "setup": "Pick what to fix and SALEEM will suggest revised text for you to review before saving.",
+        "generate": "One last step before SALEEM prepares the suggestion.",
+        "review": "Compare the original with the suggestion, edit what you like, then save it as a new version that is checked right away."
+      },
+      "disclaimer": "Smart fixes suggest, they do not approve: they do not guarantee compliance, never invent licences, approvals or evidence, and every corrected version is checked again automatically.",
+      "issuesTitle": "What the check found",
+      "noIssues": "No findings in the latest check.",
+      "violation": "Violation",
+      "warning": "Warning",
+      "recommended": "Recommended",
+      "otherWays": "Other ways",
+      "m": {
+        "text": {
+          "title": "Fix it automatically with AI",
+          "body": "SALEEM suggests a revised caption and voice-over script that address the findings while keeping your ad's idea and identity.",
+          "p1": "You choose which findings to address",
+          "p2": "You review and edit the suggestion before saving",
+          "p3": "The new version is saved and checked again at once; the original is kept",
+          "cta": "Start fixing"
+        },
+        "media": {
+          "title": "Edit the video in SALEEM",
+          "body": "Mute non-compliant phrases, cover on-screen text, add a disclosure or a new voice-over. Rendered on your device at no cost.",
+          "cta": "Edit the video"
+        },
+        "manual": {
+          "title": "Upload a version you edited",
+          "body": "Edit the ad in your usual app, then upload it as a new version to be checked.",
+          "cta": "Upload edited version"
+        },
+        "replacement": {
+          "title": "Build a replacement in the Studio",
+          "body": "Start a new ad from your product details without the flagged claims; it is saved as a version of this ad.",
+          "cta": "Open the Studio"
+        }
+      },
+      "setup": {
+        "title": "What do you want to fix?",
+        "body": "Violations are preselected. Anything that needs a document (such as a licence) will show in the plan as something for you to do.",
+        "keep": "What should stay the same?",
+        "next": "Create suggestion ({n})"
+      },
+      "generating": "SALEEM is preparing the suggestion…",
+      "generatingBody": "This usually takes less than a minute. You can stay on this page.",
+      "confirm": {
+        "title": "Ready to prepare the fix",
+        "body": "Only your ad's text and the selected findings are sent — never the video — to prepare a suggestion you review before saving.",
+        "quota": "Counts toward your smart-fix allowance: {remaining} of {limit} left this month.",
+        "generate": "Prepare suggestion"
+      },
+      "technical": "Technical details",
+      "review": {
+        "before": "Original",
+        "after": "Suggested",
+        "changes": "What changed",
+        "plan": "How each finding was handled",
+        "youNeeded": "Needs action from you",
+        "humanNote": "{n} items can't be solved by text alone (such as a document or licence). Their findings stay open until you address them.",
+        "saveBody": "The suggestion is saved as a new version of the ad and checked right away. The original stays as it is.",
+        "saveVideoBody": "The corrected video is saved as a new version and checked right away. The original video stays as it is.",
+        "save": "Save and re-check",
+        "saveVideo": "Save video and re-check"
+      }
+    },
+    "ask": {
+      "subtitle": "Quick answers about Saudi advertising rules, each with its source.",
+      "new": "New conversation",
+      "introTitle": "What would you like to know before you post?",
+      "introBody": "Ask about disclosure, the Mawthooq licence, how to word a claim, or any rule that touches your ad. Pick a question or type your own.",
+      "placeholder": "Type your question…",
+      "thinking": "SALEEM is searching the verified rules…",
+      "sources": "Sources ({n})",
+      "mark": "S"
     }
   }
 }
