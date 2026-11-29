@@ -456,7 +456,8 @@ async function runPipeline(db: Db, sub: SubV2, runId: string, engine: AnalysisEn
     segments = outcome.segments;
     audioMode = outcome.audioMode;
     asrSeconds = outcome.seconds;
-    const { store, ...summary } = outcome;
+    // The segments live in the transcripts row; the run keeps the state, evidence and provider answers only.
+    const { store, segments: _segments, ...summary } = outcome;
     transcription = summary;
     if (store) {
       // C2: the transcriber's review flag and how many kept segments it was unsure of travel with the transcript.
