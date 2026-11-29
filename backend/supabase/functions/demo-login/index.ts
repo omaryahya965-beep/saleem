@@ -160,6 +160,15 @@ async function individualSession(db: Db, ipHash: string): Promise<Response> {
     await db.auth.admin.deleteUser(uid);
     return json({ error: "session_failed" }, 500);
   }
+  // QA3-3 (D252): the session starts on the demo Creator plan with a live subscription row, exactly as the daily
+  // demo_reset_subscriptions() sets it; without the row /billing showed Free as "your plan" beside a Creator hero.
+  await Promise.all([
+    db.from("subscriptions").insert({
+      user_id: uid, plan_id: "creator", status: "active", interval: "month",
+      current_period_start: new Date().toISOString(), current_period_end: new Date(Date.now() + 30 * 86400_000).toISOString(),
+    }),
+    db.from("profiles").update({ plan_id: "creator" }).eq("id", uid),
+  ]);
 
   // Copies of the template's text sample ads (own rows of the new session; media is never copied).
   const { data: ads } = await db.from("promotions")
