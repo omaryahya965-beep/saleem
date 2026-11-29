@@ -132,6 +132,9 @@ async function main() {
   const orgId = kept ?? (ok(await owner.rpc("create_organization", { _name: ORG_NAME }), "create_organization") as string);
   // Registered as a sandbox: the demo-login broker only signs in users confined to sandbox orgs.
   ok(await admin.from("demo_sandbox_orgs").upsert({ org_id: orgId }), "register sandbox");
+  // D247: a new organisation starts on the 5-seat Team trial; the sandbox needs its Business seats before the seven
+  // internal personas are invited (idempotent; called again at the end of the seed).
+  ok(await admin.rpc("demo_reset_subscriptions"), "demo_reset_subscriptions (before invites)");
 
   ok(
     await owner
