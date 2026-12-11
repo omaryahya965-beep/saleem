@@ -34,7 +34,9 @@ coverage notes; [`saleem-v2/data/`](saleem-v2/data/) — rule and source dataset
   [`saleem-v2/COMPREHENSIVE_UPGRADE.md`](saleem-v2/COMPREHENSIVE_UPGRADE.md),
   [`saleem-v2/01_REFERENCE_PRODUCT.md`](saleem-v2/01_REFERENCE_PRODUCT.md),
   [`saleem-v2/05_UX_SPEC.md`](saleem-v2/05_UX_SPEC.md), [`GEMINI_REVIEW.md`](GEMINI_REVIEW.md).
-- [`saleem-v2/samples/`](saleem-v2/samples/): outputs of the authorised live Gemini and Studio runs (evidence).
-- [`saleem-v2/screenshots/`](saleem-v2/screenshots/): screenshots taken when those features shipped; later decisions
-  (D219–D224) changed the personal home and the rulebook.
+- [`archive/`](archive/): the former root reports (transformation, polish, audit, performance, live AI verification,
+  production deployment, investor demo guide), moved there in the 2026-12-11 cleanup.
+- `saleem-v2/samples/` (live Gemini/Studio run outputs) and `saleem-v2/screenshots/` (feature screenshots) were
+  removed in the 2026-12-11 cleanup (owner); recover them from git history, e.g.
+  `git show 5ead5a3:docs/saleem-v2/samples/<file>`.
 - [`SALEEM_DEEP_CLEANUP_REPORT.md`](SALEEM_DEEP_CLEANUP_REPORT.md): the 2026-11-24 codebase cleanup.

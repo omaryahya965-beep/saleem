@@ -92,6 +92,8 @@ export function StudioPage() {
 
   const ensure = useMutation({
     mutationFn: async (b: StudioBrief) => {
+      // Item 15: a draft is created in the active workspace, so wait until the picker has settled.
+      if (!picker.ready) throw new Error("workspace_not_ready");
       if (draft) {
         await saveDraft(draft.id, { brief: b });
         return { ...draft, brief: b };
@@ -111,6 +113,7 @@ export function StudioPage() {
   });
 
   const go = async (s: StudioStep) => {
+    if (!picker.ready && (STUDIO_STEPS.indexOf(s) > 2 || draft)) return;
     if (STUDIO_STEPS.indexOf(s) > 2 || draft) await ensure.mutateAsync(local).catch(() => null);
     setStep(s);
     window.scrollTo({ top: 0, behavior: "smooth" });

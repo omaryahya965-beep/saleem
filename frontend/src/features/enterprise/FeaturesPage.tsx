@@ -22,7 +22,7 @@ import {
 import { useI18n, type TKey } from "@/i18n";
 import { can } from "@/lib/permissions";
 import { supabase } from "@/lib/supabase";
-import { flagOn, setFeatures, type FeatureFlag } from "@/lib/api/flows";
+import { flagOn, setFeatures, withFlag, type FeatureFlag } from "@/lib/api/flows";
 import { pk, useOrgSettings } from "@/lib/api/promotions";
 import { useMySubscription } from "@/lib/api/billing";
 import { OrgSelect } from "@/features/libraries/OrgSelect";
@@ -159,12 +159,9 @@ function Catalogue({ orgId }: { orgId: string }) {
   const subscription = useMySubscription(orgId);
   const features = (settings.data?.features ?? {}) as Record<string, unknown>;
   const save = useMutation({
-    mutationFn: (v: { f: FeatureFlag; on: boolean }) => {
-      const next: Record<string, boolean> = {};
-      for (const [k, val] of Object.entries(features)) if (typeof val === "boolean") next[k] = val;
-      next[v.f] = v.on;
-      return setFeatures(orgId, next);
-    },
+    // R7: start from the FULL stored object: non-flag keys (enabled_roles, saleem_fix_monthly_limit) must survive.
+    mutationFn: (v: { f: FeatureFlag; on: boolean }) =>
+      setFeatures(orgId, withFlag(settings.data?.features, v.f, v.on)),
     onSuccess: () => {
       toast.success(t("flags.saved"));
       void qc.invalidateQueries({ queryKey: pk.orgSettings(orgId) });

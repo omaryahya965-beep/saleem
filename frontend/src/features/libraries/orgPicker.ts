@@ -55,11 +55,15 @@ export function useOrgPicker() {
   const list = orgs.data ?? [];
   const external = list.length === 0 ? mine.data?.[0] : undefined;
   const wantsPersonal = stored === PERSONAL && Boolean(personal.data);
-  const orgId = wantsPersonal
-    ? ""
-    : list.some((o) => o.id === stored)
-      ? stored
-      : (list[0]?.id ?? external?.org_id ?? "");
+  // Item 15: until all three queries SUCCEEDED the active workspace is unknown: never a guessed first organisation
+  // (for a personal user whose personal workspace was still loading, pages wrote into it). Writes wait for `ready`.
+  const ready = orgs.isSuccess && mine.isSuccess && personal.isSuccess;
+  const orgId =
+    !ready || wantsPersonal
+      ? ""
+      : list.some((o) => o.id === stored)
+        ? stored
+        : (list[0]?.id ?? external?.org_id ?? "");
   const role = orgId
     ? ((list.find((o) => o.id === orgId)?.org_members.find((m) => m.user_id === user?.id)?.role as
         OrgRole | undefined) ??
@@ -75,6 +79,7 @@ export function useOrgPicker() {
     setOrgId: setActiveOrg,
     role,
     mode,
+    ready,
     userId: user?.id ?? null,
   };
 }

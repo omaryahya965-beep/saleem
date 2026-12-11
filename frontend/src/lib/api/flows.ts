@@ -41,7 +41,25 @@ export const flagOn = (features: Json | null | undefined, flag: string) =>
     features && typeof features === "object" && !Array.isArray(features) && features[flag] === true,
   );
 
-export async function setFeatures(orgId: string, features: Record<string, boolean>) {
+type FeaturesObject = { [key: string]: Json | undefined };
+
+/**
+ * The features object with one flag set, every other key kept as stored (R7). `org_settings.features` also holds
+ * non-flag settings (`enabled_roles`, `saleem_fix_monthly_limit`, …) and `setFeatures` replaces the whole column, so a
+ * toggle must start from the full stored object, never from its boolean keys only.
+ */
+export function withFlag(
+  features: Json | null | undefined,
+  flag: FeatureFlag,
+  on: boolean,
+): FeaturesObject {
+  const base: FeaturesObject =
+    features && typeof features === "object" && !Array.isArray(features) ? features : {};
+  return { ...base, [flag]: on };
+}
+
+/** Replaces `org_settings.features` (the whole jsonb column): pass the full object (see `withFlag`). */
+export async function setFeatures(orgId: string, features: FeaturesObject) {
   check(
     await supabase
       .from("org_settings")

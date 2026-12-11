@@ -43,7 +43,15 @@ import { useQueueBadge } from "./useQueueBadge";
 import { DemoBanner } from "./DemoBanner";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 import { PublicLayout } from "@/features/public/PublicChrome";
-import { buildNav, pageForPath, primaryMobile, sectionFor, type NavGroup } from "./navModel";
+import {
+  buildNav,
+  pageForPath,
+  primaryMobile,
+  sectionFor,
+  type NavGroup,
+  type NavInput,
+} from "./navModel";
+import { pageAllowed } from "./routeGuard";
 import { ShieldOff } from "lucide-react";
 const NotificationsBell = lazy(() =>
   import("./Notifications").then((m) => ({ default: m.NotificationsBell })),
@@ -179,12 +187,13 @@ function AccountMenu({ picker }: { picker: Picker }) {
 }
 
 /** Navigation groups for the signed-in user: active organisation role + its feature flags + platform admin. */
-function useAppNav(picker: Picker): NavGroup[] {
+function useAppNav(picker: Picker): { groups: NavGroup[]; input: NavInput } {
   const { user } = useAuth();
   const platformAdmin = useIsAdmin(user?.id).data === true;
   const settings = useOrgSettings(picker.orgId || null);
   const features = (settings.data?.features ?? {}) as Record<string, unknown>;
   const flags = Object.fromEntries(Object.entries(features).map(([k, v]) => [k, v === true]));
+  const input: NavInput = { role: picker.role, orgId: picker.orgId || null, flags, platformAdmin };
   // Until memberships load, the role is unknown: show nothing rather than the personal-account menu.
   if (
     picker.orgs.isPending ||
@@ -192,8 +201,8 @@ function useAppNav(picker: Picker): NavGroup[] {
     picker.personal.isPending ||
     (picker.orgId && settings.isPending)
   )
-    return [];
-  return buildNav({ role: picker.role, orgId: picker.orgId || null, flags, platformAdmin });
+    return { groups: [], input };
+  return { groups: buildNav(input), input };
 }
 
 /**
@@ -257,7 +266,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
     if (lastUser.current && lastUser.current !== user?.id) qcShell.clear();
     lastUser.current = user?.id;
   }, [user?.id, qcShell]);
-  const groups = useAppNav(picker);
+  const { groups, input: navInput } = useAppNav(picker);
   const personalShell = picker.mode === "personal";
   const tone = personalShell ? "light" : "dark";
   const queueBadge = useQueueBadge(picker.orgId || null, picker.role, user?.id ?? null);
@@ -302,9 +311,8 @@ export function SiteShell({ children }: { children: ReactNode }) {
     page &&
     !partnerVersion &&
     groups.length &&
-    !groups.some((g) =>
-      g.items.some((i) => i.key === page || (page === "adminMetrics" && i.key.startsWith("admin"))),
-    ),
+    // R17: also allows a page canSeePage permits whose path sits under a nav item (the personal /archive).
+    !pageAllowed(page, pathname, groups, navInput),
   );
   const signedIn = ready && Boolean(user);
 

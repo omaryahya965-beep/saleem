@@ -16,6 +16,9 @@ describe("classifyProviderError", () => {
     [429, body("insufficient_quota", "You exceeded your current quota, please check your plan and billing"), "insufficient_quota"],
     [429, body("rate_limit_exceeded", "Rate limit reached for requests"), "rate_limited"],
     [400, body("invalid_request_error", "Unrecognized file format"), "bad_request"],
+    // Gemini: billing / prepaid credit / free tier refusals come back as 400 FAILED_PRECONDITION (account, not input).
+    [400, JSON.stringify({ error: { code: 400, status: "FAILED_PRECONDITION", message: "Gemini API free tier is not available in your country. Please enable billing on your project." } }), "insufficient_quota"],
+    [400, "got status: 400 Bad Request. Your prepayment credits are depleted.", "insufficient_quota"],
     [413, "payload too large", "bad_request"],
     [500, "upstream error", "provider_down"],
     [503, body("server_error"), "overloaded"],

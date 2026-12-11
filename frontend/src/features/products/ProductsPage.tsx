@@ -22,6 +22,7 @@ import {
 } from "@/components/ui";
 import { useI18n, type TKey } from "@/i18n";
 import { useAuth } from "@/lib/api/auth";
+import { useOrgPicker } from "@/features/libraries/orgPicker";
 import { fetchMyOrgs } from "@/lib/api/features";
 import {
   PRODUCT_TYPES,
@@ -53,10 +54,12 @@ export function ProductsPage() {
   const { t } = useI18n();
   const { user } = useAuth();
   const orgs = useQuery({ queryKey: ["orgs"], queryFn: fetchMyOrgs });
+  const active = useOrgPicker();
   const [orgId, setOrgId] = useState("");
+  // R9: follow the ACTIVE organisation (the sidebar's), never the first one.
   useEffect(() => {
-    if (!orgId && orgs.data?.[0]) setOrgId(orgs.data[0].id);
-  }, [orgs.data, orgId]);
+    if (active.orgId && orgs.data?.some((o) => o.id === active.orgId)) setOrgId(active.orgId);
+  }, [active.orgId, orgs.data]);
   const role = orgs.data
     ?.find((o) => o.id === orgId)
     ?.org_members.find((m) => m.user_id === user?.id)?.role;

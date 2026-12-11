@@ -154,38 +154,39 @@ function PriceBlock({
   const { t, formatNumber } = useI18n();
   const kind = planKind(plan);
   const price = planPrice(plan, interval);
-  const muted = dark ? "text-cream/65" : "text-forest/60";
+  const muted = dark ? "text-cream/70" : "text-forest/65";
+  const big = "tabular text-4xl leading-none font-bold";
   if (kind === "contract")
     return (
-      <div className="flex min-h-[92px] flex-col justify-end gap-1">
-        <p className="text-4xl font-bold" data-testid={`plan-price-${plan.id}`}>
+      <div className="flex flex-col justify-start gap-2">
+        <p className={big} data-testid={`plan-price-${plan.id}`}>
           {t("billing.plans.contract")}
         </p>
-        <p className={cn("text-xs", muted)}>{t("billing.plans.contractHint")}</p>
+        <p className={cn("text-[13px]", muted)}>{t("billing.plans.contractHint")}</p>
       </div>
     );
   if (kind === "free" || price === null || price === 0)
     return (
-      <div className="flex min-h-[92px] flex-col justify-end gap-1">
-        <p className="text-4xl font-bold" data-testid={`plan-price-${plan.id}`}>
-          {t("billing.plans.free")}
+      <div className="flex flex-col justify-start gap-2">
+        {/* The plan's name already says «free»: the price line states the amount. */}
+        <p className="flex items-baseline gap-1.5" data-testid={`plan-price-${plan.id}`}>
+          <span className={big}>{formatNumber(0)}</span>
+          <span className={cn("text-sm font-medium", muted)}>{t("billing.plans.currency")}</span>
         </p>
-        <p className={cn("text-xs", muted)}>{t("billing.plans.freeHint")}</p>
+        <p className={cn("text-[13px]", muted)}>{t("billing.plans.freeHint")}</p>
       </div>
     );
   const saving = yearlySaving(plan);
   return (
-    <div className="flex min-h-[92px] flex-col justify-end gap-1">
+    <div className="flex flex-col justify-start gap-2">
       <p className="flex items-baseline gap-1.5" data-testid={`plan-price-${plan.id}`}>
-        <span className="text-[44px] leading-none font-bold tracking-tight tabular-nums">
-          {formatNumber(price)}
-        </span>
+        <span className={big}>{formatNumber(price)}</span>
         <span className={cn("text-sm font-medium", muted)}>
           {t("billing.plans.currency")} /{" "}
           {interval === "year" ? t("billing.plans.perYear") : t("billing.plans.perMonth")}
         </span>
       </p>
-      <p className={cn("text-xs", muted)} data-testid={`plan-hint-${plan.id}`}>
+      <p className={cn("text-[13px]", muted)} data-testid={`plan-hint-${plan.id}`}>
         {interval === "year" && saving !== null
           ? t("billing.plans.yearHint", {
               month: formatNumber(Math.round(price / 12)),
@@ -194,7 +195,7 @@ function PriceBlock({
           : t("billing.plans.exVat", { n: sar(withVat(price).total, formatNumber) })}
       </p>
       {interval === "year" && (
-        <p className={cn("text-xs", muted)}>
+        <p className={cn("text-[13px]", muted)}>
           {t("billing.plans.exVat", { n: sar(withVat(price).total, formatNumber) })}
         </p>
       )}
@@ -202,6 +203,7 @@ function PriceBlock({
   );
 }
 
+/** The monthly allowances as a short check list (zero is shown, with a dash, never hidden). */
 function Allowances({ plan, dark }: { plan: Plan; dark: boolean }) {
   const { t, formatNumber } = useI18n();
   const seats =
@@ -212,44 +214,60 @@ function Allowances({ plan, dark }: { plan: Plan; dark: boolean }) {
         : t("billing.plans.seats.n", { n: formatNumber(plan.seats) });
   return (
     <div className="flex flex-col gap-3">
-      <p className={cn("text-xs font-bold tracking-wide", dark ? "text-gold" : "text-gold-deep")}>
+      <p className={cn("text-[13px] font-bold", dark ? "text-gold" : "text-gold-ink")}>
         {t("billing.plans.allowance.title")}
       </p>
-      <dl className="grid grid-cols-2 gap-x-3 gap-y-3">
+      <ul className="flex flex-col gap-2 text-sm">
         {ALLOWANCE_KEYS.map((k) => {
           const v = plan.limits[k];
+          const none = v === 0 || v === undefined;
           return (
-            <div key={k} className="flex flex-col">
-              <dt className="sr-only">{t(`billing.plans.allowance.${k}`)}</dt>
-              <dd className="text-xl font-bold tabular-nums">
-                {v === null ? "∞" : formatNumber(typeof v === "number" ? v : 0)}
-              </dd>
-              <dd className={cn("text-xs leading-snug", dark ? "text-cream/70" : "text-forest/65")}>
-                {v === null
-                  ? `${t(`billing.plans.allowance.${k}`)} · ${t("billing.plans.allowance.custom")}`
-                  : t(`billing.plans.allowance.${k}`)}
-              </dd>
-            </div>
+            <li
+              key={k}
+              className={cn(
+                "flex items-start gap-2",
+                none && (dark ? "text-cream/60" : "text-forest/60"),
+              )}
+            >
+              {none ? (
+                <Minus aria-hidden="true" className="mt-0.5 size-4 shrink-0 opacity-70" />
+              ) : (
+                <Check
+                  aria-hidden="true"
+                  className={cn("mt-0.5 size-4 shrink-0", dark ? "text-gold" : "text-green")}
+                />
+              )}
+              <span>
+                {v === null ? (
+                  `${t(`billing.plans.allowance.${k}`)} · ${t("billing.plans.allowance.custom")}`
+                ) : (
+                  <>
+                    <span className="tabular font-bold">
+                      {formatNumber(typeof v === "number" ? v : 0)}
+                    </span>{" "}
+                    {t(`billing.plans.allowance.${k}`)}
+                  </>
+                )}
+              </span>
+            </li>
           );
         })}
-      </dl>
-      <p
-        className={cn(
-          "flex items-center gap-2 text-sm font-medium",
-          dark ? "text-cream/90" : "text-forest",
-        )}
-      >
-        {plan.audience === "business" ? (
-          <Building2 aria-hidden="true" className="size-4 opacity-70" />
-        ) : (
-          <UserRound aria-hidden="true" className="size-4 opacity-70" />
-        )}
-        {seats}
-      </p>
+        <li className="flex items-start gap-2 font-medium">
+          <Check
+            aria-hidden="true"
+            className={cn("mt-0.5 size-4 shrink-0", dark ? "text-gold" : "text-green")}
+          />
+          {seats}
+        </li>
+      </ul>
     </div>
   );
 }
 
+/**
+ * One plan. Six rows (head, price, action, allowances, features, demo link) that line up across the cards from md
+ * up (CSS subgrid), so price, VAT, allowances and features sit at the same heights and compare across.
+ */
 export function PlanCard({
   plan,
   previous,
@@ -284,32 +302,30 @@ export function PlanCard({
     requestAnimationFrame(() =>
       document.getElementById("enterprise")?.scrollIntoView({ behavior: "smooth", block: "start" }),
     );
+  const rule = dark ? "border-cream/15" : "border-forest/10";
   return (
     <article
       data-testid={`plan-${plan.id}`}
       data-cta-kind={action.kind}
       className={cn(
-        "relative flex flex-col gap-6 rounded-[28px] p-6 sm:p-7",
+        "flex flex-col gap-6 rounded-lg p-6 sm:p-7 md:row-span-6 md:grid md:grid-rows-subgrid md:gap-y-6",
         dark
-          ? "bg-forest text-cream shadow-[0_30px_60px_-30px_rgb(7_33_26/0.7)] ring-1 ring-gold/60 md:-my-3 md:py-9"
+          ? "order-first bg-forest text-cream ring-1 ring-gold/60 md:order-none"
           : "bg-white text-forest ring-1 ring-forest/10",
       )}
     >
-      {highlight && (
-        <span className="absolute -top-3 start-6 inline-flex items-center gap-1 rounded-full bg-gold px-3 py-1 text-xs font-bold text-forest">
-          <Sparkles aria-hidden="true" className="size-3.5" />
-          {t("billing.plans.recommended")}
-        </span>
-      )}
       <header className="flex flex-col gap-1.5">
-        <h3 className="font-display text-2xl font-bold ltr:font-sans">{name}</h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-display text-[28px] leading-snug font-bold ltr:font-sans">{name}</h3>
+          {highlight && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-gold px-3 py-1 text-[13px] font-bold text-forest">
+              <Sparkles aria-hidden="true" className="size-3.5" />
+              {t("billing.plans.recommended")}
+            </span>
+          )}
+        </div>
         {tagline && (
-          <p
-            className={cn(
-              "min-h-10 text-sm leading-relaxed",
-              dark ? "text-cream/75" : "text-forest/70",
-            )}
-          >
+          <p className={cn("text-sm leading-relaxed", dark ? "text-cream/75" : "text-forest/70")}>
             {tagline}
           </p>
         )}
@@ -322,20 +338,22 @@ export function PlanCard({
           hash={action.hash}
           onClick={action.kind === "contract" ? scrollToContract : undefined}
           data-testid={`plan-cta-${plan.id}`}
+          // One filled action per row of cards (QA W4-D2): the recommended plan's; the others are outlined.
           className={cta(
-            dark ? "gold" : action.kind === "free" ? "outline" : "forest",
-            "w-full justify-center",
+            dark ? "gold" : "outline",
+            "w-full justify-center md:px-3 md:text-sm lg:px-6 lg:text-[15px]",
           )}
         >
           {label}
         </Link>
-        <p className={cn("text-center text-xs", dark ? "text-cream/60" : "text-forest/55")}>
+        <p className={cn("text-center text-[13px]", dark ? "text-cream/65" : "text-forest/60")}>
           {t(`billing.plans.ctaNote.${action.kind}`)}
         </p>
       </div>
-      <hr className={cn("border-0 border-t", dark ? "border-cream/15" : "border-forest/10")} />
-      <Allowances plan={plan} dark={dark} />
-      <div className="flex flex-col gap-2.5">
+      <div className={cn("border-t pt-6", rule)}>
+        <Allowances plan={plan} dark={dark} />
+      </div>
+      <div className={cn("flex flex-col gap-2.5 border-t pt-6", rule)}>
         <p className={cn("text-sm font-bold", dark ? "text-cream" : "text-forest")}>
           {prevName ? t("billing.plans.plus", { plan: prevName }) : t("billing.plans.includes")}
         </p>
@@ -351,21 +369,23 @@ export function PlanCard({
           ))}
         </ul>
       </div>
-      {!signedIn && action.kind === "paid" && (
-        <Link
-          to="/login"
-          search={{ demo: plan.audience === "business" ? "organization" : "individual" } as never}
-          data-testid={`plan-demo-${plan.id}`}
-          className={cn(
-            "mt-auto text-center text-sm font-medium underline-offset-4 hover:underline",
-            dark ? "text-cream/80" : "text-forest/70",
-          )}
-        >
-          {plan.audience === "business"
-            ? t("billing.plans.cta.demoBusiness")
-            : t("billing.plans.cta.demoIndividual")}
-        </Link>
-      )}
+      <div className="flex items-end justify-center">
+        {!signedIn && action.kind === "paid" && (
+          <Link
+            to="/login"
+            search={{ demo: plan.audience === "business" ? "organization" : "individual" } as never}
+            data-testid={`plan-demo-${plan.id}`}
+            className={cn(
+              "inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline",
+              dark ? "text-cream/85" : "text-forest/75",
+            )}
+          >
+            {plan.audience === "business"
+              ? t("billing.plans.cta.demoBusiness")
+              : t("billing.plans.cta.demoIndividual")}
+          </Link>
+        )}
+      </div>
     </article>
   );
 }
@@ -388,7 +408,7 @@ export function PlanGrid({
     return (
       <div
         role="alert"
-        className="flex flex-col items-start gap-3 rounded-2xl bg-white p-6 ring-1 ring-forest/10"
+        className="flex flex-col items-start gap-3 rounded-lg bg-white p-6 ring-1 ring-forest/10"
       >
         <p className="text-forest">{t("billing.plans.error")}</p>
         <button type="button" onClick={() => void q.refetch()} className={cta("outline")}>
@@ -402,7 +422,11 @@ export function PlanGrid({
         {[0, 1, 2].map((i) => (
           <div
             key={i}
-            className="h-[560px] animate-pulse rounded-[28px] bg-white ring-1 ring-forest/10"
+            className={cn(
+              "rounded-lg bg-white ring-1 ring-forest/10",
+              // Measured loaded heights (1440 / 375): no jump at the prerender hand-off (QA W4b1-D3).
+              audience === "business" ? "h-[813px] md:h-[940px]" : "h-[725px] md:h-[760px]",
+            )}
           />
         ))}
       </div>
@@ -411,7 +435,7 @@ export function PlanGrid({
   return (
     <div
       className={cn(
-        "grid items-stretch gap-6 md:gap-5 lg:gap-6",
+        "grid gap-6 md:gap-x-5 md:gap-y-0 lg:gap-x-6",
         plans.length >= 3 ? "md:grid-cols-3" : "md:grid-cols-2",
       )}
       data-testid={`plans-${audience}`}

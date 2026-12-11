@@ -49,9 +49,11 @@ Deno.serve(async (req: Request) => {
     const promosQ = orgId
       ? db.from("promotions").select("id, title, review_status").eq("org_id", orgId).or(orFilter(["title"], ts)).limit(5)
       : db.from("promotions").select("id, title, review_status").is("org_id", null).eq("owner_id", me.user.id).or(orFilter(["title"], ts)).limit(5);
+    // findings has TWO FKs to submissions (submission_id, resolved_in_submission_id): name the FK, or PostgREST rejects
+    // the embed (PGRST201) and Ask never cites a finding.
     const findingsQ = orgId
-      ? db.from("findings").select("id, rule_code, explanation_ar, explanation_en, submission_id, submissions(promotion_id)").or(orFilter(["rule_code", "explanation_ar"], ts)).limit(5)
-      : db.from("findings").select("id, rule_code, explanation_ar, explanation_en, submission_id, submissions!inner(promotion_id, user_id, org_id)")
+      ? db.from("findings").select("id, rule_code, explanation_ar, explanation_en, submission_id, submissions!findings_submission_id_fkey(promotion_id)").or(orFilter(["rule_code", "explanation_ar"], ts)).limit(5)
+      : db.from("findings").select("id, rule_code, explanation_ar, explanation_en, submission_id, submissions!findings_submission_id_fkey!inner(promotion_id, user_id, org_id)")
           .eq("submissions.user_id", me.user.id).is("submissions.org_id", null).or(orFilter(["rule_code", "explanation_ar"], ts)).limit(5);
     const [rules, promos, findings] = await Promise.all([rulesQ, promosQ, findingsQ]);
     for (const r of rules.data ?? []) {

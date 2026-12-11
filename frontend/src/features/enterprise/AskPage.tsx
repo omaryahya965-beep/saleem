@@ -105,6 +105,8 @@ export function AskPage() {
     ? Boolean(picker.personal.data)
     : flagOn(settings.data?.features, "ask_saleem");
   const send = (question = q) => {
+    // Item 15: an org user must never ask in the personal scope while the workspace picker resolves.
+    if (!picker.ready) return;
     const text = question.trim();
     if (text.length < 3 || ask.isPending) return;
     const id = ++seq.current;
@@ -148,7 +150,7 @@ export function AskPage() {
         />
         <button
           type="submit"
-          disabled={q.trim().length < 3 || ask.isPending}
+          disabled={q.trim().length < 3 || ask.isPending || !picker.ready}
           aria-label={t("ask.send")}
           aria-busy={ask.isPending || undefined}
           className="grid size-11 shrink-0 place-items-center rounded-full bg-green text-white transition-colors hover:bg-green-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green disabled:bg-line disabled:text-fg-muted"

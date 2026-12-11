@@ -132,8 +132,8 @@ export interface TranscriptAssessment {
 
 /**
  * Judges one provider answer before it is believed (VIDEO bug). An empty answer is not proof of silence: it is only
- * consistent when an independent signal says the same (the server measured the track as silent, or the browser probe
- * heard no speech). Strict filtering applies only when the probe suspected music, and never turns real words into
+ * consistent when a level measurement says the same (the server measured the track as silent, or the browser probe
+ * measured silence); the probe's «no_speech_likely» guess is not enough (2026-12-11: speech over music). Strict filtering applies only when the probe suspected music, and never turns real words into
  * «no speech»: confidence-dropped words make the answer low_confidence (retry elsewhere, then review), not empty.
  */
 export function assessTranscript(
@@ -150,6 +150,8 @@ export function assessTranscript(
   });
   if (wordsIn(filtered.kept) >= 2) return { verdict: "speech", kept: filtered.kept, dropped: filtered.dropped, lowConfidence };
   if (wordsIn(lowConfidence) >= 2) return { verdict: "low_confidence", kept: [], dropped: filtered.dropped, lowConfidence };
-  const consistent = evidence.serverSilent === true || probe?.verdict === "silent" || probe?.verdict === "no_speech_likely";
+  // Only a level measurement counts. The probe's «no_speech_likely» is a pause heuristic that reads speech over a music
+  // bed (most ads) as music, so it never confirms an empty answer: the next model is asked (two models must agree).
+  const consistent = evidence.serverSilent === true || probe?.verdict === "silent";
   return { verdict: consistent ? "empty_consistent" : "empty_suspicious", kept: [], dropped: filtered.dropped, lowConfidence };
 }

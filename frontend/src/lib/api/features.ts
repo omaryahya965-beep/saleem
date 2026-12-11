@@ -100,7 +100,11 @@ export async function fetchBatch(id: string): Promise<{
   const items = check(
     await supabase
       .from("submissions")
-      .select("*, findings(rule_code, severity, run_id), analysis_runs(id, started_at)")
+      // findings has TWO FKs to submissions (submission_id, resolved_in_submission_id; migration 20261117020200):
+      // an unqualified embed is ambiguous (PGRST201) and the archive batch never loaded. Name the FK.
+      .select(
+        "*, findings!findings_submission_id_fkey(rule_code, severity, run_id), analysis_runs(id, started_at)",
+      )
       .eq("batch_id", id)
       .order("created_at"),
   );
@@ -373,20 +377,23 @@ export async function exportMyData(userId: string) {
     supabase
       .from("submissions")
       .select(
-        "*, transcripts(*), analysis_runs(id, started_at, finished_at, llm_model, asr_model, prompt_version, rulebook_version, cost_usd), findings(*), compliance_logs(*), share_links(id, created_at, expires_at, revoked_at), share_reviews(*)",
+        // findings!…: see fetchBatch (two FKs to submissions). Unqualified, this query failed and the export carried
+        // `submissions: []` without telling the user.
+        "*, transcripts(*), analysis_runs(id, started_at, finished_at, llm_model, asr_model, prompt_version, rulebook_version, cost_usd), findings!findings_submission_id_fkey(*), compliance_logs(*), share_links(id, created_at, expires_at, revoked_at), share_reviews(*)",
       )
       .eq("user_id", userId),
     supabase.from("notifications").select("*").eq("user_id", userId),
     supabase.from("batches").select("*").eq("user_id", userId),
     supabase.from("org_members").select("*, organizations(name)").eq("user_id", userId),
   ]);
+  // PDPL export: all or nothing. Any failed part throws (the page shows an error), never a silently partial file.
   return {
     exported_at: new Date().toISOString(),
-    profile: profile.data,
-    submissions: subs.data ?? [],
-    notifications: notifications.data ?? [],
-    archive_batches: batches.data ?? [],
-    organizations: memberships.data ?? [],
+    profile: check(profile) ?? null,
+    submissions: check(subs) ?? [],
+    notifications: check(notifications) ?? [],
+    archive_batches: check(batches) ?? [],
+    organizations: check(memberships) ?? [],
     note: "Media files are deleted 24 h after each check and are not included.",
   };
 }

@@ -758,7 +758,8 @@ export function BillingPage() {
   const picker = useOrgPicker();
   const search = useSearch({ strict: false }) as { plan?: string; interval?: string };
   const org = picker.mode === "organization" ? picker.orgId : null;
-  const ready = !picker.orgs.isPending && !picker.personal.isPending;
+  // Item 15: wait for the picker (memberships included) before loading the active workspace's subscription.
+  const ready = picker.ready;
   const q = useMySubscription(org, ready);
   const catalog = usePlanCatalog(Boolean(search.plan));
   const interval: PlanInterval | undefined =

@@ -1074,3 +1074,38 @@ Per-stream notes: `docs/transformation/notes/*.md`.
   plan usage refreshes after a check; QA3-5 rule reference direction; QA3-6 team page on phones. The validated
   Content-Security-Policy is added to `frontend/vercel.json` (the two script hashes are the inline language-boot
   script with LF and CRLF line endings; editing that script needs new hashes).
+- **D253. «No speech» on ads with speech over music; Gemini credit refusals fail over (2026-12-11).** Owner: a video
+  with clear Arabic speech was reported as having no speech. Cause: the browser probe (`frontend/src/lib/speech.ts`)
+  labels speech over a continuous music bed `no_speech_likely` (pause ratio < 8 %), and `assessTranscript` treated
+  that guess as independent confirmation, so one empty Gemini answer became «no speech» without asking Whisper.
+  Now only a level measurement (server-silent WAV, or probe `silent`) confirms an empty answer; otherwise the next
+  model is asked and «no speech» needs two models to agree (D251). Cost: one extra Whisper call on music-only clips.
+  Owner also asked: when Gemini has no credit, use OpenAI. The chain already failed over on 429 quota; Google's
+  HTTP 400 `FAILED_PRECONDITION` / billing / depleted prepaid credit was classified `bad_request` (stop, no
+  failover) and is now `insufficient_quota` (skip to the next link). Genuine 400 input errors still stop. Tests:
+  video-transcription (2 cases replace the old one-call «music only»), provider-errors (2), ai-failover (1).
+- **D254. COM-01 is a violation, not a warning (owner, 2026-12-11).** Owner showed a report where «يزيل التصبغات
+  تماماً خلال ثلاثة أيام» / «النتيجة مضمونة خلال ٣ أيام» was labelled تنبيه. Cause: COM-01 was seeded with
+  `default_severity = 'warning'`, and evaluate.ts keeps model-judged findings of a «warning» rule at warning. Review of
+  the 15 rules applied in checks: every «يُمنع» rule is a violation except COM-01; the remaining warnings are «تجنّب»
+  rules (CNT-03, CNT-04), dress (CNT-06), document-dependent rules (MAW-02/03/04) and system checks (SYS-*), which stay
+  warnings. Migration `20261211100000` (+ rollback) and seed.sql set COM-01 to violation in the published rulebook;
+  review_state, legal_status and text unchanged; the weak-evidence, unclear-speech and unverified-citation caps still
+  apply. Advisory (36) rules remain capped at warning by design. Backend 404/404, deterministic eval recall 1.0.
+- **D255. COM-01 cites the E-Commerce Law, not the Ministry guide (owner, 2026-12-11).** After D254 a re-check still
+  showed «والنتيجة مضمونة لكل أنواع البشرة بلا أي آثار جانبية» as تنبيه: the deterministic check emitted a violation,
+  but COM-01's regulatory source was `sa:ECG` (the Ministry of Commerce guide, status `guideline`), and evaluate.ts
+  caps guideline-sourced findings at warning (D93). The text COM-01 enforces is the E-Commerce Law, Art. 11(a)
+  (already its `official_text_ar` / `article_ref`); the guide only quotes it. Migration `20261211110000` (+ rollback)
+  relinks COM-01 to `sa:EC` (the law, laws.boe.gov.sa) in the published rulebook and in `c3_fix_rule_metadata()`
+  (fresh installs). `source_url` stays the guide page where the article was read; `sa:EC` is not marked in force;
+  review_state, legal_status and verification data unchanged. Audit of the 15 applied rules: only AI-01 remains
+  guideline-capped, correctly (SDAIA deepfake guidelines, D93).
+- **D256. Design trial closed; hotfixes shipped; project cleanup (owner, 2026-12-11).** After reviewing the trial on
+  port 3000 the owner kept the master UI everywhere (login, studio, role pages, public pages), except the redesigned
+  plan cards on /pricing, /individuals and /business. The trial's master hotfixes 01–07b (`/features` settings wipe,
+  `/archive` route guard, profile save 403, writes before the workspace picker settles, `/products` active org,
+  partner join, ambiguous `findings` embeds incl. the PDPL export and Ask) were applied as one commit each. Cleanup:
+  the visual-regression suite and its ~357 baseline PNGs, `docs/redesign/`, `docs/saleem-v2/screenshots/` and
+  `samples/` (25 MB; in git history) were removed; the former root reports moved to `docs/archive/`; the regulatory
+  source register moved to `docs/saleem-v2/legal/` (its generator writes there now); local tooling is git-ignored.

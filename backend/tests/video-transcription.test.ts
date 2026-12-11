@@ -154,12 +154,22 @@ describe("transcription stage: no false «no speech»", () => {
     expect(out.evidence).toEqual(expect.arrayContaining(["gemini:gemini-3.8-flash:empty", "openai:whisper-1:empty"]));
   });
 
-  it("music only: the probe heard no speech and the provider agrees → «no speech» after one call", async () => {
+  it("speech over a music bed: the probe guessed «no speech» and Gemini heard nothing → Whisper is asked and its words are kept (2026-12-11)", async () => {
     const g = gemini("gemini-3.8-flash", async () => gOk(EMPTY));
     const w = whisper(WHISPER_ARABIC);
     const out = await runTranscription(input({ probe: { has_audio: true, verdict: "no_speech_likely", speech_score: 0.1 }, engine: engineOf(g, w), download: store({ "u/s/audio.wav": { bytes: SPEECH_WAV, type: "audio/wav" } }) }));
-    expect(out).toMatchObject({ status: "no_speech", assessed: true });
-    expect(w.fn).not.toHaveBeenCalled();
+    expect(w.fn).toHaveBeenCalledTimes(1);
+    expect(out).toMatchObject({ assessed: true, audioMode: "speech", provider: "openai" });
+    expect(out.status).not.toBe("no_speech");
+    expect(out.segments.length).toBeGreaterThan(0);
+  });
+
+  it("music only: the probe guessed «no speech» → «no speech» only once a second model agrees", async () => {
+    const g = gemini("gemini-3.8-flash", async () => gOk(EMPTY));
+    const w = whisper({ text: "", duration: 6, segments: [] });
+    const out = await runTranscription(input({ probe: { has_audio: true, verdict: "no_speech_likely", speech_score: 0.1 }, engine: engineOf(g, w), download: store({ "u/s/audio.wav": { bytes: SPEECH_WAV, type: "audio/wav" } }) }));
+    expect(w.fn).toHaveBeenCalledTimes(1);
+    expect(out).toMatchObject({ status: "no_speech", assessed: true, reason: "confirmed_by_models" });
   });
 
   it("strict filtering never turns real words into «no speech»: low-confidence words are kept as uncertain for review", async () => {

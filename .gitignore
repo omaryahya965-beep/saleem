@@ -83,3 +83,8 @@ demo/.demo-partner-link
 # Generated (TypeScript incremental cache, Playwright HTML report)
 *.tsbuildinfo
 playwright-report/
+
+# Local tooling (Claude Code skills/settings, Playwright MCP config and caches); never commit
+.claude/
+.mcp.json
+.cache/

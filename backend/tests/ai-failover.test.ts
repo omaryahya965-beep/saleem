@@ -93,6 +93,15 @@ describe("failover: permanent errors skip at once, transient ones move on withou
     expect(opts.sleep).not.toHaveBeenCalled();
   });
 
+  it("Gemini credit/billing refused as HTTP 400 FAILED_PRECONDITION on both models → OpenAI answers (not a stop)", async () => {
+    const opts = fresh();
+    const noCredit = async () => { throw gErr(400, "FAILED_PRECONDITION: Your prepayment credits are depleted. Please enable billing."); };
+    const chain = new ProviderChain([gemini("gemini-3.6-flash", noCredit), gemini("gemini-3.1-flash-lite", noCredit), openai(async () => oOk('{"a":3}'))], opts);
+    const r = await chain.generate(REQ);
+    expect(r.trace.map((t) => t.failure)).toEqual(["insufficient_quota", "insufficient_quota", null]);
+    expect(r.provider).toBe("openai");
+  });
+
   it("OpenAI insufficient_quota (429) is classified as quota, not as a per-minute rate limit", () => {
     expect(classifyProviderError(429, JSON.stringify({ error: { type: "insufficient_quota", code: "insufficient_quota", message: "You exceeded your current quota" } })).code).toBe("insufficient_quota");
     expect(classifyProviderError(429, JSON.stringify({ error: { type: "requests", code: "rate_limit_exceeded", message: "Rate limit reached for requests per min" } })).code).toBe("rate_limited");

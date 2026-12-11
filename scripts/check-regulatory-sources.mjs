@@ -6,7 +6,7 @@
 //   node scripts/check-regulatory-sources.mjs emit-migration [--out <file.sql>] [--input <file.json> ...]
 //     (generates backend/supabase/migrations/20261130130000_v2_rule_source_data.sql from the inventory; see below)
 //   node scripts/check-regulatory-sources.mjs emit-report [--out <file.md>]
-//     (generates SALEEM_REGULATORY_SOURCE_VERIFICATION.md from the inventory and the recorded link check)
+//     (generates docs/saleem-v2/legal/SALEEM_REGULATORY_SOURCE_VERIFICATION.md from the inventory and the recorded link check)
 //   node scripts/check-regulatory-sources.mjs --out <dir> [--input <file.json> ...] [--db-export <file.json> ...]
 //                                            [--concurrency 3] [--host-delay-ms 1500] [--timeout-ms 20000]
 //                                            [--max-redirects 5] [--limit N] [--dry-run]
@@ -1351,7 +1351,7 @@ ${table.join("\n")}
 
 async function emitReport(argv) {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-  let out = path.join(root, "SALEEM_REGULATORY_SOURCE_VERIFICATION.md");
+  let out = path.join(root, "docs", "saleem-v2", "legal", "SALEEM_REGULATORY_SOURCE_VERIFICATION.md");
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--out") out = argv[++i];
     else throw new Error(`unknown argument ${argv[i]}`);

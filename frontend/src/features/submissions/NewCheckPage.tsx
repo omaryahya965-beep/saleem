@@ -146,10 +146,12 @@ export function NewCheckPage() {
   const [orgId, setOrgId] = useState<string>(orgParam ?? "");
   const active = useOrgPicker();
   const [orgPicked, setOrgPicked] = useState(Boolean(orgParam));
+  // Item 15: follow the workspace picker only once it has settled (while it resolves it reported a transient org,
+  // which saved a personal ad into an organisation); then personal resolves to no org.
   useEffect(() => {
-    if (orgPicked || promotionParam || !active.orgId) return;
-    if (orgs.data?.some((o) => o.id === active.orgId)) setOrgId(active.orgId);
-  }, [orgPicked, promotionParam, active.orgId, orgs.data]);
+    if (orgPicked || promotionParam || !active.ready || orgs.isPending) return;
+    setOrgId(active.orgId && orgs.data?.some((o) => o.id === active.orgId) ? active.orgId : "");
+  }, [orgPicked, promotionParam, active.ready, active.orgId, orgs.isPending, orgs.data]);
   const [campaignId, setCampaignId] = useState<string>(campaignParam ?? "");
   // PERF FLOW-1: only the campaigns are needed here (fetchOrg ran 5 queries, including 200 submissions).
   const orgCampaigns = useQuery({
@@ -522,7 +524,10 @@ export function NewCheckPage() {
     setStep(to);
     scrollTop();
   };
+  // Item 15: never submit before the picker has settled, unless the URL fixes the target.
+  const canWrite = active.ready || Boolean(orgParam) || Boolean(promotionParam);
   const start = () => {
+    if (!canWrite) return;
     for (let s = 0; s < STEPS.length; s++) {
       const e = errorsOf(s);
       if (e.length) {
@@ -559,6 +564,7 @@ export function NewCheckPage() {
       size="lg"
       block
       loading={busy}
+      disabled={!canWrite}
       onClick={start}
       icon={<ScanSearch />}
       data-testid="start-analysis"

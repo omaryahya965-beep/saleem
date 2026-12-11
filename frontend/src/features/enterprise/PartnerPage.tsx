@@ -36,6 +36,18 @@ import {
   FINANCIAL_SECTORS,
 } from "@/lib/api/promotions";
 
+/**
+ * Forgets the caller's cached memberships and organisations (the shell's active workspace) after a partner join. A
+ * reset (not an invalidate) matters: on the public /partner page the shell is not mounted, so an invalidated query would
+ * still hand the old «no workspace» data to the shell first; a reset makes it pending, and the onboarding guard waits.
+ */
+async function refreshWorkspace(qc: ReturnType<typeof useQueryClient>) {
+  await Promise.all([
+    qc.resetQueries({ queryKey: ["my-memberships"] }),
+    qc.resetQueries({ queryKey: ["orgs"] }),
+  ]);
+}
+
 /** /partner/$token — an external agency signs in with an email code, accepts the terms and submits (Phase 6.3). */
 export function PartnerPage({ token }: { token: string }) {
   const { t } = useI18n();
@@ -204,7 +216,11 @@ function Terms({ token, terms }: { token: string; terms: string }) {
   const [ok, setOk] = useState(false);
   const join = useMutation({
     mutationFn: () => joinPartner(token),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: prk.info(token) }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: prk.info(token) });
+      // N2: joining creates the partner membership; the shell's workspace (memberships / orgs) must know it.
+      void refreshWorkspace(qc);
+    },
     onError: (e) => toast.error(errText(e)),
   });
   return (
@@ -305,6 +321,7 @@ function NewSubmission({
 }) {
   const { t, lang } = useI18n();
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const errText = usePreflightText();
   const [title, setTitle] = useState("");
   const [productId, setProductId] = useState("");
@@ -328,7 +345,12 @@ function NewSubmission({
         channels: picked,
         communicationType: type,
       }),
-    onSuccess: (id) => void navigate({ to: "/promotions/$id", params: { id } }),
+    // N2: the ad page is inside the app shell, whose onboarding guard sends a user with no workspace to /welcome. A
+    // partner who just joined still had the memberships cached from BEFORE joining (none): refresh, then open the ad.
+    onSuccess: async (id) => {
+      await refreshWorkspace(qc);
+      void navigate({ to: "/promotions/$id", params: { id } });
+    },
     onError: (e) => toast.error(errText(e)),
   });
   return (

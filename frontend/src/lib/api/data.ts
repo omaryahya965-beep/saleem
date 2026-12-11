@@ -565,6 +565,13 @@ export async function updateProfile(
   userId: string,
   patch: Pick<Profile, "display_name" | "mawthooq_license_no" | "platforms">,
 ): Promise<void> {
-  const { error } = await supabase.from("profiles").upsert({ id: userId, ...patch });
+  // R18: UPDATE, not upsert. `authenticated` has no column grant on profiles.id, so the upsert's INSERT … ON CONFLICT
+  // DO UPDATE SET id failed with 42501 on every save. The row always exists (created at sign-up); same table, columns
+  // and RLS. Zero rows updated is reported, never a silent success.
+  const { error, count } = await supabase
+    .from("profiles")
+    .update(patch, { count: "exact" })
+    .eq("id", userId);
   if (error) fail(error);
+  if (count === 0) fail(null, "profile_not_found");
 }

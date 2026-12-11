@@ -41,6 +41,9 @@ export function classifyProviderError(status: number | null, body: string, reque
   if (status === 401 || /API_KEY_INVALID|API key not valid|API key expired/i.test(body)) code = "invalid_key";
   // OpenAI moderation refusals (HTTP 400 content_policy_violation). Never retried on another provider.
   else if (status === 400 && (type === "content_policy_violation" || /content[_ ]policy|safety system/i.test(message))) code = "safety_blocked";
+  // Google reports exhausted prepaid credit / unavailable free tier / billing not enabled as HTTP 400 FAILED_PRECONDITION:
+  // that is the provider's account, not the input, so the chain moves on to the next provider (OpenAI).
+  else if (status === 400 && /FAILED_PRECONDITION|billing|prepay|credits? (are |is )?(depleted|exhausted)|quota/i.test(message + " " + body)) code = "insufficient_quota";
   else if (status === 403) code = "no_access";
   else if (status === 404 || (status === 400 && /is not supported for generateContent|models\/\S+ is not found/i.test(body))) code = "model_not_found";
   // Google: per-minute limits are transient; daily/zero/billing quota is not.
