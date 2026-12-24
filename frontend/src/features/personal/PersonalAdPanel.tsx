@@ -3,7 +3,7 @@ import { AlertTriangle, Download, Info, RefreshCw, Wand2 } from "lucide-react";
 import { useState } from "react";
 import { Button, Dialog, toast } from "@/components/ui";
 import { useI18n } from "@/i18n";
-import type { ReportBundle } from "@/lib/api/data";
+import { signMedia, type ReportBundle } from "@/lib/api/data";
 import type { Promotion, VersionSummary } from "@/lib/api/promotions";
 import { CreatorLoop, personalResult, useRecheck, type LoopStage } from "./creator";
 
@@ -45,8 +45,12 @@ export function PersonalAdPanel({
     try {
       let blob: Blob;
       let name = (p.title || "saleem-ad").replace(/[\\/:*?"<>|]+/g, " ").trim();
-      if (report?.mediaUrl) {
-        blob = await fetch(report.mediaUrl).then((res) => {
+      // An uploaded clip: a fresh address, never the text in its place when the address is late or has expired.
+      const upload = report?.unsigned?.file ? report.unsigned : null;
+      const mediaUrl = upload ? (await signMedia(upload)).mediaUrl : report?.mediaUrl;
+      if (upload && !mediaUrl) throw new Error("download");
+      if (mediaUrl) {
+        blob = await fetch(mediaUrl).then((res) => {
           if (!res.ok) throw new Error("download");
           return res.blob();
         });

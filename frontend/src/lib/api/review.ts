@@ -3,6 +3,8 @@
 import { useQuery } from "@tanstack/react-query";
 import type { Database, Json } from "@/types/supabase";
 import { supabase } from "@/lib/supabase";
+import { allRows } from "./allRows";
+import type { GroupableFinding } from "@/features/reports/grouping";
 import { ApiError } from "./data";
 import { dbErrorCode, type Promotion } from "./promotions";
 
@@ -319,17 +321,82 @@ export const QUEUE_STATUSES = [
   "escalated",
   "due_for_rereview",
 ] as const;
-export async function fetchQueue(): Promise<Promotion[]> {
-  return check(
-    await supabase
-      .from("promotions")
-      .select("*")
-      .in("review_status", [...QUEUE_STATUSES])
-      .not("org_id", "is", null)
-      .order("deadline_at", { ascending: true, nullsFirst: false })
-      .order("submitted_at", { ascending: true })
-      .limit(200),
-  ) as Promotion[];
+export interface QueueBundle {
+  items: Promotion[];
+  products: Map<string, { name_ar: string; name_en: string | null }>;
+  campaigns: Map<string, string>;
+  /** Display names of the organisation members the caller may read. */
+  people: Map<string, string>;
+  /** The current version of each advertisement, by version id. */
+  versions: Map<
+    string,
+    { version_no: number | null; user_id: string; overall_status: string | null }
+  >;
+  /** Findings of the current version's latest run, by version id. */
+  findings: Map<string, GroupableFinding[]>;
+  sla: { org_id: string; review_sla_business_days: number; weekend_days: number[] }[];
+}
+
+/**
+ * Open reviews with everything a row shows, in one round trip of three reads (it was a chain of three: the queue, then
+ * products, campaigns, members, versions, runs and settings, then findings). RLS decides every row, embedded or not;
+ * members and settings are read without a filter because RLS already limits them to the caller's organisations.
+ */
+export async function fetchQueue(): Promise<QueueBundle> {
+  type Row = Promotion & {
+    product: { id: string; name_ar: string; name_en: string | null } | null;
+    campaign: { id: string; name: string } | null;
+    current: {
+      id: string;
+      version_no: number | null;
+      user_id: string;
+      overall_status: string | null;
+      analysis_runs: { findings: GroupableFinding[] }[];
+    } | null;
+  };
+  const [rows, members, settings] = await Promise.all([
+    // Every open review: one left out would be missing from its reviewer's own list, not only from the counters.
+    allRows<Row>(
+      (from, to) =>
+        supabase
+          .from("promotions")
+          .select(
+            "*, product:products!promotions_product_fk(id, name_ar, name_en), campaign:campaigns!promotions_campaign_id_fkey(id, name), current:submissions!promotions_current_version_fk(id, version_no, user_id, overall_status, analysis_runs(started_at, findings!findings_run_id_fkey(id, run_id, severity, submission_id, rule_code, finding_type, evidence_type, evidence_text, explanation_ar, t_start)))",
+          )
+          .in("review_status", [...QUEUE_STATUSES])
+          .not("org_id", "is", null)
+          .order("started_at", { referencedTable: "current.analysis_runs", ascending: false })
+          .limit(1, { referencedTable: "current.analysis_runs" })
+          .order("id")
+          .range(from, to) as unknown as PromiseLike<{
+          data: Row[] | null;
+          error: { message: string } | null;
+        }>,
+    ),
+    supabase.from("org_members").select("user_id, display_name, email"),
+    supabase.from("org_settings").select("org_id, review_sla_business_days, weekend_days"),
+  ]);
+  const out: QueueBundle = {
+    items: [],
+    products: new Map(),
+    campaigns: new Map(),
+    people: new Map((members.data ?? []).map((m) => [m.user_id, m.display_name || m.email || "—"])),
+    versions: new Map(),
+    findings: new Map(),
+    sla: (settings.data ?? []) as QueueBundle["sla"],
+  };
+  for (const { product, campaign, current, ...p } of rows) {
+    out.items.push(p as Promotion);
+    if (product) out.products.set(product.id, product);
+    if (campaign) out.campaigns.set(campaign.id, campaign.name);
+    if (current) {
+      const { analysis_runs: runs, ...version } = current;
+      out.versions.set(current.id, version);
+      // As before: no entry (shown as «—») when the latest run has no finding.
+      if (runs[0]?.findings.length) out.findings.set(current.id, runs[0].findings);
+    }
+  }
+  return out;
 }
 
 /** Business days (Sun–Thu by default) between two dates, used for the SLA overdue badge. */
@@ -363,18 +430,28 @@ export interface AuditFilters {
   from?: string;
   to?: string;
 }
-export async function fetchAudit(f: AuditFilters): Promise<ReviewEvent[]> {
+function auditPage(f: AuditFilters, from: number, to: number) {
   let q = supabase
     .from("review_events")
     .select("*")
     .eq("org_id", f.orgId)
     .order("created_at", { ascending: false })
-    .limit(1000);
+    .order("id")
+    .range(from, to);
   if (f.eventType) q = q.eq("event_type", f.eventType);
   if (f.from) q = q.gte("created_at", f.from);
   if (f.to) q = q.lte("created_at", `${f.to}T23:59:59`);
-  return check(await q) as ReviewEvent[];
+  return q;
 }
+/** The newest events, for the page. */
+export const AUDIT_SHOWN = 1000;
+/** The roles the navigation gives /audit. */
+export const AUDIT_ROLES = ["owner", "admin", "compliance_lead", "viewer"];
+export const fetchAudit = async (f: AuditFilters) =>
+  check(await auditPage(f, 0, AUDIT_SHOWN - 1)) as ReviewEvent[];
+/** Every matching event, for the export: a compliance file must never end early without saying so. */
+export const fetchWholeAudit = (f: AuditFilters) =>
+  allRows<ReviewEvent>((from, to) => auditPage(f, from, to));
 
 /** CSV with a UTF-8 BOM (Excel shows Arabic correctly). Values are quoted; formulas are neutralised. */
 export function toCsv(rows: Record<string, unknown>[]): string {

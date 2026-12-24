@@ -91,7 +91,7 @@ function AudienceSwitch({
                 {t(`billing.plans.audience.${a}`)}
               </span>
               <span
-                className={cn("hidden text-xs sm:block", on ? "text-cream/70" : "text-forest/60")}
+                className={cn("hidden text-xs sm:block", on ? "text-cream/70" : "text-forest/65")}
               >
                 {t(`billing.plans.audience.${a}Hint`)}
               </span>
@@ -132,7 +132,7 @@ function IntervalSwitch({
         >
           {t(`billing.plans.interval.${i}`)}
           {i === "year" && (
-            <span className="rounded-full bg-gold/25 px-2 py-0.5 text-[11px] font-bold text-gold-deep">
+            <span className="rounded-full bg-gold/25 px-2 py-0.5 text-[11px] font-bold text-forest">
               {t("billing.plans.interval.save")}
             </span>
           )}
@@ -226,7 +226,7 @@ function Allowances({ plan, dark }: { plan: Plan; dark: boolean }) {
               key={k}
               className={cn(
                 "flex items-start gap-2",
-                none && (dark ? "text-cream/60" : "text-forest/60"),
+                none && (dark ? "text-cream/60" : "text-forest/65"),
               )}
             >
               {none ? (
@@ -346,7 +346,7 @@ export function PlanCard({
         >
           {label}
         </Link>
-        <p className={cn("text-center text-[13px]", dark ? "text-cream/65" : "text-forest/60")}>
+        <p className={cn("text-center text-[13px]", dark ? "text-cream/65" : "text-forest/65")}>
           {t(`billing.plans.ctaNote.${action.kind}`)}
         </p>
       </div>
@@ -404,7 +404,7 @@ export function PlanGrid({
 }) {
   const { t } = useI18n();
   const { q, plans } = usePlans(audience);
-  if (q.isError)
+  if (q.isError && !q.data)
     return (
       <div
         role="alert"
@@ -537,11 +537,17 @@ function Compare({ audience, interval }: { audience: PlanAudience; interval: Pla
         </h2>
         <p className="text-sm text-forest/65">{t("billing.plans.compare.body")}</p>
       </div>
-      <div className="overflow-x-auto rounded-[24px] bg-white ring-1 ring-forest/10">
+      <div
+        // Scrolls sideways on phones: reachable with the keyboard too.
+        tabIndex={0}
+        role="region"
+        aria-label={t("billing.plans.compare.title")}
+        className="overflow-x-auto rounded-[24px] bg-white ring-1 ring-forest/10"
+      >
         <table className="w-full min-w-[560px] text-sm text-forest">
           <thead>
             <tr className="border-b border-forest/10">
-              <th scope="col" className="px-5 py-4 text-start font-medium text-forest/60">
+              <th scope="col" className="px-5 py-4 text-start font-medium text-forest/65">
                 {t("billing.plans.compare.feature")}
               </th>
               {plans.map((p) => (
@@ -742,7 +748,7 @@ export function PricingPage() {
               type="button"
               onClick={() => setAudience(other)}
               data-testid="pricing-cross"
-              className="inline-flex items-center gap-1.5 font-medium text-forest underline-offset-4 hover:underline"
+              className="inline-flex min-h-6 items-center gap-1.5 font-medium text-forest underline-offset-4 hover:underline"
             >
               {t(`billing.plans.cross.${audience}`)}
               <ArrowLeft aria-hidden="true" className="size-4 ltr:rotate-180" />
@@ -754,7 +760,7 @@ export function PricingPage() {
         <Baseline />
         <PricingFaq />
         <ul
-          className="flex flex-col items-center gap-x-6 gap-y-1.5 border-t border-forest/10 pt-6 text-center text-xs text-forest/60 sm:flex-row sm:justify-center"
+          className="flex flex-col items-center gap-x-6 gap-y-1.5 border-t border-forest/10 pt-6 text-center text-xs text-forest/65 sm:flex-row sm:justify-center"
           data-testid="pricing-notes"
         >
           <li>{t("billing.plans.notes.vat")}</li>

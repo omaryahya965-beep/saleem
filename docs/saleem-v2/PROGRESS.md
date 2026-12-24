@@ -7,6 +7,11 @@
 
 ## Current position
 
+- **Quality and performance work, two rounds (2026-12-24, D257–D266), on `master`, not committed.** 25 bugs fixed, demo
+  sign-in under 1.5 s at a simulated 330 ms per request, public pages 60% faster on phones, shared caching and
+  preloading, one RLS performance migration (`20261224100000`, not applied to production), prerendering on Vercel
+  repaired (to be proven by the next deployment); `demo-login` changed (redeploy optional). All local checks pass. Start at `qa/MASTER_REPORT.md`; steps for the
+  owner in `qa/DEPLOYMENT_CHECKLIST.md`.
 - Phase: SALEEM AI Studio (D207) and partner/upload fixes (D208) on `feature/saleem-v2-completion`, on top of the
   V2 completion (D186–D206). See docs/saleem-v2/AI_STUDIO.md (capability statuses, Gemini audit, real-provider
   authorisation plan) and the "V2 completion report" in COMPREHENSIVE_UPGRADE.md.

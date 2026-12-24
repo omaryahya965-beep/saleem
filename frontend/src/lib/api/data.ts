@@ -173,8 +173,12 @@ export interface ReportBundle {
   parentFindings: Finding[];
   log: ComplianceLog | null;
   mediaUrl: string | null;
-  /** Signed URLs of evidence frames, by frame id. */
+  /** URLs of evidence frames, by frame id. */
   frameUrls: Map<string, string>;
+  /** Uploaded files whose signed URLs are asked for separately (hooks.ts useReport); null when there are none. */
+  unsigned: UnsignedMedia | null;
+  /** The signed URLs are on their way: not to be mistaken for deleted media. */
+  mediaPending?: boolean;
   /** v2: one outcome per rule considered in the latest run (empty for runs before the v2 engine). */
   ruleChecks: RuleCheck[];
   /** v2: rules of the active release by id (findings and rule checks point at rule ids). */
@@ -183,26 +187,27 @@ export interface ReportBundle {
   sources: Map<string, RegulatorySource>;
 }
 
+export interface UnsignedMedia {
+  file: string | null;
+  frames: { id: string; path: string }[];
+}
+
 export type RuleCheck = Tables["rule_checks"]["Row"];
 export type RegulatorySource = Tables["regulatory_sources"]["Row"];
 
 async function latestRunWithFindings(submissionId: string) {
+  // QA-PERF: the run and its findings in one round trip.
   const { data: runs, error } = await supabase
     .from("analysis_runs")
-    .select("*")
+    .select("*, findings!findings_run_id_fkey(*)")
     .eq("submission_id", submissionId)
     .order("started_at", { ascending: false })
+    .order("t_start", { referencedTable: "findings", ascending: true, nullsFirst: false })
     .limit(1);
   if (error) fail(error);
-  const run = runs?.[0] ?? null;
-  if (!run) return { run: null, findings: [] as Finding[] };
-  const { data: findings, error: fErr } = await supabase
-    .from("findings")
-    .select("*")
-    .eq("run_id", run.id)
-    .order("t_start", { ascending: true, nullsFirst: false });
-  if (fErr) fail(fErr);
-  return { run, findings: findings ?? [] };
+  if (!runs?.[0]) return { run: null, findings: [] as Finding[] };
+  const { findings, ...run } = runs[0];
+  return { run: run as AnalysisRun, findings: findings as Finding[] };
 }
 
 /**
@@ -216,6 +221,24 @@ export interface ReportShared {
   submission?: Promise<Submission>;
 }
 
+/** QA-PERF: the previous version and its latest findings, known from this version's id alone (no wait for its row). */
+async function fetchParent(id: string) {
+  const { data, error } = await supabase
+    .from("submissions")
+    .select("parent:parent_id(*, analysis_runs(*, findings!findings_run_id_fkey(*)))")
+    .eq("id", id)
+    .order("started_at", { referencedTable: "parent.analysis_runs", ascending: false })
+    .limit(1, { referencedTable: "parent.analysis_runs" })
+    .maybeSingle();
+  if (error) return null;
+  const row = data as unknown as {
+    parent: (Submission & { analysis_runs: { findings: Finding[] }[] }) | null;
+  } | null;
+  if (!row?.parent) return { parent: null, parentFindings: [] };
+  const { analysis_runs, ...parent } = row.parent;
+  return { parent: parent as Submission, parentFindings: analysis_runs?.[0]?.findings ?? [] };
+}
+
 export async function fetchReport(id: string, shared: ReportShared = {}): Promise<ReportBundle> {
   // One parallel round: Supabase RTT dominates, so nothing here waits on the submission row.
   const [
@@ -227,6 +250,7 @@ export async function fetchReport(id: string, shared: ReportShared = {}): Promis
     framesRes,
     checksRes,
     sourcesRes,
+    embeddedParent,
   ] = await Promise.all([
     shared.submission ?? fetchSubmission(id),
     latestRunWithFindings(id),
@@ -246,69 +270,39 @@ export async function fetchReport(id: string, shared: ReportShared = {}): Promis
           () => ({ data: null }),
         )
       : supabase.from("regulatory_sources").select("*"),
+    fetchParent(id),
   ]);
 
   // A historical finding must cite the rulebook used by its own analysis, not today's rules
   // (from PR #1, ahmad daghra). Rules of the run's version override same-code rules of others.
   const runVersionId = run?.rulebook_version_id ?? null;
-  let runRules = runVersionId
+  const currentRules = runVersionId
     ? rulebook.rules.filter((r) => r.rulebook_version_id === runVersionId)
     : [];
-  if (runVersionId && !runRules.length) {
+
+  // QA-PERF: only a report made under an older rulebook needs a second round (its rules).
+  const loadRunRules = async (): Promise<Rule[]> => {
+    if (!runVersionId || currentRules.length) return currentRules;
     const { data } = await supabase
       .from("rules")
       .select("*")
       .eq("rulebook_version_id", runVersionId);
-    runRules = data ?? [];
-  }
-
-  let parent: Submission | null = null;
-  let parentFindings: Finding[] = [];
-  if (submission.parent_id) {
-    const { data } = await supabase
-      .from("submissions")
-      .select("*")
-      .eq("id", submission.parent_id)
-      .maybeSingle();
-    parent = data ?? null;
-    if (parent) parentFindings = (await latestRunWithFindings(parent.id)).findings;
-  }
-
-  let mediaUrl: string | null = null;
-  if (submission.is_demo && submission.file_path?.startsWith("demo:")) {
-    // Demo media ships with the app (synthetic clips in /public/demo).
-    mediaUrl = submission.file_path.slice("demo:".length);
-  } else if (submission.file_path && !submission.media_deleted_at) {
-    const { data } = await supabase.storage
-      .from("media")
-      .createSignedUrl(submission.file_path, 3600);
-    mediaUrl = data?.signedUrl ?? null;
-  }
-
-  const frameUrls = new Map<string, string>();
-  const frameIds = [
-    ...new Set(findings.map((f) => f.evidence_frame_id).filter((x): x is string => Boolean(x))),
-  ];
-  if (frameIds.length && !submission.media_deleted_at) {
-    const wanted = new Set(frameIds);
-    const all = (framesRes.data ?? []).filter(
-      (f): f is { id: string; image_path: string } => wanted.has(f.id) && Boolean(f.image_path),
-    );
-    // Demo thumbnails ship with the app under /public/demo/evidence: synthetic clip, no people,
-    // so they are shown sharp (rows stay blurred=true to pass the filter above).
-    for (const f of all)
-      if (f.image_path.startsWith("demo:")) frameUrls.set(f.id, f.image_path.slice("demo:".length));
-    const withPath = all.filter((f) => !f.image_path.startsWith("demo:"));
-    if (withPath.length) {
-      const { data: signed } = await supabase.storage.from("media").createSignedUrls(
-        withPath.map((f) => f.image_path),
-        3600,
-      );
-      withPath.forEach(
-        (f, i) => signed?.[i]?.signedUrl && frameUrls.set(f.id, signed[i]!.signedUrl),
-      );
-    }
-  }
+    return data ?? [];
+  };
+  const loadParent = async (): Promise<{
+    parent: Submission | null;
+    parentFindings: Finding[];
+  }> => {
+    if (!submission.parent_id) return { parent: null, parentFindings: [] };
+    if (embeddedParent) return embeddedParent;
+    const [{ data }, last] = await Promise.all([
+      supabase.from("submissions").select("*").eq("id", submission.parent_id).maybeSingle(),
+      latestRunWithFindings(submission.parent_id),
+    ]);
+    return { parent: data ?? null, parentFindings: data ? last.findings : [] };
+  };
+  const [runRules, { parent, parentFindings }] = await Promise.all([loadRunRules(), loadParent()]);
+  const { mediaUrl, frameUrls, unsigned } = mediaOf(submission, findings, framesRes.data ?? []);
 
   const segments = Array.isArray(transcriptRes.data?.segments)
     ? (transcriptRes.data.segments as unknown as TranscriptSegment[])
@@ -326,9 +320,58 @@ export async function fetchReport(id: string, shared: ReportShared = {}): Promis
     log: logRes.data ?? null,
     mediaUrl,
     frameUrls,
+    unsigned,
     ruleChecks: (checksRes.data ?? []).filter((c) => c.run_id === run?.id),
     rulesById: new Map(rulebook.rules.map((r) => [r.id, r])),
     sources: new Map((sourcesRes.data ?? []).map((x) => [x.id, x])),
+  };
+}
+
+/** The version's file and the frames its findings point at: demo media at once, uploads still to be signed. */
+function mediaOf(
+  submission: Submission,
+  findings: Finding[],
+  frames: { id: string; image_path: string | null }[],
+): Pick<ReportBundle, "mediaUrl" | "frameUrls" | "unsigned"> {
+  const frameUrls = new Map<string, string>();
+  const unsigned: UnsignedMedia = { file: null, frames: [] };
+  // Demo media ships with the app (synthetic clips in /public/demo).
+  const demoFile = submission.is_demo && submission.file_path?.startsWith("demo:");
+  const mediaUrl = demoFile ? submission.file_path!.slice("demo:".length) : null;
+  if (!submission.media_deleted_at) {
+    if (!demoFile) unsigned.file = submission.file_path || null;
+    const wanted = new Set(findings.map((f) => f.evidence_frame_id));
+    for (const { id, image_path: path } of frames)
+      if (path && wanted.has(id)) {
+        // Demo thumbnails ship with the app under /public/demo/evidence: synthetic clip, no people, so they are shown
+        // sharp (rows stay blurred=true to pass the filter in fetchReport).
+        if (path.startsWith("demo:")) frameUrls.set(id, path.slice("demo:".length));
+        else unsigned.frames.push({ id, path });
+      }
+  }
+  return {
+    mediaUrl,
+    frameUrls,
+    unsigned: unsigned.file || unsigned.frames.length ? unsigned : null,
+  };
+}
+
+/** Signed URLs (an hour long) of an uploaded version's file and evidence frames. */
+export async function signMedia(m: UnsignedMedia): Promise<{
+  mediaUrl: string | null;
+  frameUrls: [id: string, url: string][];
+}> {
+  const paths = [...(m.file ? [m.file] : []), ...m.frames.map((f) => f.path)];
+  const { data } = await supabase.storage.from("media").createSignedUrls(paths, 3600);
+  const url = new Map(
+    (data ?? []).flatMap((s) => (s.path && s.signedUrl ? [[s.path, s.signedUrl]] : [])),
+  );
+  return {
+    mediaUrl: m.file ? (url.get(m.file) ?? null) : null,
+    frameUrls: m.frames.flatMap((f): [string, string][] => {
+      const signed = url.get(f.path);
+      return signed ? [[f.id, signed]] : [];
+    }),
   };
 }
 

@@ -154,6 +154,12 @@ export function IssueList({
               <span
                 className="h-1.5 w-36 overflow-hidden rounded-full bg-sunken"
                 role="progressbar"
+                aria-label={t(
+                  side === "uploader"
+                    ? "ws.findings.progressAnswered"
+                    : "ws.findings.progressReviewed",
+                  { done, total: groups.length },
+                )}
                 aria-valuemin={0}
                 aria-valuemax={groups.length}
                 aria-valuenow={done}
@@ -357,8 +363,9 @@ function IssueCard({
   const lastUploader = [...history].reverse().find((r) => r.actor_role === "uploader");
   const respond = useMutation({
     mutationFn: async (v: { action: ResponseAction; comment: string }) => {
-      // One answer for the claim = the same answer on every raw finding of the group (each idempotent).
-      for (const m of g.members) await respondFinding(m.id, v.action, v.comment);
+      // One answer for the claim = the same answer on every raw finding of the group. Together, not one after another:
+      // each touches only its own finding and repeating one changes nothing, so a retry after a failure is safe.
+      await Promise.all(g.members.map((m) => respondFinding(m.id, v.action, v.comment)));
     },
     onSuccess: () => {
       setSavedAt(new Date());
@@ -481,11 +488,6 @@ function IssueCard({
                     <button
                       type="button"
                       onClick={() => onSelect(m.id)}
-                      aria-label={
-                        time !== null
-                          ? t("issue.seek", { time: formatClock(time) })
-                          : t("flow.issues.showInAd")
-                      }
                       className={cn(
                         "flex w-full items-start gap-3 rounded-md border border-transparent bg-sunken p-3 text-start transition-colors hover:border-border-strong",
                         selectedId === m.id && "border-ink",
@@ -508,6 +510,12 @@ function IssueCard({
                             {m.evidence_text}
                           </q>
                         )}
+                        {/* Heard after the visible text, so the spoken name holds what the button shows. */}
+                        <span className="sr-only">
+                          {time !== null
+                            ? t("issue.seek", { time: formatClock(time) })
+                            : t("flow.issues.showInAd")}
+                        </span>
                       </span>
                     </button>
                   </li>

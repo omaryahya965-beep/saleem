@@ -41,6 +41,24 @@ export const flagOn = (features: Json | null | undefined, flag: string) =>
     features && typeof features === "object" && !Array.isArray(features) && features[flag] === true,
   );
 
+const day = (d: Date) => d.toISOString().slice(0, 10);
+/** The range /analytics opens with. */
+export const lastThirtyDays = () => ({
+  from: day(new Date(Date.now() - 30 * 86_400_000)),
+  to: day(new Date()),
+});
+/** One cache entry for the page and its head start (warm.ts). */
+export const metricsQuery = (orgId: string, from: string, to: string, filters: MetricFilters) => ({
+  queryKey: ["org-metrics", orgId, from, to, filters],
+  queryFn: () =>
+    fetchMetrics(
+      orgId,
+      `${from}T00:00:00+03:00`,
+      `${day(new Date(new Date(to).getTime() + 86_400_000))}T00:00:00+03:00`,
+      filters,
+    ),
+});
+
 type FeaturesObject = { [key: string]: Json | undefined };
 
 /**

@@ -1,36 +1,25 @@
 import { useQuery } from "@tanstack/react-query";
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { useAuth } from "@/lib/api/auth";
-import { fetchMyMemberships, fetchMyOrgs } from "@/lib/api/features";
-import { fetchPersonalWorkspace } from "@/lib/api/personal";
-import type { OrgRole } from "@/lib/permissions";
+import {
+  activeWorkspace,
+  PERSONAL,
+  rememberRole,
+  resolveWorkspace,
+  setActiveOrg,
+  subscribeWorkspace,
+} from "./workspace";
 
 // The active workspace is shared by the sidebar, the account menu's switcher and every page's org picker, and
 // remembered per browser (a convenience only: membership, ownership and permissions are always checked by the server).
-// It is an organisation id, or PERSONAL for the user's personal workspace (D211).
-const KEY = "saleem.activeOrg";
-export const PERSONAL = "personal";
-const subs = new Set<() => void>();
-let current = (() => {
-  try {
-    return localStorage.getItem(KEY) ?? "";
-  } catch {
-    return "";
-  }
-})();
-export function setActiveOrg(id: string) {
-  current = id;
-  try {
-    localStorage.setItem(KEY, id);
-  } catch {
-    /* storage unavailable: keep it in memory */
-  }
-  subs.forEach((f) => f());
-}
-const subscribe = (f: () => void) => {
-  subs.add(f);
-  return () => subs.delete(f);
-};
+// It is an organisation id, or PERSONAL for the user's personal workspace (D211). See ./workspace.ts.
+export { PERSONAL, setActiveOrg };
+
+// Lazily: the page frame also runs on public pages, which must not wait for the Supabase client and the data layer.
+const fetchMyOrgs = async () => (await import("@/lib/api/features")).fetchMyOrgs();
+const fetchMyMemberships = async () => (await import("@/lib/api/features")).fetchMyMemberships();
+const fetchPersonalWorkspace = async () =>
+  (await import("@/lib/api/personal")).fetchPersonalWorkspace();
 
 /**
  * The user's workspaces and the active one: an organisation (stored, else the first) with the user's role in it, or
@@ -51,25 +40,20 @@ export function useOrgPicker() {
     queryFn: fetchPersonalWorkspace,
     enabled: Boolean(user),
   });
-  const stored = useSyncExternalStore(subscribe, () => current);
-  const list = orgs.data ?? [];
-  const external = list.length === 0 ? mine.data?.[0] : undefined;
-  const wantsPersonal = stored === PERSONAL && Boolean(personal.data);
+  const stored = useSyncExternalStore(subscribeWorkspace, activeWorkspace);
   // Item 15: until all three queries SUCCEEDED the active workspace is unknown: never a guessed first organisation
   // (for a personal user whose personal workspace was still loading, pages wrote into it). Writes wait for `ready`.
   const ready = orgs.isSuccess && mine.isSuccess && personal.isSuccess;
-  const orgId =
-    !ready || wantsPersonal
-      ? ""
-      : list.some((o) => o.id === stored)
-        ? stored
-        : (list[0]?.id ?? external?.org_id ?? "");
-  const role = orgId
-    ? ((list.find((o) => o.id === orgId)?.org_members.find((m) => m.user_id === user?.id)?.role as
-        OrgRole | undefined) ??
-      (external?.role as OrgRole | undefined) ??
-      null)
-    : null;
+  const { orgId, role } = ready
+    ? resolveWorkspace({
+        orgs: orgs.data,
+        mine: mine.data,
+        hasPersonal: Boolean(personal.data),
+        stored,
+        userId: user?.id,
+      })
+    : { orgId: "", role: null };
+  useEffect(() => rememberRole(orgId, role), [orgId, role]);
   const mode: "personal" | "organization" = orgId ? "organization" : "personal";
   return {
     orgs,

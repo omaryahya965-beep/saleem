@@ -1,5 +1,7 @@
 import type { Session, User } from "@supabase/supabase-js";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { restoreCacheFor } from "@/lib/cachePersist";
+import { afterFirstScreen } from "@/lib/prerender";
 type Client = (typeof import("@/lib/supabase"))["supabase"];
 // Loaded lazily so the first paint never waits for the Supabase client bundle.
 let clientPromise: Promise<Client> | null = null;
@@ -17,7 +19,7 @@ const sb = () =>
  * URL). When it cannot, "signed out" is known without downloading the Supabase client (≈ 53 KB gzip), so /login and
  * the public pages render without it. Unknown (storage blocked): assume it may, and load the client as before.
  */
-function mayHaveSession(): boolean {
+export function mayHaveSession(): boolean {
   try {
     const { hash, search } = window.location;
     if (/access_token|refresh_token|token_hash|error_description|[?&]code=/.test(search + hash))
@@ -55,12 +57,45 @@ export const INDIVIDUAL_DEMO = "individual" as const;
 
 /**
  * D253: run demo-login in the database's region. By default a function runs near the visitor, and each of its
- * database calls then crosses the world (production: about 2 s per login from Saudi Arabia to the Sydney project,
+ * database calls then crosses the world (measured on the hosted project in Sydney: about 2 s per login,
  * 0.6 s when pinned). Unset (local stacks): no region header, unchanged behaviour.
  */
 const FUNCTIONS_REGION = import.meta.env.VITE_SUPABASE_FUNCTIONS_REGION?.trim() || undefined;
 
-export async function signInAsPersona(persona: DemoPersona | typeof INDIVIDUAL_DEMO) {
+/**
+ * Auth keeps ONE pending one-time token per account, so when several visitors enter the same demo role within the same
+ * half second, each new token cancels the previous one and all but the last got an error (measured: 4 of 5). A
+ * cancelled token is not a refusal: ask for a new one after a short random pause, so simultaneous visitors spread out.
+ */
+const DEMO_ATTEMPTS = 5;
+
+export async function signInAsPersona(
+  persona: DemoPersona | typeof INDIVIDUAL_DEMO,
+): Promise<DemoHome | undefined> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await demoSignIn(persona);
+    } catch (e) {
+      const code = (e as { code?: string }).code;
+      if (code !== "otp_expired" || attempt === DEMO_ATTEMPTS) throw e;
+      await new Promise((r) => setTimeout(r, Math.random() * 600 * attempt));
+    }
+  }
+}
+
+/**
+ * Where a demo role works, written on its account by demo-login. Only a head start: the dashboard can ask for that
+ * organisation's data together with the memberships instead of after them. The memberships decide what is shown, and
+ * the server checks every read, so a missing or outdated note costs a round trip and nothing else.
+ */
+export interface DemoHome {
+  org: string;
+  role: string;
+}
+
+async function demoSignIn(
+  persona: DemoPersona | typeof INDIVIDUAL_DEMO,
+): Promise<DemoHome | undefined> {
   const client = await sb();
   const { data, error } = await client.functions.invoke("demo-login", {
     body: { persona },
@@ -78,11 +113,13 @@ export async function signInAsPersona(persona: DemoPersona | typeof INDIVIDUAL_D
     }
     throw new Error(errorCode ?? error?.message ?? "demo_failed");
   }
-  const { error: otpErr } = await client.auth.verifyOtp({
+  const { data: signedIn, error: otpErr } = await client.auth.verifyOtp({
     type: "magiclink",
     token_hash: data.token_hash as string,
   });
   if (otpErr) throw otpErr;
+  const home = signedIn?.user?.app_metadata?.["demo_home"] as Partial<DemoHome> | undefined;
+  return home?.org && home.role ? { org: home.org, role: home.role } : undefined;
 }
 
 interface AuthState {
@@ -98,6 +135,7 @@ const AuthContext = createContext<AuthState>({ session: null, user: null, ready:
 export async function getSession(): Promise<Session | null> {
   if (!clientPromise && !mayHaveSession()) return null;
   const { data } = await (await sb()).auth.getSession();
+  if (data.session) restoreCacheFor(data.session.user.id);
   return data.session;
 }
 
@@ -112,12 +150,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let unsubscribe = () => {};
     let alive = true;
     // Same session (e.g. still signed out once the client arrives): keep the state object, so nothing re-renders.
-    const apply = (session: Session | null) =>
+    const apply = (session: Session | null) => {
+      if (session) restoreCacheFor(session.user.id);
       setState((prev) =>
         prev.ready && prev.session === session
           ? prev
           : { session, user: session?.user ?? null, ready: true },
       );
+    };
     // Subscribe as soon as the client is loaded, by this provider or by a sign-in (which loads it first).
     void clientReady.then((client) => {
       if (!alive) return;
@@ -127,17 +167,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const { data } = client.auth.onAuthStateChange((_event, session) => apply(session));
       unsubscribe = () => data.subscription.unsubscribe();
     });
-    // A possible session: load the client now. Signed out: load it when the browser is idle (sign-in is then
-    // instant), off the first paint's critical path.
+    // A possible session: load the client now. Signed out: load it once the first screen is there and the browser is
+    // idle (sign-in is then instant), off the first paint's critical path.
     let cancelIdle = () => {};
     if (mayHaveSession()) void sb();
-    else if (typeof requestIdleCallback === "function") {
-      const h = requestIdleCallback(() => void sb(), { timeout: 3000 });
-      cancelIdle = () => cancelIdleCallback(h);
-    } else {
-      const h = window.setTimeout(() => void sb(), 1500);
-      cancelIdle = () => window.clearTimeout(h);
-    }
+    else cancelIdle = afterFirstScreen(() => void sb());
     return () => {
       alive = false;
       cancelIdle();

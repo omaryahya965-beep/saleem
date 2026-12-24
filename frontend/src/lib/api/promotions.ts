@@ -1,6 +1,6 @@
 // v2 data access: promotions (إعلانات) with numbered versions, products and org settings.
 // Reads go through RLS; status/approval fields change only through RPCs (see migrations v2_*).
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { Database } from "@/types/supabase";
 import { supabase } from "@/lib/supabase";
 import type { ProductKeyFacts } from "@/lib/key-facts";
@@ -281,8 +281,15 @@ export type VersionSummary = Pick<
   | "user_id"
 >;
 
+/** Personal lists also carry what the cards show: preview file, length, and the latest run's findings. */
+export interface VersionCardSource {
+  duration_seconds?: number | null;
+  thumbnail_path?: string | null;
+  media_deleted_at?: string | null;
+  analysis_runs?: { started_at: string; findings: { severity: string }[] }[];
+}
 export interface PromotionListItem extends Promotion {
-  current: VersionSummary | null;
+  current: (VersionSummary & VersionCardSource) | null;
   product: Pick<Product, "id" | "name_ar" | "name_en" | "status"> | null;
 }
 
@@ -300,10 +307,20 @@ export interface PromotionFilters {
 const VERSION_COLS =
   "id, version_no, status, overall_status, kind, created_at, analyzed_at, title, user_id";
 
+// QA-PERF: the current version and the product are embedded, so a list is ONE round trip instead of two (200–350 ms each in
+// production). RLS applies to embedded rows exactly as to separate reads: a row the caller may not read comes back null.
+const LIST_SELECT =
+  `*, current:submissions!promotions_current_version_fk(${VERSION_COLS}), product:products!promotions_product_fk(id, name_ar, name_en, status)` as const;
+
+// QA-PERF: a personal account's cards used to ask for this once the list was there (one more round trip before the home
+// screen was complete). An individual has few ads, so it comes with the list.
+const PERSONAL_SELECT =
+  `*, current:submissions!promotions_current_version_fk(${VERSION_COLS}, duration_seconds, thumbnail_path, media_deleted_at, analysis_runs(started_at, findings!findings_run_id_fkey(severity))), product:products!promotions_product_fk(id, name_ar, name_en, status)` as const;
+
 export async function listPromotions(f: PromotionFilters = {}): Promise<PromotionListItem[]> {
   let q = supabase
     .from("promotions")
-    .select("*")
+    .select((f.personal ? PERSONAL_SELECT : LIST_SELECT) as typeof LIST_SELECT)
     .eq("is_demo", false)
     .order("updated_at", { ascending: false })
     .limit(200);
@@ -312,32 +329,17 @@ export async function listPromotions(f: PromotionFilters = {}): Promise<Promotio
   if (f.channel) q = q.contains("channels", [f.channel]);
   if (f.communicationType) q = q.eq("communication_type", f.communicationType);
   if (f.orgId) q = q.eq("org_id", f.orgId);
-  if (f.personal) q = q.is("org_id", null);
+  if (f.personal)
+    q = q
+      .is("org_id", null)
+      .order("started_at", { referencedTable: "current.analysis_runs", ascending: false })
+      .limit(1, { referencedTable: "current.analysis_runs" });
   const term = f.q?.trim();
   if (term) {
     const uuid = /^[0-9a-f-]{36}$/i.test(term);
     q = uuid ? q.eq("id", term) : q.ilike("title", `%${term.replace(/[%_,()]/g, " ")}%`);
   }
-  const promos = check(await q) as Promotion[];
-  const versionIds = promos.map((p) => p.current_version_id).filter((x): x is string => Boolean(x));
-  const productIds = [
-    ...new Set(promos.map((p) => p.product_id).filter((x): x is string => Boolean(x))),
-  ];
-  const [versions, products] = await Promise.all([
-    versionIds.length
-      ? supabase.from("submissions").select(VERSION_COLS).in("id", versionIds)
-      : Promise.resolve({ data: [], error: null }),
-    productIds.length
-      ? supabase.from("products").select("id, name_ar, name_en, status").in("id", productIds)
-      : Promise.resolve({ data: [], error: null }),
-  ]);
-  const vmap = new Map((check(versions) as VersionSummary[]).map((v) => [v.id, v]));
-  const pmap = new Map((check(products) as PromotionListItem["product"][]).map((p) => [p!.id, p]));
-  return promos.map((p) => ({
-    ...p,
-    current: (p.current_version_id && vmap.get(p.current_version_id)) || null,
-    product: (p.product_id && pmap.get(p.product_id)) || null,
-  }));
+  return check(await q) as unknown as PromotionListItem[];
 }
 
 export interface PromotionBundle {
@@ -350,45 +352,39 @@ export interface PromotionBundle {
   people?: Record<string, { name: string; role: string }>;
 }
 
+// QA-PERF: one round trip instead of three (promotion → product → campaign and members). The members read has no
+// organisation filter: RLS returns the caller's own organisations only, and the page keeps the promotion's.
 export async function getPromotion(id: string): Promise<PromotionBundle> {
-  const [promotion, versions] = await Promise.all([
-    supabase.from("promotions").select("*").eq("id", id).single(),
+  const signedIn = Boolean((await supabase.auth.getSession()).data.session);
+  const [promotion, versions, members] = await Promise.all([
+    supabase
+      .from("promotions")
+      // A visitor who is not signed in only opens public samples, which have neither product nor campaign; both tables
+      // are granted to signed-in users, so a sample must not depend on them.
+      .select(
+        signedIn
+          ? "*, product:products!promotions_product_fk(*), campaign:campaigns!promotions_campaign_id_fkey(id, name, brand, starts_on, ends_on)"
+          : "*",
+      )
+      .eq("id", id)
+      .single(),
     supabase.from("submissions").select(VERSION_COLS).eq("promotion_id", id).order("version_no"),
+    signedIn
+      ? supabase.from("org_members").select("org_id, user_id, display_name, email, role")
+      : Promise.resolve({ data: [] }),
   ]);
-  const p = check(promotion) as Promotion;
-  const product = p.product_id
-    ? (check(
-        await supabase.from("products").select("*").eq("id", p.product_id).maybeSingle(),
-      ) as Product | null)
-    : null;
-  const [campaign, members] = await Promise.all([
-    p.campaign_id
-      ? supabase
-          .from("campaigns")
-          .select("id, name, brand, starts_on, ends_on")
-          .eq("id", p.campaign_id)
-          .maybeSingle()
-      : Promise.resolve({ data: null, error: null }),
-    p.org_id
-      ? supabase
-          .from("org_members")
-          .select("user_id, display_name, email, role")
-          .eq("org_id", p.org_id)
-      : Promise.resolve({ data: [], error: null }),
-  ]);
+  const { product, campaign, ...row } = check(promotion) as unknown as Promotion &
+    Pick<PromotionBundle, "product" | "campaign">;
+  const p = row as Promotion;
   const people: Record<string, { name: string; role: string }> = {};
-  for (const m of (members.data ?? []) as {
-    user_id: string;
-    display_name: string | null;
-    email: string | null;
-    role: string;
-  }[])
-    people[m.user_id] = { name: m.display_name || m.email || "—", role: m.role };
+  for (const m of members.data ?? [])
+    if (p.org_id && m.org_id === p.org_id)
+      people[m.user_id] = { name: m.display_name || m.email || "—", role: m.role };
   return {
     promotion: p,
     versions: check(versions) as VersionSummary[],
     product: product ?? null,
-    campaign: (campaign.data as PromotionBundle["campaign"]) ?? null,
+    campaign: campaign ?? null,
     people,
   };
 }
@@ -566,17 +562,16 @@ export const pk = {
 
 export const usePromotion = (id: string, enabled = true) =>
   useQuery({ queryKey: pk.promotion(id), queryFn: () => getPromotion(id), enabled });
-export const usePromotions = (f: PromotionFilters) =>
-  useQuery({ queryKey: pk.promotions(f), queryFn: () => listPromotions(f) });
+export const usePromotions = (f: PromotionFilters, keepRows = false) =>
+  useQuery({
+    queryKey: pk.promotions(f),
+    queryFn: () => listPromotions(f),
+    ...(keepRows ? { placeholderData: keepPreviousData } : {}),
+  });
 export const useProducts = (orgId: string | null | undefined) =>
   useQuery({
     queryKey: pk.products(orgId ?? ""),
     queryFn: () => listProducts(orgId!),
     enabled: Boolean(orgId),
   });
-export const useOrgSettings = (orgId: string | null | undefined) =>
-  useQuery({
-    queryKey: pk.orgSettings(orgId ?? ""),
-    queryFn: () => fetchOrgSettings(orgId!),
-    enabled: Boolean(orgId),
-  });
+export { useOrgSettings } from "./orgSettings";

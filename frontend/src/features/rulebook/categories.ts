@@ -55,6 +55,10 @@ const GROUP_ORDER: Record<StatusGroup, number> = {
   archived: 3,
 };
 
+// One comparer each: localeCompare() builds a new one for every pair.
+const byText = new Intl.Collator();
+const byCode = new Intl.Collator("en", { numeric: true });
+
 export function filterRules(
   rules: RuleView[],
   f: ExplorerFilter,
@@ -74,8 +78,8 @@ export function filterRules(
   return out.sort(
     (a, b) =>
       GROUP_ORDER[statusGroup(a.status)] - GROUP_ORDER[statusGroup(b.status)] ||
-      a.authority.localeCompare(b.authority) ||
-      a.code.localeCompare(b.code, "en", { numeric: true }),
+      byText.compare(a.authority, b.authority) ||
+      byCode.compare(a.code, b.code),
   );
 }
 

@@ -85,8 +85,6 @@ export function useRecheck() {
     },
     onSuccess: () => {
       toast.message(t("me.action.recheckStarted"));
-      void qc.invalidateQueries({ queryKey: ["personal"] });
-      void qc.invalidateQueries({ queryKey: ["promotions"] });
       void qc.invalidateQueries({ queryKey: ["promotion"] });
       void qc.invalidateQueries({ queryKey: ["report"] });
       void qc.invalidateQueries({ queryKey: ["submission"] });

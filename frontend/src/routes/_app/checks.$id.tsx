@@ -16,12 +16,16 @@ export const Route = createFileRoute("/_app/checks/$id")({
     if (loc.isPending) return <ReportSkeleton />;
     if (loc.data)
       return (
-        <Navigate
-          to="/promotions/$id"
-          params={{ id: loc.data.promotionId }}
-          search={{ v: loc.data.versionNo }}
-          replace
-        />
+        <>
+          {/* Navigate renders nothing: without the skeleton the page is blank while the report's code downloads. */}
+          <ReportSkeleton />
+          <Navigate
+            to="/promotions/$id"
+            params={{ id: loc.data.promotionId }}
+            search={{ v: loc.data.versionNo }}
+            replace
+          />
+        </>
       );
     return <CheckPage key={id} id={id} />;
   },

@@ -21,7 +21,7 @@ import { ApiErrorState } from "@/components/feedback/ApiErrorState";
 import { useI18n, type TKey } from "@/i18n";
 import { useAuth } from "@/lib/api/auth";
 import { useMySubscription } from "@/lib/api/billing";
-import { supabase } from "@/lib/supabase";
+import { fetchWorkload, OVERVIEW_ROLES, workloadKey } from "@/lib/api/workload";
 import type { OrgRole } from "@/lib/permissions";
 import { useOrgPicker } from "@/features/libraries/orgPicker";
 import { MyPartnerLinks } from "@/features/enterprise/MyPartnerLinks";
@@ -38,7 +38,6 @@ import {
 import { pipeline, type Stage } from "./pipeline";
 import { cn } from "@/lib/utils";
 
-const OVERVIEW_ROLES: OrgRole[] = ["owner", "admin", "compliance_lead", "viewer"];
 const LIST_MAX = 8;
 const OPEN = new Set(["pending_review", "in_review", "escalated"]);
 
@@ -62,20 +61,9 @@ export function OrgHome() {
   const role = picker.role;
   const [filter, setFilter] = useState<AgendaReason | null>(null);
   const rows = useQuery({
-    queryKey: ["role-workload", picker.orgId, user?.id],
+    queryKey: workloadKey(picker.orgId, user?.id),
     enabled: Boolean(picker.orgId && user && role && role !== "external_reviewer"),
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("promotions")
-        .select(
-          "id, title, review_status, assigned_reviewer_id, owner_id, escalated_to, deadline_at, submitted_at, first_decision_at, updated_at",
-        )
-        .eq("org_id", picker.orgId!)
-        .order("updated_at", { ascending: false })
-        .limit(1000);
-      if (error) throw new Error(error.message);
-      return (data ?? []) as AgendaRow[];
-    },
+    queryFn: () => fetchWorkload(picker.orgId),
   });
   if (!role || !user) return null;
   const kind = homeKind(role);

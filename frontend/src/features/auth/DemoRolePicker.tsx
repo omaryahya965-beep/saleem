@@ -25,7 +25,8 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Spinner } from "@/components/ui";
-import { useI18n, type TKey } from "@/i18n";
+import { useRouter } from "@tanstack/react-router";
+import { dictionaryReadyFor, useI18n, type TKey } from "@/i18n";
 import {
   ADVANCED_PERSONAS,
   ESSENTIAL_PERSONAS,
@@ -33,7 +34,8 @@ import {
   signInAsPersona,
   type DemoPersona,
 } from "@/lib/api/auth";
-import { PERSONAL, setActiveOrg } from "@/features/libraries/orgPicker";
+import { enterDemoWorkspace } from "@/features/libraries/workspace";
+import { loadAppFrame } from "@/components/layout/siteFrame";
 import { cn } from "@/lib/utils";
 
 const ICONS: Record<DemoPersona, ReactNode> = {
@@ -60,6 +62,7 @@ export function DemoRolePicker({
   initial?: "open" | Audience;
 }) {
   const { t } = useI18n();
+  const router = useRouter();
   const [audience, setAudience] = useState<Audience>(
     initial === "open" || initial === "organization" ? "organization" : "individual",
   );
@@ -77,12 +80,21 @@ export function DemoRolePicker({
     setBusy(p);
     setError(null);
     try {
-      await signInAsPersona(p);
-      // The individual demo opens its personal workspace; an organisation role opens the sandbox organisation.
-      setActiveOrg(p === INDIVIDUAL_DEMO ? PERSONAL : "");
+      // The home screen's code arrives while the server prepares the session, not after it.
+      void Promise.resolve(router.loadRouteChunk(router.routesByPath["/dashboard"]!)).catch(
+        () => {},
+      );
+      void dictionaryReadyFor("/dashboard");
+      void loadAppFrame();
+      const home = await signInAsPersona(p);
+      enterDemoWorkspace(p === INDIVIDUAL_DEMO, home);
       onSignedIn("/dashboard");
     } catch (e) {
-      const code = (e as Error).message;
+      // Auth has its own limit per network (several visitors behind one Wi-Fi): the same message, not «try again».
+      const code =
+        (e as { code?: string }).code === "over_request_rate_limit"
+          ? "rate_limited"
+          : (e as Error).message;
       setError(
         t(
           (["rate_limited", "demo_disabled", "demo_not_seeded"].includes(code)

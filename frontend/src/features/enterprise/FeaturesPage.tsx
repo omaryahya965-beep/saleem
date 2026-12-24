@@ -23,7 +23,7 @@ import { useI18n, type TKey } from "@/i18n";
 import { can } from "@/lib/permissions";
 import { supabase } from "@/lib/supabase";
 import { flagOn, setFeatures, withFlag, type FeatureFlag } from "@/lib/api/flows";
-import { pk, useOrgSettings } from "@/lib/api/promotions";
+import { fetchOrgSettings, pk, useOrgSettings } from "@/lib/api/promotions";
 import { useMySubscription } from "@/lib/api/billing";
 import { OrgSelect } from "@/features/libraries/OrgSelect";
 import { useOrgPicker } from "@/features/libraries/orgPicker";
@@ -160,8 +160,9 @@ function Catalogue({ orgId }: { orgId: string }) {
   const features = (settings.data?.features ?? {}) as Record<string, unknown>;
   const save = useMutation({
     // R7: start from the FULL stored object: non-flag keys (enabled_roles, saleem_fix_monthly_limit) must survive.
-    mutationFn: (v: { f: FeatureFlag; on: boolean }) =>
-      setFeatures(orgId, withFlag(settings.data?.features, v.f, v.on)),
+    // Read again now: the copy on screen may be older than another admin's change.
+    mutationFn: async (v: { f: FeatureFlag; on: boolean }) =>
+      setFeatures(orgId, withFlag((await fetchOrgSettings(orgId))?.features, v.f, v.on)),
     onSuccess: () => {
       toast.success(t("flags.saved"));
       void qc.invalidateQueries({ queryKey: pk.orgSettings(orgId) });

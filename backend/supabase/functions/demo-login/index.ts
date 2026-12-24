@@ -68,8 +68,7 @@ Deno.serve(async (req) => {
 
   // D215: the individual demo is per session — a fresh personal workspace for every visitor.
   if (persona === "individual") {
-    if (((await rateCheck).count ?? 0) >= limit) return json({ error: "rate_limited" }, 429);
-    return await individualSession(db, ipHash);
+    return await individualSession(db, ipHash, async () => ((await rateCheck).count ?? 0) >= limit);
   }
 
   // PERF (D253): the rate check, the persona lookup and the sandbox list are independent: one round trip, not three.
@@ -79,7 +78,7 @@ Deno.serve(async (req) => {
   if (user === "error") return json({ error: "lookup_failed" }, 500);
   if (!user) return json({ error: "demo_not_seeded" }, 503);
   const [{ data: members }, { data: platformAdmin }] = await Promise.all([
-    db.from("org_members").select("org_id").eq("user_id", user.id),
+    db.from("org_members").select("org_id, role").eq("user_id", user.id),
     db.from("user_roles").select("role").eq("user_id", user.id).eq("role", "admin"),
   ]);
   const sandbox = new Set((sandboxes ?? []).map((s) => s.org_id));
@@ -91,6 +90,12 @@ Deno.serve(async (req) => {
 
   const { data: link, error: linkErr } = await db.auth.admin.generateLink({ type: "magiclink", email });
   if (linkErr || !link?.properties?.hashed_token) return json({ error: "session_failed" }, 500);
+  // PERF: note on the account where this role works, so the next sign-in can ask for the dashboard's data one round trip
+  // earlier. A hint only (the app still reads the memberships, RLS checks every row); written when missing or changed.
+  const home = members!.length === 1 ? { org: members![0].org_id, role: members![0].role } : null;
+  const known = link.user?.app_metadata?.demo_home as typeof home | undefined;
+  if (known?.org !== home?.org || known?.role !== home?.role)
+    afterResponse(db.auth.admin.updateUserById(user.id, { app_metadata: { demo_home: home } }));
   afterResponse(Promise.all([
     db.from("demo_sessions").insert({ persona, user_id: user.id, ip_hash: ipHash }),
     db.from("audit_events").insert({ actor: user.id, action: "demo.session", target_table: "auth.users", target_id: user.id, meta: { persona } }),
@@ -137,16 +142,19 @@ async function purgeExpired(db: Db) {
   }
 }
 
-async function individualSession(db: Db, ipHash: string): Promise<Response> {
+async function individualSession(db: Db, ipHash: string, overRate: () => Promise<boolean>): Promise<Response> {
   // PERF (D253): purging expired sessions (up to 10 account erasures) no longer delays the visitor: it runs after the
   // response. Independent reads run together; the copies are written in bulk. Checks are unchanged.
-  afterResponse(purgeExpired(db));
   const now = new Date().toISOString();
-  const [{ count: active }, template] = await Promise.all([
+  // The rate check runs beside the first reads and is answered before anything is created.
+  const [limited, { count: active }, template] = await Promise.all([
+    overRate(),
     db.from("personal_workspaces").select("user_id", { count: "exact", head: true }).eq("is_demo", true).gt("expires_at", now),
     userByEmail(db, DEMO_PERSONAS.individual),
   ]);
+  if (limited) return json({ error: "rate_limited" }, 429);
   if ((active ?? 0) >= Number(env("DEMO_MAX_PERSONAL_SESSIONS") ?? 200)) return json({ error: "rate_limited" }, 429);
+  afterResponse(purgeExpired(db));
 
   // The template account must exist and be a personal demo only (no organisation, not a platform admin).
   if (template === "error") return json({ error: "lookup_failed" }, 500);

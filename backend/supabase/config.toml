@@ -121,7 +121,8 @@ file_size_limit = "50MiB"
 [storage.buckets.media]
 public = false
 file_size_limit = "50MiB"
-allowed_mime_types = ["video/*", "image/*", "audio/*"]
+# Overrides the migrations on `supabase start` / `db reset`: PDF ads and extracted JSON must be listed here too.
+allowed_mime_types = ["video/*", "image/*", "audio/*", "application/pdf", "application/json"]
 
 # Allow connections via S3 compatible clients
 [storage.s3_protocol]

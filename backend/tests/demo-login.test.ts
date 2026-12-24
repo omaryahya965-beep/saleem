@@ -48,6 +48,21 @@ describe.skipIf(!reachable)("demo-login broker (local)", () => {
     expect(count ?? 0).toBeGreaterThan(0);
   });
 
+  it("notes on the account where the role works, exactly as its membership says, and never for the individual demo", async () => {
+    expect((await call("viewer")).status).toBe(200);
+    const db = admin();
+    const viewerNow = async () => (await db.auth.admin.listUsers({ perPage: 1000 })).data.users.find((u) => u.email === "viewer@demo.saleem.app")!;
+    await expect.poll(async () => (await viewerNow()).app_metadata["demo_home"], { timeout: 5000 }).toBeTruthy();
+    const viewer = await viewerNow();
+    const { data: member } = await db.from("org_members").select("org_id, role").eq("user_id", viewer.id).single();
+    expect(viewer.app_metadata["demo_home"]).toEqual({ org: member!.org_id, role: member!.role });
+    expect(viewer.app_metadata["demo"]).toBe(true); // the rest of the metadata is kept
+    const { token_hash } = (await (await call("individual")).json()) as { token_hash: string };
+    const { data } = await createClient(URL_, ANON, { auth: { persistSession: false } }).auth.verifyOtp({ type: "magiclink", token_hash });
+    expect(data.user?.app_metadata?.["ephemeral"]).toBe(true);
+    expect(data.user?.app_metadata?.["demo_home"]).toBeUndefined();
+  });
+
   it("refuses a demo user who is also a member of a non-sandbox (real) organisation", async () => {
     const db = admin();
     const viewer = (await db.auth.admin.listUsers({ perPage: 1000 })).data.users.find((u) => u.email === "viewer@demo.saleem.app")!;

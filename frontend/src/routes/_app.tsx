@@ -1,10 +1,14 @@
 import { Outlet, createFileRoute } from "@tanstack/react-router";
+import { NavProgress } from "@/components/layout/NavProgress";
 import { SiteShell } from "@/components/layout/SiteShell";
 
 export const Route = createFileRoute("/_app")({
   component: () => (
-    <SiteShell>
-      <Outlet />
-    </SiteShell>
+    <>
+      <NavProgress />
+      <SiteShell>
+        <Outlet />
+      </SiteShell>
+    </>
   ),
 });

@@ -40,7 +40,7 @@ export function PricingTeaser() {
               <li>{t("web.pricingTeaser.business", { price: formatNumber(business) })}</li>
             )}
           </ul>
-          <p className="text-sm text-forest/60">{t("web.pricing.vat")}</p>
+          <p className="text-sm text-forest/65">{t("web.pricing.vat")}</p>
           <Link to="/pricing" className={cta("forest", "w-fit")}>
             {t("web.pricingTeaser.cta")}
           </Link>

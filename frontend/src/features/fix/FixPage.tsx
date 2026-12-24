@@ -49,7 +49,7 @@ import {
 import { groupFindings, type FindingGroup } from "@/features/reports/grouping";
 import { usePreflightText } from "@/features/review/model";
 import { CreatorLoop, useIsMobile } from "@/features/personal/creator";
-import { MobileActionBar } from "@/components/layout/SiteShell";
+import { MobileActionBar } from "@/components/layout/MobileActionBar";
 import { cn } from "@/lib/utils";
 import { MediaEditor, type RenderedMedia } from "./MediaEditor";
 
@@ -730,7 +730,6 @@ function Review({
       toast.success(t("fix.review.acceptedToast"));
       void qc.invalidateQueries({ queryKey: pk.promotion(promotionId) });
       void qc.invalidateQueries({ queryKey: fixKeys.jobs(promotionId) });
-      void qc.invalidateQueries({ queryKey: ["personal"] });
       void navigate({ to: "/promotions/$id", params: { id: promotionId } });
     },
     onError: (e) => toast.error(errText(e)),

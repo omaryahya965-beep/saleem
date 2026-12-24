@@ -28,9 +28,15 @@ vi.mock("@/lib/supabase", () => ({
         if (table === "submissions")
           return [{ id: "submission", file_path: null, parent_id: null }];
         if (table === "analysis_runs")
-          return [{ id: "run", rulebook_version_id: "old-version", rulebook_version: "v1" }];
-        if (table === "findings")
-          return [{ id: "finding", rule_code: "COM-01", evidence_frame_id: null }];
+          // The findings are embedded in the run (one request).
+          return [
+            {
+              id: "run",
+              rulebook_version_id: "old-version",
+              rulebook_version: "v1",
+              findings: [{ id: "finding", rule_code: "COM-01", evidence_frame_id: null }],
+            },
+          ];
         return [];
       };
       const result = () => ({ data: rows(), error: null });

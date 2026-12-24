@@ -21,6 +21,7 @@ import {
   type DemoPersona,
 } from "@/lib/api/auth";
 import { PERSONAL, type OrgPicker } from "@/features/libraries/orgPicker";
+import { enterDemoWorkspace } from "@/features/libraries/workspace";
 import { cn } from "@/lib/utils";
 
 const itemClass =
@@ -151,8 +152,7 @@ export function WorkspaceSwitcher({
   const switchDemo = async (p: DemoPersona | typeof INDIVIDUAL_DEMO) => {
     setBusy(p);
     try {
-      await signInAsPersona(p);
-      picker.setOrgId(p === INDIVIDUAL_DEMO ? PERSONAL : "");
+      enterDemoWorkspace(p === INDIVIDUAL_DEMO, await signInAsPersona(p));
       // PERF FE-1: no second cache reset here; SiteShell clears once when the signed-in user changes.
       void navigate({ to: "/dashboard" });
     } catch {
@@ -168,7 +168,7 @@ export function WorkspaceSwitcher({
       {variant === "card" ? (
         <DropdownMenu.Trigger
           data-testid={testId}
-          aria-label={`${t("work.shell.switchWorkspace")}: ${name}${role ? ` · ${role}` : ""}`}
+          aria-label={`${t("work.shell.switchWorkspace")}: ${name} ${role ?? t("work.shell.personalSub")}`}
           title={collapsed ? name : undefined}
           className={cardClass}
         >

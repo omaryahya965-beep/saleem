@@ -4,6 +4,7 @@
 // every pack, so there is nothing to switch on here.
 import { Link } from "@tanstack/react-router";
 import { ChevronDown, Landmark, ScanSearch, ScrollText } from "lucide-react";
+import { useState } from "react";
 import { Badge, Button, Page, PageHeader, Skeleton } from "@/components/ui";
 import { useI18n, type TKey } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -27,6 +28,7 @@ export function OrgRulebook({
 }) {
   const { t } = useI18n();
   const label = useLabels();
+  const [packsOpened, setPacksOpened] = useState(false);
   const sectorName = org.sector ? t(`rb.orgSector.${org.sector}` as TKey) : null;
 
   return (
@@ -139,6 +141,7 @@ export function OrgRulebook({
         <details
           className="group rounded-lg border border-border bg-surface"
           data-testid="rb-advanced"
+          onToggle={(e) => e.currentTarget.open && setPacksOpened(true)}
         >
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus">
             <span className="flex flex-col">
@@ -151,7 +154,7 @@ export function OrgRulebook({
             />
           </summary>
           <div className="border-t border-border p-3 sm:p-4">
-            <PackOverview packs={data.packs} rules={data.rules} />
+            {packsOpened && <PackOverview packs={data.packs} rules={data.rules} />}
           </div>
         </details>
         <p className="text-xs text-fg-muted">{t("rb.notLegalAdvice")}</p>

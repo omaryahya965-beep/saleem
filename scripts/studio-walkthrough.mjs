@@ -63,14 +63,11 @@ await step(from ? "fix-replacement" : "new-chooser", async () => {
     await page.goto(`${base}/promotions/${from}/fix`);
     await page.getByTestId("fix-replacement-start").waitFor({ timeout: 30000 });
   } else {
-    await page.goto(`${base}/new`);
-    await page.getByTestId("start-chooser").waitFor();
+    await page.goto(`${base}/studio`);
   }
 });
 await step("brief", async () => {
-  await page
-    .getByTestId(from ? "fix-replacement-start" : "start-studio")
-    .click();
+  if (from) await page.getByTestId("fix-replacement-start").click();
   await page.getByTestId("studio").waitFor();
   if (!from)
     await page

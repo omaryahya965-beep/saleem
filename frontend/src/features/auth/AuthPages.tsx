@@ -23,6 +23,7 @@ import { planPrice, usePlanCatalog, type Plan, type PlanInterval } from "@/lib/a
 import { Eyebrow } from "@/features/public/ui";
 import { cta } from "@/features/public/cta";
 import { ALLOWANCE_KEYS, checkoutTarget, planKind } from "@/features/pricing/planModel";
+import { loadAppFrame } from "@/components/layout/siteFrame";
 import { cn } from "@/lib/utils";
 
 const DemoRolePicker = lazy(() =>
@@ -240,6 +241,7 @@ function SignInForm({ onDone }: { onDone: () => void }) {
     if (fe.email || fe.password) return;
     setBusy(true);
     setError(null);
+    void loadAppFrame(); // arrives while the password is checked, so the app never starts with an empty screen
     try {
       await signIn(email.trim(), password);
       onDone();
@@ -302,7 +304,7 @@ function CreateAccountTiles() {
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-bold text-forest">{t(title)}</span>
-        <span className="block text-xs text-forest/60">{t(body)}</span>
+        <span className="block text-xs text-forest/65">{t(body)}</span>
       </span>
       <ArrowLeft
         aria-hidden="true"
@@ -532,7 +534,7 @@ export function SignupPage() {
                       <span className="block text-sm font-bold text-forest">
                         {t(`auth.intent.${k}` as TKey)}
                       </span>
-                      <span className="block text-xs leading-relaxed text-forest/60">
+                      <span className="block text-xs leading-relaxed text-forest/65">
                         {t(`auth.intent.${k}Body` as TKey)}
                       </span>
                     </span>

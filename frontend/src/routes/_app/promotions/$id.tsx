@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { warmRoute } from "@/lib/warmRoute";
 import { PromotionPage } from "@/features/promotions/PromotionPage";
 
 // Public route: RLS decides visibility (own/org promotions, or is_demo samples).
@@ -11,6 +12,7 @@ export const Route = createFileRoute("/_app/promotions/$id")({
       t: Number.isFinite(t) && t >= 0 ? t : undefined,
     };
   },
+  loader: warmRoute,
   component: function PromotionRoute() {
     const { id } = Route.useParams();
     const { v, t } = Route.useSearch();

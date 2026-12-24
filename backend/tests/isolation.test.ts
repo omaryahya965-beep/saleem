@@ -1,6 +1,6 @@
 // Isolation tests (RLS + storage + function auth) between two users, on the ISOLATED test stack only (D214):
-// users are created on the fly — see tests/helpers/local-db.ts and helpers/db-guard.ts. Function checks also need
-// SUPABASE_LOCAL_FUNCTIONS=1. Skipped outside `node scripts/isolated-stack.mjs run`. Creates one submission + one
+// users are created on the fly — see tests/helpers/local-db.ts and helpers/db-guard.ts. Function checks run
+// when the stack serves the functions. Skipped outside `node scripts/isolated-stack.mjs run`. Creates one submission + one
 // storage object for user A and removes the storage object at the end.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -10,7 +10,13 @@ import { createUser, localDb } from "./helpers/local-db.ts";
 // a hosted project and is removed.
 const local = localDb();
 const enabled = Boolean(local);
-const functionsAvailable = process.env["SUPABASE_LOCAL_FUNCTIONS"] === "1";
+// Asked, not assumed: this test used to wait for a variable nobody set, so it was skipped in every run.
+const functionsAvailable = await (async () => {
+  if (!local) return false;
+  const r = await fetch(`${local.url}/functions/v1/analyze`, { method: "OPTIONS" }).catch(() => null);
+  return r?.ok === true;
+})();
+if (!enabled) console.warn("[isolation] skipped: run through node scripts/isolated-stack.mjs run (see tests/helpers/local-db.ts)");
 
 describe.skipIf(!enabled)("isolation between two users (isolated stack)", () => {
   let A: { db: SupabaseClient; id: string };
@@ -84,11 +90,5 @@ describe.skipIf(!enabled)("isolation between two users (isolated stack)", () => 
   it("user B cannot cancel A's submission", async () => {
     const r = await B.db.rpc("cancel_submission", { _sid: sid });
     expect(r.error).not.toBeNull();
-  });
-});
-
-describe.runIf(!enabled)("isolation — skipped", () => {
-  it("needs a local Supabase (SUPABASE_LOCAL_*) or TEST_USER_A_*/TEST_USER_B_* in backend/.env", () => {
-    console.warn("[isolation] skipped: start local Supabase and set SUPABASE_LOCAL_* (see tests/helpers/local-db.ts)");
   });
 });

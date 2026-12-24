@@ -4,6 +4,7 @@ export * from "./Domain";
 export * from "./Dropzone";
 export * from "./Field";
 export * from "./Overlays";
+export { toast } from "sonner";
 export * from "./Progress";
 export * from "./Shell";
 export * from "./Spinner";

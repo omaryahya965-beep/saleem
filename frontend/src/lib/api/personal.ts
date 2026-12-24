@@ -1,7 +1,9 @@
 // Personal workspace API (D211): the individual's own workspace (not an organisation, not a role), regulatory
 // authority selection and recommendation, verified coverage per authority, and personal AI allowances.
 // Tables/RPCs added in 20261122100000 are not in the generated types yet.
+import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
+import type { PromotionListItem } from "./promotions";
 
 export const AUTHORITIES = [
   "GMEDIA",
@@ -131,58 +133,40 @@ export interface VersionCard {
   violations: number | null;
   warnings: number | null;
 }
-/** Preview (signed thumbnail), duration and finding counts of the latest run, for a few versions. */
-export async function fetchVersionCards(ids: string[]): Promise<Map<string, VersionCard>> {
-  const out = new Map<string, VersionCard>();
-  if (!ids.length) return out;
-  const [subs, runs] = await Promise.all([
-    supabase
-      .from("submissions")
-      .select("id, kind, duration_seconds, thumbnail_path, media_deleted_at")
-      .in("id", ids),
-    supabase
-      .from("analysis_runs")
-      .select("id, submission_id, started_at")
-      .in("submission_id", ids)
-      .order("started_at", { ascending: false }),
-  ]);
-  fail(subs.error);
-  fail(runs.error);
-  const latest = new Map<string, string>();
-  for (const r of runs.data ?? [])
-    if (!latest.has(r.submission_id)) latest.set(r.submission_id, r.id);
-  const runIds = [...latest.values()];
-  const counts = new Map<string, { violation: number; warning: number }>();
-  if (runIds.length) {
-    const f = await supabase.from("findings").select("run_id, severity").in("run_id", runIds);
-    fail(f.error);
-    for (const row of f.data ?? []) {
-      const c = counts.get(row.run_id) ?? { violation: 0, warning: 0 };
-      c[row.severity] += 1;
-      counts.set(row.run_id, c);
-    }
-  }
-  const rows = subs.data ?? [];
-  const paths = rows
-    .filter((r) => r.thumbnail_path && !r.media_deleted_at)
-    .map((r) => r.thumbnail_path as string);
-  const urls = new Map<string, string>();
-  if (paths.length) {
-    const { data } = await supabase.storage.from("media").createSignedUrls(paths, 3600);
-    for (const s of data ?? []) if (s.path && s.signedUrl) urls.set(s.path, s.signedUrl);
-  }
-  for (const r of rows) {
-    const run = latest.get(r.id);
-    const c = run ? (counts.get(run) ?? { violation: 0, warning: 0 }) : null;
-    out.set(r.id, {
-      id: r.id,
-      kind: r.kind,
-      durationSeconds: r.duration_seconds,
-      previewUrl:
-        r.thumbnail_path && !r.media_deleted_at ? (urls.get(r.thumbnail_path) ?? null) : null,
-      violations: c ? c.violation : null,
-      warnings: c ? c.warning : null,
-    });
-  }
-  return out;
+/** The signed preview addresses of these files (an hour long). Asked only when there is a preview to show. */
+async function fetchPreviewUrls(paths: string[]): Promise<Record<string, string>> {
+  const { data } = await supabase.storage.from("media").createSignedUrls(paths, 3600);
+  return Object.fromEntries(
+    (data ?? []).flatMap((s) => (s.path && s.signedUrl ? [[s.path, s.signedUrl]] : [])),
+  );
+}
+/** Preview (signed thumbnail), duration and finding counts of the latest run, from the list the page already has. */
+export function useVersionCards(rows: PromotionListItem[]): Map<string, VersionCard> {
+  const versions = rows.flatMap((p) => (p.current ? [p.current] : []));
+  const previewOf = (v: (typeof versions)[number]) =>
+    v.thumbnail_path && !v.media_deleted_at ? v.thumbnail_path : null;
+  const paths = versions.map(previewOf).filter((x): x is string => x !== null);
+  const urls = useQuery({
+    queryKey: ["personal", "previews", paths],
+    queryFn: () => fetchPreviewUrls(paths),
+    enabled: paths.length > 0,
+  });
+  return new Map(
+    versions.map((v) => {
+      const run = v.analysis_runs?.[0];
+      const count = (severity: string) =>
+        run ? run.findings.filter((f) => f.severity === severity).length : null;
+      return [
+        v.id,
+        {
+          id: v.id,
+          kind: v.kind,
+          durationSeconds: v.duration_seconds ?? null,
+          previewUrl: urls.data?.[previewOf(v) ?? ""] ?? null,
+          violations: count("violation"),
+          warnings: count("warning"),
+        },
+      ];
+    }),
+  );
 }

@@ -4,6 +4,7 @@
 // The Supabase client is imported lazily so the public pages never wait for it on first paint.
 import { useQuery } from "@tanstack/react-query";
 import type { TKey } from "@/i18n";
+import { builtData } from "@/lib/prerender";
 
 export type PlanAudience = "individual" | "business";
 export type PlanInterval = "month" | "year";
@@ -69,14 +70,17 @@ export function toPlan(row: Record<string, unknown>): Plan | null {
   };
 }
 
+const toPlans = (rows: unknown): Plan[] =>
+  ((rows as Record<string, unknown>[] | null) ?? [])
+    .map(toPlan)
+    .filter((p): p is Plan => p !== null)
+    .sort((a, b) => a.sort - b.sort);
+
 export async function fetchPlanCatalog(): Promise<Plan[]> {
   const { supabase } = await import("@/lib/supabase");
   const { data, error } = await supabase.rpc("plan_catalog");
   if (error) throw new Error(error.message);
-  return ((data as Record<string, unknown>[] | null) ?? [])
-    .map(toPlan)
-    .filter((p): p is Plan => p !== null)
-    .sort((a, b) => a.sort - b.sort);
+  return toPlans(data);
 }
 
 /** Public plans, ordered. Reference data: cached for the session. */
@@ -87,6 +91,12 @@ export function usePlanCatalog(enabled = true) {
     enabled,
     staleTime: 30 * 60_000,
     retry: 1,
+    // The plans in the page's HTML (only prerendered pages have them) until the current ones arrive.
+    initialData: () => {
+      const rows = builtData("plan_catalog");
+      return Array.isArray(rows) && rows.length ? toPlans(rows) : undefined;
+    },
+    initialDataUpdatedAt: 0,
   });
 }
 

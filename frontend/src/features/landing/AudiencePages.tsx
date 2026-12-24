@@ -91,7 +91,7 @@ function Plans({ audience }: { audience: "individual" | "business" }) {
           title={t("web.pricingTeaser.title")}
         />
         <PlanGrid audience={audience} interval={interval} />
-        <p className="text-sm text-forest/60">
+        <p className="text-sm text-forest/65">
           {t("web.pricing.vat")}{" "}
           <Link
             to="/pricing"

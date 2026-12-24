@@ -7,6 +7,10 @@ import fs from "node:fs";
 import type { Plugin } from "vite";
 import { APP_NAMESPACES } from "./src/i18n/split";
 
+/** Windows: from a path with a lower-case drive letter (VS Code terminals: c:\\…) the same file got two module ids (c: and
+ *  C:), so React was bundled twice and the production build rendered nothing. Root and alias use one canonical path. */
+const ROOT = fs.realpathSync.native(__dirname);
+
 /** PERF: src/i18n/ar-eager.ts / ar-app.ts are the two halves of the Arabic dictionary (src/i18n/split.ts), so public
  *  pages and /login do not carry the signed-in app's wording. The JSON stays one file; only packaging changes (the
  *  two modules re-export the whole file wherever this plugin does not run, e.g. vitest). */
@@ -28,15 +32,19 @@ function i18nSplit(): Plugin {
   };
 }
 
-/** Public pages are prerendered (scripts/prerender.mjs), so app JS no longer gates first paint:
- *  load it at low priority and let the browser prioritise HTML, CSS and fonts. */
+/** Public pages are prerendered (scripts/prerender.mjs), so app JS no longer gates first paint: load it at low priority and
+ *  let the browser prioritise HTML, CSS and fonts. The preloads stay (also low): without them each chunk is only found
+ *  after the previous one ran. prerender.mjs gives the plain shell, where JS does gate the first paint, normal priority. */
 function lowPriorityAppScripts(): Plugin {
   return {
     name: "saleem-low-priority-scripts",
     enforce: "post",
     transformIndexHtml(html) {
       return html
-        .replace(/<link rel="modulepreload"[^>]*>\s*/g, "")
+        .replace(
+          /<link rel="modulepreload" crossorigin/g,
+          '<link rel="modulepreload" fetchpriority="low" crossorigin',
+        )
         .replace(
           /<script type="module" crossorigin/g,
           '<script type="module" fetchpriority="low" crossorigin',
@@ -95,7 +103,23 @@ function bundleReport(): Plugin {
   };
 }
 
+/** Two copies of React in one build render a blank page (see ROOT): stop the build instead of shipping it. */
+function singleReact(): Plugin {
+  return {
+    name: "saleem-single-react",
+    apply: "build",
+    generateBundle(_opts, bundle) {
+      const copies = Object.values(bundle)
+        .flatMap((c) => (c.type === "chunk" ? Object.keys(c.modules) : []))
+        .filter((id) => /[\\/]react[\\/]cjs[\\/]react\.production\.js$/.test(id));
+      if (copies.length > 1)
+        this.error(`React is bundled ${copies.length} times: ${copies.join(", ")}`);
+    },
+  };
+}
+
 export default defineConfig({
+  root: ROOT,
   envDir: "../backend",
   plugins: [
     // TanStack Router plugin must come before any JSX transform
@@ -110,13 +134,17 @@ export default defineConfig({
     lowPriorityAppScripts(),
     spaFallback(),
     bundleReport(),
+    singleReact(),
   ],
   resolve: {
     alias: {
-      "@": path.resolve(__dirname, "./src"),
+      "@": path.resolve(ROOT, "./src"),
     },
   },
   build: {
+    // Small font files stay files: inlined, three rarely used ones made every visitor's stylesheet a quarter larger.
+    assetsInlineLimit: (file) =>
+      file.endsWith(".woff2") || file.endsWith(".woff") ? false : undefined,
     // Fewer, intentional chunks: a long chain of tiny chunks is slow on mobile networks.
     rolldownOptions: {
       output: {

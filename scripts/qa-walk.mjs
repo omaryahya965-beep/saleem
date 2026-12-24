@@ -82,6 +82,8 @@ async function check(s, route, name, { expectText, settle = 15000 } = {}) {
   if (route) await page.goto(`${base}${route}`, { waitUntil: "load" }).catch((e) => flag(label, "high", `navigation failed ${e.message.slice(0, 80)}`, route));
   await page.locator("html[data-app-ready]").waitFor({ state: "attached", timeout: 20000 }).catch(() => flag(label, "high", "app never became ready", route));
   await page.waitForLoadState("networkidle", { timeout: settle }).catch(() => {});
+  // A loading page has no text yet: wait for some before judging it empty.
+  await page.waitForFunction(() => document.querySelector("main")?.innerText.trim(), null, { timeout: 10000 }).catch(() => {});
   const skeletons = await page.locator('[class*="skeleton-pulse"]:visible').count();
   if (skeletons) {
     await page.waitForTimeout(5000);
@@ -110,12 +112,15 @@ async function newAnalysis(s, kind, file, lang = "ar") {
     await page.getByRole("radio", { name: lang === "en" ? "Text only" : "نص فقط" }).click();
     await page.getByLabel(lang === "en" ? "Post text" : "نص المنشور").fill("كريم ندى يزيل التصبغات خلال 3 أيام فقط ونتائج مضمونة 100٪ لجميع أنواع البشرة!");
   } else {
+    // Image and PDF are chosen first: the upload area accepts only the selected type (video by default).
+    if (kind === "image") await page.getByRole("radio", { name: lang === "en" ? "Image" : "صورة" }).click();
+    if (kind === "pdf") await page.getByRole("radio", { name: "PDF" }).click();
     const input = page.locator('input[type="file"]').first();
     await input.setInputFiles(file);
     await page.waitForTimeout(kind === "video" ? 8000 : 2000);
   }
   for (let i = 0; i < 4; i++) {
-    const alert = await page.getByRole("alert").first().innerText().catch(() => "");
+    const alert = await page.getByRole("alert").first().innerText({ timeout: 500 }).catch(() => "");
     if (alert && /قناة|channel/i.test(alert)) await page.getByRole("checkbox", { name: /سناب|Snapchat/ }).first().check().catch(() => {});
     if (await page.getByTestId("review-summary").isVisible().catch(() => false)) break;
     await next(page, lang).click().catch(() => {});
@@ -256,7 +261,7 @@ if (want("individual")) {
 if (want("org")) {
   const owner = await demoSession("owner");
   const s = await open("owner", { session: owner.session });
-  for (const r of ["/dashboard", "/promotions", "/queue", "/company-rules", "/claims", "/products", "/team", "/roles", "/analytics", "/audit", "/billing", "/settings"])
+  for (const r of ["/dashboard", "/promotions", "/queue", "/company-rules", "/claims", "/products", "/roles", "/analytics", "/audit", "/billing", "/settings"])
     await check(s, r, r.slice(1).replaceAll("/", "-"));
   // The approval journey seeded by the demo: open each advertisement and its review panel.
   const promos = (await owner.db.from("promotions").select("id, title, review_status").limit(10)).data ?? [];

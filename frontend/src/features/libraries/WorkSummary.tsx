@@ -24,7 +24,11 @@ export function WorkSummary() {
     queryFn: () => listPromotions({}),
     enabled: Boolean(user),
   });
-  const queue = useQuery({ queryKey: ["summary-queue"], queryFn: fetchQueue, enabled: reviewer });
+  const queue = useQuery({
+    queryKey: ["summary-queue"],
+    queryFn: async () => (await fetchQueue()).items,
+    enabled: reviewer,
+  });
   const due = useQuery({
     queryKey: ["summary-claims", orgs.data?.map((o) => o.id)],
     enabled: admin,

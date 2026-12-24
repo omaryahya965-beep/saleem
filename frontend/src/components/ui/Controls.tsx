@@ -1,7 +1,15 @@
 import * as RadioGroup from "@radix-ui/react-radio-group";
 import * as SwitchPrimitive from "@radix-ui/react-switch";
 import * as TabsPrimitive from "@radix-ui/react-tabs";
-import { useId, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useId,
+  useState,
+  type ComponentPropsWithoutRef,
+  type ReactNode,
+} from "react";
+import { useAfterFirstPaint } from "@/lib/firstPaint";
 import { cn } from "@/lib/utils";
 
 interface SwitchProps {
@@ -111,8 +119,36 @@ export function SegmentedControl<T extends string>({
   );
 }
 
-/** Tabs — underline tabs for switching views of the same content. Keyboard: arrows, Home/End. */
-export const Tabs = TabsPrimitive.Root;
+const TabsState = createContext<{
+  selected: string;
+  /** "" until the first panel is built. */
+  shown: string;
+  select: (tab: string) => void;
+}>({ selected: "", shown: "", select: () => {} });
+/** Selects a tab from anywhere inside <Tabs>. */
+export const useSelectTab = () => useContext(TabsState).select;
+
+/**
+ * Tabs — underline tabs for switching views of the same content. Keyboard: arrows, Home/End.
+ * QA-PERF: the tab is marked at once and its panel is built right after that frame, in work the browser can interrupt.
+ * A panel as large as a report blocked a slow phone for almost a second, with no reaction to the tap.
+ */
+export function Tabs({
+  defaultValue,
+  children,
+  ...rest
+}: { defaultValue: string; children: ReactNode } & Omit<
+  ComponentPropsWithoutRef<typeof TabsPrimitive.Root>,
+  "value" | "defaultValue" | "onValueChange"
+>) {
+  const [selected, select] = useState(defaultValue);
+  const shown = useAfterFirstPaint(selected, "");
+  return (
+    <TabsPrimitive.Root value={selected} onValueChange={select} {...rest}>
+      <TabsState value={{ selected, shown, select }}>{children}</TabsState>
+    </TabsPrimitive.Root>
+  );
+}
 
 export function TabsList({
   className,
@@ -158,4 +194,21 @@ export function TabsTrigger({
   );
 }
 
-export const TabsContent = TabsPrimitive.Content;
+export function TabsContent({
+  value,
+  children,
+  className,
+}: {
+  value: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  const tabs = useContext(TabsState);
+  const shown = tabs.shown === value;
+  const first = tabs.shown === "" && tabs.selected === value;
+  return (
+    <TabsPrimitive.Content value={value} forceMount hidden={!shown && !first} className={className}>
+      {shown ? children : first && <div className="min-h-[60dvh]" aria-busy="true" />}
+    </TabsPrimitive.Content>
+  );
+}

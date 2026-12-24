@@ -3,10 +3,19 @@
 // URL (/rules/$code), so it opens in place, in a new tab, or from a shared link the same way.
 import { Link } from "@tanstack/react-router";
 import { ChevronLeft, Landmark, Search, SearchX, SlidersHorizontal } from "lucide-react";
-import { useMemo, useState } from "react";
-import { Badge, Button, EmptyState, Input, SegmentedControl, Select } from "@/components/ui";
+import { memo, useMemo, useState } from "react";
+import {
+  Badge,
+  Button,
+  EmptyState,
+  Input,
+  SegmentedControl,
+  Select,
+  Skeleton,
+} from "@/components/ui";
 import { useI18n, type TKey } from "@/i18n";
 import { ruleLinkProps } from "@/lib/rules/links";
+import { useAfterFirstPaint } from "@/lib/firstPaint";
 import { cn } from "@/lib/utils";
 import {
   CATEGORIES,
@@ -20,6 +29,7 @@ import { AUTHORITY_ORDER, type RuleView } from "./enrich";
 import { StatusBadge, useLabels } from "./parts";
 
 const PAGE = 30;
+const NOT_YET: RuleView[] = [];
 
 export function RuleExplorer({
   rules,
@@ -55,6 +65,10 @@ export function RuleExplorer({
     () => rules.some((r) => statusGroup(r.status) === "archived"),
     [rules],
   );
+
+  // The search box, chips and counts answer first; the rows follow in work the browser can interrupt.
+  const visible = useMemo(() => list.slice(0, shown), [list, shown]);
+  const rows = useAfterFirstPaint(visible, NOT_YET);
 
   const set = (patch: Partial<ExplorerFilter>) => {
     setShown(PAGE);
@@ -188,16 +202,15 @@ export function RuleExplorer({
         <EmptyState icon={<SearchX />} title={t("rb.explore.noResults")} />
       ) : (
         <>
-          <ul
-            className={cn("grid gap-2.5", !compact && "md:grid-cols-2")}
-            data-testid="rule-results"
-          >
-            {list.slice(0, shown).map((r) => (
-              <li key={r.id}>
-                <RuleListItem rule={r} selected={r.code === selectedCode} />
-              </li>
-            ))}
-          </ul>
+          {rows === NOT_YET ? (
+            <div className="flex min-h-[100dvh] flex-col gap-3" aria-busy="true">
+              {[0, 1, 2, 3].map((i) => (
+                <Skeleton key={i} className="h-20 w-full rounded-lg" />
+              ))}
+            </div>
+          ) : (
+            <RuleRows rows={rows} selectedCode={selectedCode} compact={compact} />
+          )}
           {list.length > shown && (
             <Button
               variant="secondary"
@@ -213,6 +226,26 @@ export function RuleExplorer({
     </section>
   );
 }
+
+const RuleRows = memo(function RuleRows({
+  rows,
+  selectedCode,
+  compact,
+}: {
+  rows: RuleView[];
+  selectedCode: string | null;
+  compact?: boolean;
+}) {
+  return (
+    <ul className={cn("grid gap-2.5", !compact && "md:grid-cols-2")} data-testid="rule-results">
+      {rows.map((r) => (
+        <li key={r.id}>
+          <RuleListItem rule={r} selected={r.code === selectedCode} />
+        </li>
+      ))}
+    </ul>
+  );
+});
 
 function RuleListItem({ rule, selected }: { rule: RuleView; selected: boolean }) {
   const label = useLabels();

@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Download, ScrollText } from "lucide-react";
 import { useState } from "react";
 import {
@@ -12,14 +12,13 @@ import {
   PageHeader,
   Select,
   Skeleton,
+  toast,
 } from "@/components/ui";
 import { useI18n, type TKey } from "@/i18n";
 import { useOrgPicker } from "@/features/libraries/orgPicker";
 import { downloadFile } from "@/lib/api/features";
-import type { OrgRole } from "@/lib/permissions";
 
-const AUDIT_ROLES: OrgRole[] = ["owner", "admin", "compliance_lead", "viewer"];
-import { fetchAudit, toCsv } from "@/lib/api/review";
+import { AUDIT_ROLES, AUDIT_SHOWN, fetchAudit, fetchWholeAudit, toCsv } from "@/lib/api/review";
 import { bothCalendars } from "./model";
 
 const EVENT_TYPES = [
@@ -64,11 +63,14 @@ export function AuditPage() {
     const v = t(k);
     return v === k ? type : v;
   };
-  const exportCsv = () =>
+  // The page shows the newest events; the file always holds every matching one.
+  const more = (audit.data?.length ?? 0) >= AUDIT_SHOWN;
+  const exportCsv = async () => {
+    const rows = more ? await fetchWholeAudit({ orgId, eventType, from, to }) : (audit.data ?? []);
     downloadFile(
       `saleem-audit-${new Date().toISOString().slice(0, 10)}.csv`,
       toCsv(
-        (audit.data ?? []).map((e) => ({
+        rows.map((e) => ({
           created_at: e.created_at,
           event: e.event_type,
           promotion_id: e.promotion_id,
@@ -81,6 +83,11 @@ export function AuditPage() {
       ),
       "text/csv;charset=utf-8",
     );
+  };
+  const download = useMutation({
+    mutationFn: exportCsv,
+    onError: () => toast.error(t("errors.generic")),
+  });
 
   if (orgs.isPending)
     return (
@@ -108,7 +115,8 @@ export function AuditPage() {
             variant="secondary"
             icon={<Download />}
             disabled={!audit.data?.length}
-            onClick={exportCsv}
+            loading={download.isPending}
+            onClick={() => download.mutate()}
           >
             {t("review.audit.export")}
           </Button>
@@ -137,30 +145,35 @@ export function AuditPage() {
       ) : !audit.data?.length ? (
         <EmptyState icon={<ScrollText />} title={t("review.audit.empty")} />
       ) : (
-        <ul
-          className="flex flex-col divide-y divide-border rounded-lg border border-border bg-surface"
-          data-testid="audit-list"
-        >
-          {audit.data.map((e) => (
-            <li
-              key={e.id}
-              className="flex flex-col gap-1 p-3 text-sm sm:flex-row sm:items-center sm:justify-between"
-            >
-              <span className="font-medium text-fg">{label(e.event_type)}</span>
-              <span className="text-fg-muted">
-                {e.actor_id ? (members.get(e.actor_id) ?? "—") : "—"}
-              </span>
-              <Link
-                to="/promotions/$id"
-                params={{ id: e.promotion_id }}
-                className="text-green hover:underline"
+        <>
+          {more && (
+            <p className="text-sm text-fg-muted">{t("review.audit.newest", { n: AUDIT_SHOWN })}</p>
+          )}
+          <ul
+            className="flex flex-col divide-y divide-border rounded-lg border border-border bg-surface"
+            data-testid="audit-list"
+          >
+            {audit.data.map((e) => (
+              <li
+                key={e.id}
+                className="flex flex-col gap-1 p-3 text-sm sm:flex-row sm:items-center sm:justify-between"
               >
-                {t("review.audit.promotion")}
-              </Link>
-              <span className="text-xs text-fg-muted">{bothCalendars(e.created_at, lang)}</span>
-            </li>
-          ))}
-        </ul>
+                <span className="font-medium text-fg">{label(e.event_type)}</span>
+                <span className="text-fg-muted">
+                  {e.actor_id ? (members.get(e.actor_id) ?? "—") : "—"}
+                </span>
+                <Link
+                  to="/promotions/$id"
+                  params={{ id: e.promotion_id }}
+                  className="text-green hover:underline"
+                >
+                  {t("review.audit.promotion")}
+                </Link>
+                <span className="text-xs text-fg-muted">{bothCalendars(e.created_at, lang)}</span>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </Page>
   );

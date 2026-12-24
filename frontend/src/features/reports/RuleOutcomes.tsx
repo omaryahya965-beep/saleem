@@ -128,7 +128,7 @@ export function HonestyNotice({ bundle }: { bundle: ReportBundle }) {
         <button
           type="button"
           onClick={openWhatWasChecked}
-          className="self-start text-xs font-medium text-green underline-offset-4 hover:underline"
+          className="min-h-6 self-start text-xs font-medium text-green underline-offset-4 hover:underline"
         >
           {t("flow.honesty.seeChecked")}
         </button>

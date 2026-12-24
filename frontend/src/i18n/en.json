@@ -1561,6 +1561,7 @@
     "audit": {
       "title": "Audit log",
       "subtitle": "Every review event in the workspace.",
+      "newest": "The log shows the newest {n} events. The export holds every matching event.",
       "eventType": "Event type",
       "from": "From",
       "to": "To",

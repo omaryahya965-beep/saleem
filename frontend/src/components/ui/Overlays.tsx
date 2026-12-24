@@ -2,7 +2,6 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
 import { X } from "lucide-react";
 import type { ReactNode } from "react";
-import { Toaster as SonnerToaster, toast } from "sonner";
 import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
 
@@ -74,29 +73,6 @@ export function Dialog({
     </DialogPrimitive.Root>
   );
 }
-
-/** Toaster — mount once at the root. Use `toast.success/error/message` from "sonner". */
-export function Toaster() {
-  const { dir } = useI18n();
-  return (
-    <SonnerToaster
-      dir={dir}
-      position={dir === "rtl" ? "bottom-left" : "bottom-right"}
-      offset={{ bottom: 88 }}
-      mobileOffset={{ bottom: 88 }}
-      toastOptions={{
-        classNames: {
-          toast:
-            "!rounded-md !border !border-border !bg-surface !text-fg !shadow-overlay !font-sans !text-sm",
-          description: "!text-fg-muted",
-          success: "[&_[data-icon]]:!text-green",
-          error: "[&_[data-icon]]:!text-red",
-        },
-      }}
-    />
-  );
-}
-export { toast };
 
 /** Tooltip — supplementary hint on hover/focus. Never put essential info only in a tooltip. */
 export function Tooltip({

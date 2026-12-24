@@ -24,7 +24,7 @@ import {
   Wand2,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { MobileActionBar } from "@/components/layout/SiteShell";
+import { MobileActionBar } from "@/components/layout/MobileActionBar";
 import { Badge, Button, Dialog, IconButton, Page, StatusChip, toast } from "@/components/ui";
 import { formatClock, useI18n } from "@/i18n";
 import { useAuth } from "@/lib/api/auth";
@@ -648,6 +648,7 @@ export function ReportView({
             ref={videoRef}
             submission={sub}
             mediaUrl={bundle.mediaUrl}
+            mediaPending={bundle.mediaPending}
             duration={duration}
             time={time}
             issues={issues}
@@ -663,7 +664,9 @@ export function ReportView({
               time={time}
               onSeek={seek}
               view={transcription}
-              seekDisabled={!sub.is_demo && Boolean(sub.file_path) && !bundle.mediaUrl}
+              seekDisabled={
+                !sub.is_demo && Boolean(sub.file_path) && !bundle.mediaUrl && !bundle.mediaPending
+              }
             />
           )}
         </div>

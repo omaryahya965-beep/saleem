@@ -4,7 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardTitle, Skeleton } from "@/components/ui";
 import { useI18n, type TKey } from "@/i18n";
-import { supabase } from "@/lib/supabase";
+import { fetchWorkspaceOverview } from "@/lib/api/workload";
 import { cn } from "@/lib/utils";
 
 export interface Overview {
@@ -34,16 +34,7 @@ export const useWorkspaceOverview = (orgId: string, enabled = true) =>
   useQuery({
     queryKey: ["workspace-overview", orgId],
     enabled,
-    queryFn: async () => {
-      const { data, error } = await (
-        supabase.rpc as unknown as (
-          f: string,
-          a: object,
-        ) => PromiseLike<{ data: unknown; error: { message: string } | null }>
-      )("workspace_overview", { _org: orgId });
-      if (error) throw new Error(error.message);
-      return data as Overview;
-    },
+    queryFn: () => fetchWorkspaceOverview<Overview>(orgId),
   });
 
 export function WorkspaceOverview({ orgId }: { orgId: string }) {

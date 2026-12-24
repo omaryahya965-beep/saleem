@@ -1,0 +1,578 @@
+{
+ "method": "scripts/perf-journeys.mjs --human, 3 sessions x 2 rounds, builds alternated, +330 ms per API round trip, isolated local stack",
+ "at": "2026-12-24",
+ "rows": [
+  {
+   "persona": "owner",
+   "step": "demo login → dashboard data",
+   "original": {
+    "ms": 1643,
+    "slowest_ms": 1665,
+    "waves": 4,
+    "requests": 12
+   },
+   "round1": {
+    "ms": 1673,
+    "slowest_ms": 1727,
+    "waves": 4,
+    "requests": 12
+   },
+   "round2": {
+    "ms": 1350,
+    "slowest_ms": 1405,
+    "waves": 4,
+    "requests": 18
+   }
+  },
+  {
+   "persona": "owner",
+   "step": "first visit: promotions",
+   "original": {
+    "ms": 793,
+    "slowest_ms": 815,
+    "waves": 2,
+    "requests": 4
+   },
+   "round1": {
+    "ms": 36,
+    "slowest_ms": 49,
+    "waves": 1,
+    "requests": 1
+   },
+   "round2": {
+    "ms": 42,
+    "slowest_ms": 70,
+    "waves": 1,
+    "requests": 1
+   }
+  },
+  {
+   "persona": "owner",
+   "step": "first visit: queue",
+   "original": {
+    "ms": 1162,
+    "slowest_ms": 1182,
+    "waves": 3,
+    "requests": 7
+   },
+   "round1": {
+    "ms": 35,
+    "slowest_ms": 49,
+    "waves": 0,
+    "requests": 0
+   },
+   "round2": {
+    "ms": 38,
+    "slowest_ms": 48,
+    "waves": 0,
+    "requests": 0
+   }
+  },
+  {
+   "persona": "owner",
+   "step": "first visit: claims",
+   "original": {
+    "ms": 417,
+    "slowest_ms": 431,
+    "waves": 1,
+    "requests": 1
+   },
+   "round1": {
+    "ms": 181,
+    "slowest_ms": 196,
+    "waves": 0,
+    "requests": 0
+   },
+   "round2": {
+    "ms": 189,
+    "slowest_ms": 208,
+    "waves": 0,
+    "requests": 0
+   }
+  },
+  {
+   "persona": "owner",
+   "step": "first visit: products",
+   "original": {
+    "ms": 411,
+    "slowest_ms": 432,
+    "waves": 1,
+    "requests": 1
+   },
+   "round1": {
+    "ms": 194,
+    "slowest_ms": 210,
+    "waves": 0,
+    "requests": 0
+   },
+   "round2": {
+    "ms": 39,
+    "slowest_ms": 66,
+    "waves": 0,
+    "requests": 0
+   }
+  },
+  {
+   "persona": "owner",
+   "step": "first visit: analytics",
+   "original": {
+    "ms": 430,
+    "slowest_ms": 445,
+    "waves": 1,
+    "requests": 1
+   },
+   "round1": {
+    "ms": 427,
+    "slowest_ms": 438,
+    "waves": 1,
+    "requests": 1
+   },
+   "round2": {
+    "ms": 202,
+    "slowest_ms": 223,
+    "waves": 0,
+    "requests": 0
+   }
+  },
+  {
+   "persona": "owner",
+   "step": "first visit: audit",
+   "original": {
+    "ms": 410,
+    "slowest_ms": 421,
+    "waves": 1,
+    "requests": 1
+   },
+   "round1": {
+    "ms": 428,
+    "slowest_ms": 435,
+    "waves": 1,
+    "requests": 1
+   },
+   "round2": {
+    "ms": 199,
+    "slowest_ms": 213,
+    "waves": 0,
+    "requests": 0
+   }
+  },
+  {
+   "persona": "owner",
+   "step": "first visit: rules",
+   "original": {
+    "ms": 454,
+    "slowest_ms": 491,
+    "waves": 1,
+    "requests": 5
+   },
+   "round1": {
+    "ms": 424,
+    "slowest_ms": 430,
+    "waves": 1,
+    "requests": 2
+   },
+   "round2": {
+    "ms": 437,
+    "slowest_ms": 452,
+    "waves": 1,
+    "requests": 2
+   }
+  },
+  {
+   "persona": "owner",
+   "step": "first visit: billing",
+   "original": {
+    "ms": 430,
+    "slowest_ms": 434,
+    "waves": 1,
+    "requests": 2
+   },
+   "round1": {
+    "ms": 196,
+    "slowest_ms": 213,
+    "waves": 0,
+    "requests": 0
+   },
+   "round2": {
+    "ms": 199,
+    "slowest_ms": 223,
+    "waves": 0,
+    "requests": 0
+   }
+  },
+  {
+   "persona": "owner",
+   "step": "first visit: team",
+   "original": {
+    "ms": 419,
+    "slowest_ms": 438,
+    "waves": 1,
+    "requests": 5
+   },
+   "round1": {
+    "ms": 196,
+    "slowest_ms": 201,
+    "waves": 0,
+    "requests": 0
+   },
+   "round2": {
+    "ms": 187,
+    "slowest_ms": 195,
+    "waves": 0,
+    "requests": 0
+   }
+  },
+  {
+   "persona": "owner",
+   "step": "revisit: dashboard",
+   "original": {
+    "ms": 32,
+    "slowest_ms": 39,
+    "waves": 0,
+    "requests": 0
+   },
+   "round1": {
+    "ms": 31,
+    "slowest_ms": 37,
+    "waves": 0,
+    "requests": 0
+   },
+   "round2": {
+    "ms": 28,
+    "slowest_ms": 39,
+    "waves": 0,
+    "requests": 0
+   }
+  },
+  {
+   "persona": "owner",
+   "step": "revisit: promotions",
+   "original": {
+    "ms": 35,
+    "slowest_ms": 48,
+    "waves": 0,
+    "requests": 0
+   },
+   "round1": {
+    "ms": 31,
+    "slowest_ms": 49,
+    "waves": 0,
+    "requests": 0
+   },
+   "round2": {
+    "ms": 33,
+    "slowest_ms": 38,
+    "waves": 0,
+    "requests": 0
+   }
+  },
+  {
+   "persona": "owner",
+   "step": "open an advertisement (report)",
+   "original": {
+    "ms": 1959,
+    "slowest_ms": 1995,
+    "waves": 6,
+    "requests": 19
+   },
+   "round1": {
+    "ms": 583,
+    "slowest_ms": 621,
+    "waves": 1,
+    "requests": 14
+   },
+   "round2": {
+    "ms": 594,
+    "slowest_ms": 602,
+    "waves": 1,
+    "requests": 15
+   }
+  },
+  {
+   "persona": "owner",
+   "step": "reload: advertisement",
+   "original": {
+    "ms": 1906,
+    "slowest_ms": 1941,
+    "waves": 6,
+    "requests": 29
+   },
+   "round1": {
+    "ms": 842,
+    "slowest_ms": 859,
+    "waves": 2,
+    "requests": 27
+   },
+   "round2": {
+    "ms": 834,
+    "slowest_ms": 842,
+    "waves": 2,
+    "requests": 28
+   }
+  },
+  {
+   "persona": "owner",
+   "step": "reload: dashboard",
+   "original": {
+    "ms": 827,
+    "slowest_ms": 829,
+    "waves": 2,
+    "requests": 10
+   },
+   "round1": {
+    "ms": 110,
+    "slowest_ms": 117,
+    "waves": 1,
+    "requests": 14
+   },
+   "round2": {
+    "ms": 114,
+    "slowest_ms": 154,
+    "waves": 1,
+    "requests": 16
+   }
+  },
+  {
+   "persona": "individual",
+   "step": "demo login → dashboard data",
+   "original": {
+    "ms": 2087,
+    "slowest_ms": 2239,
+    "waves": 6,
+    "requests": 15
+   },
+   "round1": {
+    "ms": 1732,
+    "slowest_ms": 1773,
+    "waves": 4,
+    "requests": 13
+   },
+   "round2": {
+    "ms": 1403,
+    "slowest_ms": 1501,
+    "waves": 3,
+    "requests": 12
+   }
+  },
+  {
+   "persona": "individual",
+   "step": "first visit: promotions",
+   "original": {
+    "ms": 38,
+    "slowest_ms": 42,
+    "waves": 0,
+    "requests": 0
+   },
+   "round1": {
+    "ms": 39,
+    "slowest_ms": 51,
+    "waves": 0,
+    "requests": 0
+   },
+   "round2": {
+    "ms": 39,
+    "slowest_ms": 48,
+    "waves": 0,
+    "requests": 0
+   }
+  },
+  {
+   "persona": "individual",
+   "step": "first visit: studio",
+   "original": {
+    "ms": 44,
+    "slowest_ms": 64,
+    "waves": 0,
+    "requests": 0
+   },
+   "round1": {
+    "ms": 43,
+    "slowest_ms": 56,
+    "waves": 0,
+    "requests": 0
+   },
+   "round2": {
+    "ms": 41,
+    "slowest_ms": 58,
+    "waves": 0,
+    "requests": 0
+   }
+  },
+  {
+   "persona": "individual",
+   "step": "first visit: rules",
+   "original": {
+    "ms": 448,
+    "slowest_ms": 460,
+    "waves": 1,
+    "requests": 4
+   },
+   "round1": {
+    "ms": 412,
+    "slowest_ms": 464,
+    "waves": 1,
+    "requests": 1
+   },
+   "round2": {
+    "ms": 433,
+    "slowest_ms": 452,
+    "waves": 1,
+    "requests": 1
+   }
+  },
+  {
+   "persona": "individual",
+   "step": "first visit: billing",
+   "original": {
+    "ms": 435,
+    "slowest_ms": 452,
+    "waves": 1,
+    "requests": 2
+   },
+   "round1": {
+    "ms": 191,
+    "slowest_ms": 200,
+    "waves": 0,
+    "requests": 0
+   },
+   "round2": {
+    "ms": 190,
+    "slowest_ms": 195,
+    "waves": 0,
+    "requests": 0
+   }
+  },
+  {
+   "persona": "individual",
+   "step": "first visit: settings",
+   "original": {
+    "ms": 406,
+    "slowest_ms": 422,
+    "waves": 1,
+    "requests": 1
+   },
+   "round1": {
+    "ms": 196,
+    "slowest_ms": 206,
+    "waves": 0,
+    "requests": 0
+   },
+   "round2": {
+    "ms": 195,
+    "slowest_ms": 203,
+    "waves": 0,
+    "requests": 0
+   }
+  },
+  {
+   "persona": "individual",
+   "step": "revisit: dashboard",
+   "original": {
+    "ms": 30,
+    "slowest_ms": 56,
+    "waves": 0,
+    "requests": 0
+   },
+   "round1": {
+    "ms": 34,
+    "slowest_ms": 40,
+    "waves": 0,
+    "requests": 0
+   },
+   "round2": {
+    "ms": 33,
+    "slowest_ms": 41,
+    "waves": 0,
+    "requests": 0
+   }
+  },
+  {
+   "persona": "individual",
+   "step": "revisit: promotions",
+   "original": {
+    "ms": 35,
+    "slowest_ms": 37,
+    "waves": 0,
+    "requests": 0
+   },
+   "round1": {
+    "ms": 29,
+    "slowest_ms": 61,
+    "waves": 0,
+    "requests": 0
+   },
+   "round2": {
+    "ms": 34,
+    "slowest_ms": 40,
+    "waves": 0,
+    "requests": 0
+   }
+  },
+  {
+   "persona": "individual",
+   "step": "open an advertisement (report)",
+   "original": {
+    "ms": 807,
+    "slowest_ms": 808,
+    "waves": 2,
+    "requests": 8
+   },
+   "round1": {
+    "ms": 587,
+    "slowest_ms": 624,
+    "waves": 1,
+    "requests": 6
+   },
+   "round2": {
+    "ms": 588,
+    "slowest_ms": 607,
+    "waves": 1,
+    "requests": 7
+   }
+  },
+  {
+   "persona": "individual",
+   "step": "reload: advertisement",
+   "original": {
+    "ms": 840,
+    "slowest_ms": 869,
+    "waves": 2,
+    "requests": 17
+   },
+   "round1": {
+    "ms": 818,
+    "slowest_ms": 835,
+    "waves": 2,
+    "requests": 18
+   },
+   "round2": {
+    "ms": 842,
+    "slowest_ms": 852,
+    "waves": 2,
+    "requests": 19
+   }
+  },
+  {
+   "persona": "individual",
+   "step": "reload: dashboard",
+   "original": {
+    "ms": 1174,
+    "slowest_ms": 1185,
+    "waves": 4,
+    "requests": 13
+   },
+   "round1": {
+    "ms": 125,
+    "slowest_ms": 151,
+    "waves": 1,
+    "requests": 11
+   },
+   "round2": {
+    "ms": 133,
+    "slowest_ms": 190,
+    "waves": 1,
+    "requests": 10
+   }
+  }
+ ]
+}

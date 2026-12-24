@@ -4,9 +4,9 @@
 // never the uploader; the server re-checks with assign_reviewer).
 import { Link } from "@tanstack/react-router";
 import { ApiErrorState } from "@/components/feedback/ApiErrorState";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { CalendarClock, Inbox, Repeat2, UserPlus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Badge,
   Button,
@@ -20,117 +20,12 @@ import {
 } from "@/components/ui";
 import { useI18n, type TKey } from "@/i18n";
 import { useAuth } from "@/lib/api/auth";
-import { supabase } from "@/lib/supabase";
 import { fetchMyMemberships } from "@/lib/api/features";
 import type { Promotion } from "@/lib/api/promotions";
 import { assignReviewer, eligibleReviewers, fetchQueue, isOverdue, rk } from "@/lib/api/review";
 import { filterQueue, usePreflightText, type QueueTab as Tab } from "./model";
 import { cn } from "@/lib/utils";
-import { groupFindings, type GroupableFinding } from "@/features/reports/grouping";
-
-interface Details {
-  products: Map<string, { name_ar: string; name_en: string | null }>;
-  campaigns: Map<string, string>;
-  people: Map<string, string>;
-  versions: Map<
-    string,
-    { version_no: number | null; user_id: string; overall_status: string | null }
-  >;
-  counts: Map<string, { v: number; w: number }>;
-}
-
-/** Everything a card shows, in five reads the caller is allowed to make (RLS decides). */
-async function fetchDetails(items: Promotion[]): Promise<Details> {
-  const ids = <K extends keyof Promotion>(k: K) =>
-    [...new Set(items.map((p) => p[k]).filter(Boolean))] as string[];
-  const [prods, camps, members, subs, runs] = await Promise.all([
-    ids("product_id").length
-      ? supabase.from("products").select("id, name_ar, name_en").in("id", ids("product_id"))
-      : Promise.resolve({ data: [] }),
-    ids("campaign_id").length
-      ? supabase.from("campaigns").select("id, name").in("id", ids("campaign_id"))
-      : Promise.resolve({ data: [] }),
-    ids("org_id").length
-      ? supabase
-          .from("org_members")
-          .select("user_id, display_name, email")
-          .in("org_id", ids("org_id"))
-      : Promise.resolve({ data: [] }),
-    ids("current_version_id").length
-      ? supabase
-          .from("submissions")
-          .select("id, version_no, user_id, overall_status")
-          .in("id", ids("current_version_id"))
-      : Promise.resolve({ data: [] }),
-    ids("current_version_id").length
-      ? supabase
-          .from("analysis_runs")
-          .select("id, submission_id, started_at")
-          .in("submission_id", ids("current_version_id"))
-      : Promise.resolve({ data: [] }),
-  ]);
-  const latest = new Map<string, { id: string; started_at: string }>();
-  for (const r of (runs.data ?? []) as {
-    id: string;
-    submission_id: string;
-    started_at: string;
-  }[]) {
-    const cur = latest.get(r.submission_id);
-    if (!cur || r.started_at > cur.started_at) latest.set(r.submission_id, r);
-  }
-  const runIds = [...latest.values()].map((r) => r.id);
-  const findings = runIds.length
-    ? ((
-        await supabase
-          .from("findings")
-          .select(
-            "id, run_id, severity, submission_id, rule_code, finding_type, evidence_type, evidence_text, explanation_ar, t_start",
-          )
-          .in("run_id", runIds)
-      ).data ?? [])
-    : [];
-  // Grouped counts (D176), the same numbers the advertisement workspace shows.
-  const bySub = new Map<string, GroupableFinding[]>();
-  for (const f of findings as (GroupableFinding & { submission_id: string })[])
-    bySub.set(f.submission_id, [...(bySub.get(f.submission_id) ?? []), f]);
-  const counts = new Map<string, { v: number; w: number }>();
-  for (const [sid, fs] of bySub) {
-    const g = groupFindings(fs);
-    const v = g.filter((x) => x.severity === "violation").length;
-    counts.set(sid, { v, w: g.length - v });
-  }
-  return {
-    products: new Map(
-      ((prods.data ?? []) as { id: string; name_ar: string; name_en: string | null }[]).map((p) => [
-        p.id,
-        p,
-      ]),
-    ),
-    campaigns: new Map(
-      ((camps.data ?? []) as { id: string; name: string }[]).map((c) => [c.id, c.name]),
-    ),
-    people: new Map(
-      (
-        (members.data ?? []) as {
-          user_id: string;
-          display_name: string | null;
-          email: string | null;
-        }[]
-      ).map((m) => [m.user_id, m.display_name || m.email || "—"]),
-    ),
-    versions: new Map(
-      (
-        (subs.data ?? []) as {
-          id: string;
-          version_no: number | null;
-          user_id: string;
-          overall_status: string | null;
-        }[]
-      ).map((s) => [s.id, s]),
-    ),
-    counts,
-  };
-}
+import { groupFindings } from "@/features/reports/grouping";
 
 export function QueuePage() {
   const { t, lang, formatDate } = useI18n();
@@ -144,7 +39,7 @@ export function QueuePage() {
   const roles = new Set((memberships.data ?? []).map((m) => m.role));
   const manager = ["owner", "admin", "compliance_lead"].some((r) => roles.has(r));
   const [tab, setTab] = useState<Tab | null>(null);
-  const all = queue.data ?? [];
+  const all = queue.data?.items ?? [];
   // §12.1: managers start on unassigned (or everything pending), reviewers on their own cases.
   useEffect(() => {
     if (tab || !queue.data || !memberships.data) return;
@@ -152,28 +47,23 @@ export function QueuePage() {
     else setTab(filterQueue(all, "unassigned", user?.id ?? null).length ? "unassigned" : "all");
   }, [tab, queue.data, memberships.data, manager, all, user?.id]);
   const current = tab ?? "mine";
-  const details = useQuery({
-    queryKey: ["queue-details", all.map((p) => `${p.id}:${p.current_version_id}`).join(",")],
-    queryFn: () => fetchDetails(all),
-    enabled: all.length > 0,
-  });
-  const orgIds = [...new Set(all.map((p) => p.org_id).filter((x): x is string => Boolean(x)))];
-  const settings = useQuery({
-    queryKey: ["queue-sla", orgIds],
-    enabled: orgIds.length > 0,
-    queryFn: async () =>
-      (
-        await supabase
-          .from("org_settings")
-          .select("org_id, review_sla_business_days, weekend_days")
-          .in("org_id", orgIds)
-      ).data ?? [],
-  });
-  const sla = new Map((settings.data ?? []).map((s) => [s.org_id, s]));
+  const sla = new Map((queue.data?.sla ?? []).map((s) => [s.org_id, s]));
   const tabs: Tab[] = manager
     ? ["unassigned", "all", "mine", "escalation"]
     : ["mine", "escalation", "all"];
-  const d = details.data;
+  const d = queue.data;
+  const counts = useMemo(
+    () =>
+      new Map(
+        [...(queue.data?.findings ?? [])].map(([id, fs]) => {
+          // Grouped counts (D176), the same numbers the advertisement workspace shows.
+          const g = groupFindings(fs);
+          const v = g.filter((x) => x.severity === "violation").length;
+          return [id, { v, w: g.length - v }] as const;
+        }),
+      ),
+    [queue.data],
+  );
   const now = new Date();
   const overdueOf = (p: Promotion) => {
     const s = sla.get(p.org_id ?? "");
@@ -249,7 +139,7 @@ export function QueuePage() {
             {items.map((p) => {
               const overdue = overdueOf(p);
               const v = d?.versions.get(p.current_version_id ?? "");
-              const c = d?.counts.get(p.current_version_id ?? "");
+              const c = counts.get(p.current_version_id ?? "");
               const product = p.product_id ? d?.products.get(p.product_id) : null;
               const resubmitted = (v?.version_no ?? 1) > 1 || Boolean(p.first_decision_at);
               const sub = [
@@ -374,7 +264,6 @@ function Cell({ label, children }: { label: string; children: React.ReactNode })
 /** Assign from the queue without opening the advertisement (§12.3). */
 function QuickAssign({ promotion: p }: { promotion: Promotion }) {
   const { t } = useI18n();
-  const qc = useQueryClient();
   const errText = usePreflightText();
   const [open, setOpen] = useState(false);
   const list = useQuery({
@@ -387,7 +276,6 @@ function QuickAssign({ promotion: p }: { promotion: Promotion }) {
     onSuccess: () => {
       toast.success(t("review.assignedToast"));
       setOpen(false);
-      void qc.invalidateQueries({ queryKey: rk.queue });
     },
     onError: (e) => toast.error(errText(e)),
   });

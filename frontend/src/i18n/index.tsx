@@ -17,6 +17,7 @@ import {
   loadEnModules,
   type ArModules,
 } from "./modules";
+import { afterFirstScreen } from "@/lib/prerender";
 import { APP_NAMESPACES, isPublicPath } from "./split";
 
 /**
@@ -176,12 +177,10 @@ export function I18nProvider({
     const on = () => setAppVersion(1);
     appListeners.add(on);
     const start = () => void loadAppDictionary().catch(() => {});
-    const idle = typeof requestIdleCallback === "function" ? requestIdleCallback : null;
-    const handle = idle ? idle(start, { timeout: 2000 }) : window.setTimeout(start, 1200);
+    const cancel = afterFirstScreen(start);
     return () => {
       appListeners.delete(on);
-      if (idle) cancelIdleCallback(handle);
-      else window.clearTimeout(handle);
+      cancel();
     };
   }, []);
 

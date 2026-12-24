@@ -17,10 +17,15 @@ import {
 import { useI18n, type TKey } from "@/i18n";
 import { OrgSelect } from "@/features/libraries/OrgSelect";
 import { useOrgPicker } from "@/features/libraries/orgPicker";
-import { fetchMetrics, flagOn, pct, type MetricFilters, type Stat } from "@/lib/api/flows";
+import {
+  flagOn,
+  lastThirtyDays,
+  metricsQuery,
+  pct,
+  type MetricFilters,
+  type Stat,
+} from "@/lib/api/flows";
 import { CHANNELS, COMMUNICATION_TYPES, useOrgSettings, useProducts } from "@/lib/api/promotions";
-
-const day = (d: Date) => d.toISOString().slice(0, 10);
 
 /** /analytics — review metrics computed from events and sealed decisions (Phase 6.6). */
 export function AnalyticsPage() {
@@ -29,20 +34,13 @@ export function AnalyticsPage() {
   const picker = useOrgPicker();
   const settings = useOrgSettings(picker.orgId || null);
   const products = useProducts(picker.orgId || null);
-  const [from, setFrom] = useState(day(new Date(Date.now() - 30 * 86_400_000)));
-  const [to, setTo] = useState(day(new Date()));
+  const [from, setFrom] = useState(() => lastThirtyDays().from);
+  const [to, setTo] = useState(() => lastThirtyDays().to);
   const [filters, setFilters] = useState<MetricFilters>({});
   const allowed = ["owner", "admin", "reviewer"].includes(picker.role ?? "");
   const on = flagOn(settings.data?.features, "analytics");
   const m = useQuery({
-    queryKey: ["org-metrics", picker.orgId, from, to, filters],
-    queryFn: () =>
-      fetchMetrics(
-        picker.orgId,
-        `${from}T00:00:00+03:00`,
-        `${day(new Date(new Date(to).getTime() + 86_400_000))}T00:00:00+03:00`,
-        filters,
-      ),
+    ...metricsQuery(picker.orgId, from, to, filters),
     enabled: Boolean(picker.orgId && allowed && on && from && to),
   });
   const hours = (s: Stat | undefined) =>
@@ -52,7 +50,9 @@ export function AnalyticsPage() {
     <Page className="flex flex-col gap-6">
       <PageHeader title={t("analytics.title")} description={t("analytics.subtitle")} />
       <OrgSelect picker={picker} />
-      {!allowed || !on ? (
+      {allowed && settings.isLoading ? (
+        <Skeleton className="h-48 w-full" />
+      ) : !allowed || !on ? (
         <EmptyState
           icon={<BarChart3 />}
           title={t("analytics.offTitle")}

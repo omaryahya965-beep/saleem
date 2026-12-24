@@ -1109,3 +1109,40 @@ Per-stream notes: `docs/transformation/notes/*.md`.
   the visual-regression suite and its ~357 baseline PNGs, `docs/redesign/`, `docs/saleem-v2/screenshots/` and
   `samples/` (25 MB; in git history) were removed; the former root reports moved to `docs/archive/`; the regulatory
   source register moved to `docs/saleem-v2/legal/` (its generator writes there now); local tooling is git-ignored.
+- **D257. Data loading is organised around round trips (2026-12-24).** The database is far from Saudi users
+  (200–350 ms per round trip is likely; 350 ms was measured from the development computer, outside Saudi Arabia), so
+  screens read related rows in one request, route loaders start a page's queries on hover and navigation
+  (`lib/api/warm.ts`, same keys and functions as the screens), and an allow-list of lists is kept in `sessionStorage`
+  over a refresh (same user, tab and build, 30 min, always revalidated; never reports, findings or the review queue).
+  Every successful mutation marks lists, counters and dashboards stale in one place (`lib/api/workState.ts`). A cached
+  object that is written back whole (`org_settings.features`) is read again first. Contract: `qa/CACHE_STRATEGY.md`.
+- **D258. `promotions_select` no longer calls a function per row (2026-12-24).** Same rule as `can_read_promotion`,
+  with the caller's organisations read once per query (`my_org_ids`): 311 → 4 ms at 5,000 advertisements. Migration
+  `20261224100000` (+ rollback), pgTAP p27 compares both rules for every role. `can_read_promotion` stays; a change to
+  the reading rule must now be made in both.
+- **D259. `demo-login` keeps returning only a one-time token (2026-12-24).** Returning the organisation too would save
+  one round trip at sign-in, but the existing contract test forbids it. Simultaneous sign-ins to one demo account
+  cancelled each other; the browser now asks for a new token (up to 5 attempts).
+- **D260. Prerendering installs its own Chromium on Vercel (2026-12-24).** The live site served empty shells because
+  the build image has no browser. `scripts/prerender.mjs` installs it (dnf) and falls back to the plain shell.
+- **D261. The demo account carries a note of its workspace (2026-12-24, extends D259).** `demo-login` still answers with
+  the one-time token only. After answering it writes `app_metadata.demo_home` `{org, role}` on the shared company
+  account, or clears it when the account has no single membership; the browser finds it in the session and asks for the
+  dashboard one round trip earlier. It is a hint: RLS decides every row, and a wrong note is corrected by the
+  memberships. Needs one redeploy of `demo-login`; without it sign-in works as before, only slower.
+- **D262. Prerendering reports itself (2026-12-24, extends D260).** A page is written only with real content and opened
+  again with JavaScript off. The build log ends with `PRERENDER COMPLETE | PARTIAL | FAILED`,
+  `dist/prerender-status.json` keeps the result and the commit, and the smoke suite reads it on the live site. A missing
+  page does not stop the build unless `PRERENDER_STRICT=1`. Chromium installs with or without root rights.
+- **D263. Public pages load only what they need (2026-12-24).** The signed-in frame is a file of its own
+  (`components/layout/AppFrame.tsx`), the plans and coverage figures are kept in the prerendered HTML and refreshed
+  behind, fonts are subsets kept in the repository (`scripts/subset-fonts.mjs`; run it again when a new character range
+  is needed), and `spa.html` asks at once for the files every signed-in page needs.
+- **D264. Long content is built after the page reacts, except on a return (2026-12-24).** `lib/firstPaint.ts`: tabs and
+  the rulebook's rows follow one frame later on a new visit. On back, forward and reload they are there at once, because
+  the scroll position can only be restored at full height. The rulebook stays one flat list.
+- **D265. A compliance list never ends early in silence (2026-12-24).** The API answers with at most 1,000 rows.
+  Counters, the review queue and the audit export read every page (`lib/api/allRows.ts`, ordered by a value that does not
+  change while reading); the audit page shows the newest 1,000 and says so.
+- **D266. Signed addresses of a report's media are a query of their own (2026-12-24).** The findings do not wait for
+  them, and answering a finding no longer restarts the clip.

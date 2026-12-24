@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { warmRoute } from "@/lib/warmRoute";
 import { StudioPage } from "@/features/studio/StudioPage";
 import { requireAuth } from "@/lib/guards";
 
@@ -9,5 +10,6 @@ export const Route = createFileRoute("/_app/studio")({
     draft: typeof s["draft"] === "string" ? s["draft"] : undefined,
     from: typeof s["from"] === "string" ? s["from"] : undefined,
   }),
+  loader: warmRoute,
   component: StudioPage,
 });

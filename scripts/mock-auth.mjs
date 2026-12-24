@@ -193,6 +193,14 @@ function backendReachable() {
   return reachable;
 }
 
+/** The analysis runs of a demo check with their findings embedded, as the report asks for them. */
+function demoRuns(sid) {
+  const run = (n, minutes, findings) => [{ id: `a0000000-0000-0000-0000-00000000000${n}`, submission_id: sid, prompt_version: "v1", llm_model: "gemini-2.0-flash", started_at: iso(minutes), completed_at: iso(minutes), findings }];
+  if (sid === "d0000000-0000-0000-0000-000000000001") return run(1, 120, DEMO_FINDINGS_1);
+  if (sid === "d0000000-0000-0000-0000-000000000002") return run(2, 60, []);
+  return [];
+}
+
 /** Adds REST mocks for public demo checks, reports, rulebook, and verification. */
 export async function installMockPublic(context) {
   // Public data comes from the real backend whenever one answers (local Supabase + seed.sql). The handlers
@@ -209,6 +217,12 @@ export async function installMockPublic(context) {
     if (idEq) {
       const row = allSubs.find((s) => s.id === idEq);
       if (!row) return route.fallback ? route.fallback() : route.continue();
+      // The report's previous version, embedded with its latest run and findings (lib/api/data.ts fetchParent).
+      if (u.searchParams.get("select")?.startsWith("parent:")) {
+        const parent = allSubs.find((s) => s.id === row.parent_id);
+        const body = { parent: parent ? { ...parent, analysis_runs: demoRuns(parent.id) } : null };
+        return json(route, route.request().headers()["accept"]?.includes("vnd.pgrst.object") ? body : [body]);
+      }
       return json(route, route.request().headers()["accept"]?.includes("vnd.pgrst.object") ? row : [row]);
     }
     const parentEq = u.searchParams.get("parent_id")?.replace(/^eq\./, "");
@@ -225,13 +239,7 @@ export async function installMockPublic(context) {
   await realFirst("**/rest/v1/analysis_runs**", async (route) => {
     const u = new URL(route.request().url());
     const sid = u.searchParams.get("submission_id")?.replace(/^eq\./, "");
-    if (sid === "d0000000-0000-0000-0000-000000000001") {
-      return json(route, [{ id: "a0000000-0000-0000-0000-000000000001", submission_id: sid, prompt_version: "v1", llm_model: "gemini-2.0-flash", started_at: iso(120), completed_at: iso(120) }]);
-    }
-    if (sid === "d0000000-0000-0000-0000-000000000002") {
-      return json(route, [{ id: "a0000000-0000-0000-0000-000000000002", submission_id: sid, prompt_version: "v1", llm_model: "gemini-2.0-flash", started_at: iso(60), completed_at: iso(60) }]);
-    }
-    return json(route, []);
+    return json(route, demoRuns(sid));
   });
 
   await realFirst("**/rest/v1/findings**", async (route) => {

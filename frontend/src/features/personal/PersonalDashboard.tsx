@@ -15,7 +15,7 @@ import { useI18n, type TKey } from "@/i18n";
 import { useAuth } from "@/lib/api/auth";
 import { listPromotions, type PromotionListItem } from "@/lib/api/promotions";
 import { listDrafts } from "@/lib/api/studio";
-import { fetchVersionCards, type PersonalWorkspace } from "@/lib/api/personal";
+import { useVersionCards, type PersonalWorkspace } from "@/lib/api/personal";
 import { cn } from "@/lib/utils";
 import {
   AdActionButton,
@@ -112,12 +112,7 @@ export function PersonalDashboard({ workspace }: { workspace: PersonalWorkspace 
 
   const list = (promos.data ?? []).filter((p) => p.review_status !== "archived");
   const recent = list.slice(0, 5);
-  const recentIds = recent.map((p) => p.current?.id).filter((x): x is string => Boolean(x));
-  const cards = useQuery({
-    queryKey: ["personal", "version-cards", recentIds, recent.map((p) => p.current?.status)],
-    queryFn: () => fetchVersionCards(recentIds),
-    enabled: recentIds.length > 0,
-  });
+  const cards = useVersionCards(recent);
   const studioDrafts = (drafts.data ?? []).filter((d) => d.org_id === null);
   const name =
     workspace.display_name ?? (user?.user_metadata?.["display_name"] as string | undefined);
@@ -280,7 +275,7 @@ export function PersonalDashboard({ workspace }: { workspace: PersonalWorkspace 
             >
               {recent.map((p) => {
                 const r = personalResult(p);
-                const card = p.current ? cards.data?.get(p.current.id) : undefined;
+                const card = p.current ? cards.get(p.current.id) : undefined;
                 const line = findingsLine(card, r.key, t);
                 return (
                   <li key={p.id} className="flex items-center gap-3 p-3 sm:gap-4 sm:px-4">

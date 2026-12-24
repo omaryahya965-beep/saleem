@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { warmRoute } from "@/lib/warmRoute";
 import { BillingPage } from "@/features/billing/BillingPage";
 import { requireAuth } from "@/lib/guards";
 
@@ -9,5 +10,6 @@ export const Route = createFileRoute("/_app/billing")({
     plan: typeof s["plan"] === "string" && /^[a-z_]{2,32}$/.test(s["plan"]) ? s["plan"] : undefined,
     interval: s["interval"] === "year" || s["interval"] === "month" ? s["interval"] : undefined,
   }),
+  loader: warmRoute,
   component: BillingPage,
 });

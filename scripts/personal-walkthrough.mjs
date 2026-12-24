@@ -106,7 +106,7 @@ await step(page, "check-sector", async () => {
   // D213: the user chooses the SECTOR, never authorities (the content category follows the sector). «General
   // content» on purpose: the content is cosmetic, so the analysis must detect it and check the cosmetics rules anyway.
   await page.getByTestId("personal-sector").selectOption("general");
-  await page.getByTestId("personal-use").getByRole("radio", { name: /برعاية جهة أخرى/ }).click();
+  await page.getByTestId("personal-use").getByRole("radio", { name: /برعاية جهة أخرى/ }).first().click();
   await page.getByTestId("automatic-authorities").waitFor();
   report.checks.noAuthorityChoice =
     (await page.getByTestId("authority-options").count()) === 0 &&
@@ -149,7 +149,7 @@ await step(page, "analysis", async () => {
     .getByTestId("review-status")
     .count());
   // D249: «what was checked» is collapsed under the issues; open it to read the per-authority coverage.
-  await page.getByTestId("what-was-checked").locator("summary").click();
+  await page.getByTestId("what-was-checked").locator("summary").first().click();
   await page.getByTestId("run-coverage").waitFor({ timeout: 30000 });
   report.checks.coverage = await page
     .locator("[data-testid^=run-authority-]")
@@ -186,9 +186,7 @@ await step(page, "fix-media", async () => {
   await page.getByTestId("rendered-video").waitFor({ timeout: 180000 });
 });
 await step(page, "fix-accepted", async () => {
-  await page
-    .getByRole("button", { name: /قبول الفيديو المصحح كإصدار جديد/ })
-    .click();
+  await page.getByTestId("fix-accept").first().click();
   await page.waitForURL((u) => u.pathname === report.adUrl, {
     timeout: 240000,
   });

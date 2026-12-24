@@ -7,6 +7,7 @@ import { toast } from "@/components/ui";
 import { useI18n } from "@/i18n";
 import { useAuth } from "@/lib/api/auth";
 import { fetchNotifications, markNotificationsRead, type Notification } from "@/lib/api/features";
+import { invalidateWorkState } from "@/lib/api/workState";
 import { cn } from "@/lib/utils";
 
 function useNotifications() {
@@ -94,8 +95,11 @@ export function NotificationsBell() {
       seen.current = new Set(q.data.map((n) => n.id));
       return;
     }
-    for (const n of q.data) {
-      if (seen.current.has(n.id)) continue;
+    const fresh = q.data.filter((n) => !seen.current!.has(n.id));
+    // Something changed elsewhere (the pipeline, a colleague, the other side of a review): refresh the lists and
+    // counters once, and below the advertisement each notification is about if it is open.
+    if (fresh.length) invalidateWorkState(qc);
+    for (const n of fresh) {
       seen.current.add(n.id);
       const ok = n.kind !== "check_failed";
       (ok ? toast.success : toast.error)(text(n, t), {
@@ -106,10 +110,12 @@ export function NotificationsBell() {
             }
           : undefined,
       });
-      void qc.invalidateQueries({ queryKey: ["submissions"] });
+      const pid = (n.payload as { promotion_id?: string } | null)?.promotion_id;
+      if (pid) void qc.invalidateQueries({ queryKey: ["promotion", pid] });
     }
   }, [q.data, t, navigate, qc]);
 
+  const count = unread.length > 9 ? "9+" : String(unread.length || "");
   return (
     <Popover.Root
       onOpenChange={(open) => {
@@ -118,13 +124,13 @@ export function NotificationsBell() {
       }}
     >
       <Popover.Trigger
-        aria-label={t("notifications.title") + (unread.length ? ` (${unread.length})` : "")}
+        aria-label={t("notifications.title") + (count ? `: ${count}` : "")}
         className="relative grid size-11 place-items-center rounded-full hover:bg-line/60"
       >
         <Bell aria-hidden="true" className="size-5" />
-        {unread.length > 0 && (
+        {count && (
           <span className="tabular absolute end-1.5 top-1.5 grid min-w-4.5 place-items-center rounded-full bg-red px-1 text-[11px] leading-4.5 font-bold text-white">
-            {unread.length > 9 ? "9+" : unread.length}
+            {count}
           </span>
         )}
       </Popover.Trigger>

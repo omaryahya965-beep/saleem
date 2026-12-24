@@ -12,6 +12,8 @@ type Quote = { id: string; quote: string; severity: "violation" | "warning" };
 interface MediaPanelProps {
   submission: Submission;
   mediaUrl: string | null;
+  /** The address of an uploaded file is still being asked for. */
+  mediaPending?: boolean;
   duration: number;
   time: number;
   issues: IssueView[];
@@ -76,6 +78,7 @@ export const MediaPanel = forwardRef<HTMLVideoElement, MediaPanelProps>(function
   {
     submission,
     mediaUrl,
+    mediaPending = false,
     duration,
     time,
     issues,
@@ -92,7 +95,7 @@ export const MediaPanel = forwardRef<HTMLVideoElement, MediaPanelProps>(function
   // Uploaded media is purged 24 h after the check; a missing signed URL for a real upload means the same.
   const deleted =
     Boolean(submission.media_deleted_at) ||
-    (!submission.is_demo && Boolean(submission.file_path) && !mediaUrl);
+    (!submission.is_demo && Boolean(submission.file_path) && !mediaUrl && !mediaPending);
 
   let media: ReactNode;
   if (submission.kind === "text") {

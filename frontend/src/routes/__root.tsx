@@ -7,11 +7,36 @@ import {
   type ErrorComponentProps,
 } from "@tanstack/react-router";
 import { Compass } from "lucide-react";
-import { useContext } from "react";
+import { useEffect, useState, type ComponentType } from "react";
 import { I18nProvider, useI18n, translate, type I18n } from "@/i18n";
 import { AuthProvider } from "@/lib/api/auth";
 import { reportError } from "@/lib/telemetry";
-import { Button, EmptyState, ErrorState, Toaster } from "@/components/ui";
+import { afterFirstScreen } from "@/lib/prerender";
+import { Button, EmptyState, ErrorState } from "@/components/ui";
+
+/**
+ * The place for short messages, once the first screen is there. If its code cannot be loaded the page stays as it is and
+ * it is tried again; messages sent meanwhile are shown when it arrives.
+ */
+function Messages() {
+  const [Toaster, setToaster] = useState<ComponentType | null>(null);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    let gone = false;
+    const load = () =>
+      void import("@/components/ui/Toaster").then(
+        (m) => gone || setToaster(() => m.Toaster),
+        () => gone || (timer = setTimeout(load, 5000)),
+      );
+    const cancel = afterFirstScreen(load);
+    return () => {
+      gone = true;
+      cancel();
+      clearTimeout(timer);
+    };
+  }, []);
+  return Toaster && <Toaster />;
+}
 
 /**
  * Safe i18n hook: returns the real context when inside <I18nProvider>,
@@ -79,7 +104,7 @@ function RootComponent() {
       <I18nProvider>
         <AuthProvider>
           <Outlet />
-          <Toaster />
+          <Messages />
         </AuthProvider>
       </I18nProvider>
     </QueryClientProvider>

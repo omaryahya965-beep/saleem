@@ -1,7 +1,7 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import { ApiErrorState } from "@/components/feedback/ApiErrorState";
 import { Megaphone, Plus, SearchX } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import {
   Badge,
   Button,
@@ -50,8 +50,14 @@ function WorkPromotionsList() {
   const [channel, setChannel] = useState("");
   const [communicationType, setCommunicationType] = useState<CommunicationType | "">("");
   const [q, setQ] = useState("");
-  const filters: PromotionFilters = { status, productId, channel, communicationType, q };
-  const list = usePromotions(filters);
+  // The server is asked when typing pauses, and the rows on screen stay until the answer replaces them.
+  const [term, setTerm] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setTerm(q), 250);
+    return () => clearTimeout(timer);
+  }, [q]);
+  const filters: PromotionFilters = { status, productId, channel, communicationType, q: term };
+  const list = usePromotions(filters, true);
   const all = usePromotions({});
   const productOptions = useMemo(() => {
     const m = new Map<string, string>();
@@ -59,6 +65,9 @@ function WorkPromotionsList() {
       if (p.product) m.set(p.product.id, (lang === "en" && p.product.name_en) || p.product.name_ar);
     return [...m.entries()];
   }, [all.data, lang]);
+  // When the rows arrive, the page and its filters react first and the list follows (it blocked slow devices). Rows
+  // already in the cache are there at once, so going back finds the same place in the list.
+  const rows = useDeferredValue(list.data);
   const filtered = Boolean(status || productId || channel || communicationType || q.trim());
   // Only roles that create advertisements get the create action (same rule as the sidebar and /new).
   const picker = useOrgPicker();
@@ -158,7 +167,7 @@ function WorkPromotionsList() {
         </Field>
       </Card>
 
-      {list.isPending ? (
+      {list.isPending || (list.data && !rows) ? (
         <div className="flex flex-col gap-3">
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} className="h-20 w-full rounded-lg" />
@@ -170,7 +179,7 @@ function WorkPromotionsList() {
           error={list.error}
           onRetry={() => void list.refetch()}
         />
-      ) : list.data.length === 0 ? (
+      ) : !rows?.length ? (
         filtered ? (
           <EmptyState
             icon={<SearchX />}
@@ -187,7 +196,7 @@ function WorkPromotionsList() {
         )
       ) : (
         <ul className="flex flex-col gap-3" data-testid="promotion-list">
-          {list.data.map((p) => {
+          {rows.map((p) => {
             const r = resultOf(p.current);
             return (
               <li key={p.id}>

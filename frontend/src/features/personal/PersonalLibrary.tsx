@@ -1,12 +1,12 @@
 import { Link } from "@tanstack/react-router";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Archive, ArrowLeft, CloudUpload, FolderClock, Search, Sparkles } from "lucide-react";
 import { useMemo, useState } from "react";
 import { EmptyState, ErrorState, Input, Page, Skeleton, toast } from "@/components/ui";
 import { useI18n, type TKey } from "@/i18n";
 import { listPromotions, type PromotionListItem } from "@/lib/api/promotions";
 import { archivePromotion } from "@/lib/api/review";
-import { fetchVersionCards } from "@/lib/api/personal";
+import { useVersionCards } from "@/lib/api/personal";
 import { cn } from "@/lib/utils";
 import {
   AdActionButton,
@@ -40,7 +40,6 @@ function matches(p: PromotionListItem, f: Filter): boolean {
  */
 export function PersonalLibrary() {
   const { t, lang } = useI18n();
-  const qc = useQueryClient();
   const [filter, setFilter] = useState<Filter>("all");
   const [q, setQ] = useState("");
   const recheck = useRecheck();
@@ -55,7 +54,6 @@ export function PersonalLibrary() {
     mutationFn: (id: string) => archivePromotion(id, t("library.archiveReason")),
     onSuccess: () => {
       toast.success(t("library.archived"));
-      void qc.invalidateQueries({ queryKey: ["personal"] });
     },
     onError: () => toast.error(t("errors.generic")),
   });
@@ -69,15 +67,7 @@ export function PersonalLibrary() {
     const term = q.trim().toLowerCase();
     return all.filter((p) => matches(p, filter) && (!term || p.title.toLowerCase().includes(term)));
   }, [all, filter, q]);
-  const ids = shown
-    .slice(0, 40)
-    .map((p) => p.current?.id)
-    .filter((x): x is string => Boolean(x));
-  const cards = useQuery({
-    queryKey: ["personal", "version-cards", ids, shown.map((p) => p.current?.status)],
-    queryFn: () => fetchVersionCards(ids),
-    enabled: ids.length > 0,
-  });
+  const cards = useVersionCards(shown.slice(0, 40));
   const date = (s: string) =>
     new Date(s).toLocaleDateString(lang === "ar" ? "ar-SA-u-nu-latn" : "en-GB", {
       day: "numeric",
@@ -190,7 +180,7 @@ export function PersonalLibrary() {
           {shown.map((p) => {
             const r = personalResult(p);
             const archived = p.review_status === "archived";
-            const card = p.current ? cards.data?.get(p.current.id) : undefined;
+            const card = p.current ? cards.get(p.current.id) : undefined;
             const line = findingsLine(card, r.key, t);
             return (
               <li

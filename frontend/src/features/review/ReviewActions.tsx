@@ -71,7 +71,6 @@ export function ReviewActions({
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: pk.promotion(p.id) });
     void qc.invalidateQueries({ queryKey: rk.history(p.id) });
-    void qc.invalidateQueries({ queryKey: rk.queue });
     void qc.invalidateQueries({ queryKey: fk.steps(p.id) });
     void qc.invalidateQueries({ queryKey: fk.preview(p.id) });
   };

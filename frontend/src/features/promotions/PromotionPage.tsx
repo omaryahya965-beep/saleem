@@ -33,6 +33,7 @@ import {
   Textarea,
   toast,
   type StatusTone,
+  useSelectTab,
 } from "@/components/ui";
 import { useI18n, type TKey } from "@/i18n";
 import { useAuth } from "@/lib/api/auth";
@@ -188,7 +189,6 @@ function PromotionView({
     (isOwner || ["owner", "admin", "creator"].includes(role ?? "")) &&
     role !== "reviewer";
   const canEdit = !p.is_demo && open && (isOwner || role === "owner" || role === "admin");
-  const [tab, setTab] = useState("analysis");
 
   // Live analysis state of the latest version: polls until terminal, then refreshes the bundle once.
   const live = useSubmissionStatus(latest?.id ?? "");
@@ -220,7 +220,7 @@ function PromotionView({
   const personal = !p.org_id;
 
   return (
-    <Tabs value={tab} onValueChange={setTab}>
+    <Tabs defaultValue="analysis">
       <Page wide className="flex flex-col gap-4 pb-0 sm:pb-0">
         <header className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 sm:p-5">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
@@ -381,14 +381,7 @@ function PromotionView({
         </header>
 
         {isLatest && (
-          <NextStep
-            promotion={p}
-            latest={latest}
-            analysis={aState}
-            me={me}
-            canUpload={canUpload}
-            onTab={setTab}
-          />
+          <NextStep promotion={p} latest={latest} analysis={aState} me={me} canUpload={canUpload} />
         )}
         {isLatest && personal && (
           <PersonalAdPanel promotion={p} latest={latest} report={report.data} />
@@ -537,16 +530,15 @@ function NextStep({
   analysis,
   me,
   canUpload,
-  onTab,
 }: {
   promotion: Promotion;
   latest: VersionSummary | null;
   analysis: AnalysisState;
   me: { userId: string | null; orgRole: string | null; isOwner: boolean };
   canUpload: boolean;
-  onTab: (t: string) => void;
 }) {
   const { t } = useI18n();
+  const selectTab = useSelectTab();
   const role = me.orgRole ?? "";
   const s = p.review_status;
   const uploadedIt = Boolean(latest && me.userId && latest.user_id === me.userId);
@@ -612,7 +604,7 @@ function NextStep({
         </div>
         <div className="flex flex-wrap gap-2">
           {showFindings && (
-            <Button size="sm" variant="secondary" onClick={() => onTab("analysis")}>
+            <Button size="sm" variant="secondary" onClick={() => selectTab("analysis")}>
               {t("ws.next.openFindings")}
             </Button>
           )}
@@ -836,7 +828,7 @@ function InfoPanel({
   const [changed, setChanged] = useState(false);
   const [title, setTitle] = useState(p.title);
   const [caption, setCaption] = useState(p.caption ?? "");
-  const [ctx, setCtx] = useState<ContextValue>({
+  const stored = (): ContextValue => ({
     productId: p.product_id,
     channels: p.channels,
     communicationType: p.communication_type,
@@ -847,6 +839,14 @@ function InfoPanel({
     reviewerNotes: p.reviewer_notes,
     deadlineAt: p.deadline_at,
   });
+  const [ctx, setCtx] = useState(stored);
+  // The page may have been refreshed since it opened: the form starts from what it shows now, not from its first values.
+  const startEditing = () => {
+    setTitle(p.title);
+    setCaption(p.caption ?? "");
+    setCtx(stored());
+    setEditing(true);
+  };
   const date = (s: string | null) =>
     s
       ? new Date(s).toLocaleDateString(lang === "ar" ? "ar-SA-u-ca-gregory-nu-latn" : "en-GB")
@@ -861,7 +861,6 @@ function InfoPanel({
       setEditing(false);
       if (currentVersion?.status === "done") setChanged(true);
       void qc.invalidateQueries({ queryKey: pk.promotion(p.id) });
-      void qc.invalidateQueries({ queryKey: ["promotions"] });
     },
     onError: (e) => toast.error(t(`promo.errors.${dbErrorCode(e) ?? "forbidden"}` as TKey)),
   });
@@ -906,7 +905,7 @@ function InfoPanel({
           {selected && selected.id !== currentVersion?.id && ` ${t("ws.info.snapshotNote")}`}
         </p>
         {canEdit && !editing && (
-          <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>
+          <Button size="sm" variant="secondary" onClick={startEditing}>
             {t("promo.editContext")}
           </Button>
         )}

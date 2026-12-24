@@ -12,7 +12,7 @@ import { useI18n, type TKey } from "@/i18n";
 import { useAuth } from "@/lib/api/auth";
 import { cn } from "@/lib/utils";
 import { useOrgPicker } from "@/features/libraries/orgPicker";
-import { MobileActionBar } from "@/components/layout/SiteShell";
+import { MobileActionBar } from "@/components/layout/MobileActionBar";
 import { useIsMobile } from "@/features/personal/creator";
 import { OrgSelect } from "@/features/libraries/OrgSelect";
 import { getPromotion, useProducts } from "@/lib/api/promotions";

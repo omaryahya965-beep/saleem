@@ -30,7 +30,7 @@ export function HowItWorks() {
                 <span className="grid size-11 place-items-center rounded-full bg-forest text-gold">
                   <s.icon aria-hidden="true" className="size-5" />
                 </span>
-                <span className="text-sm font-bold text-forest/50 tabular-nums">
+                <span className="text-sm font-bold text-forest/65 tabular-nums">
                   {formatNumber(i + 1)}
                 </span>
               </div>

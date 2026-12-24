@@ -486,7 +486,7 @@ export function Lifecycle() {
                     onClick={() => setI(n)}
                     className={cn(
                       "flex w-full items-center gap-4 rounded-[16px] px-0 py-2.5 text-start transition-colors",
-                      on ? "text-forest" : "text-forest/60 hover:text-forest",
+                      on ? "text-forest" : "text-forest/65 hover:text-forest",
                     )}
                   >
                     <span

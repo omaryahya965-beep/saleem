@@ -9,7 +9,7 @@ import { flagOn } from "@/lib/api/flows";
 import { useOrgSettings } from "@/lib/api/promotions";
 import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
-import { MobileActionBar } from "@/components/layout/SiteShell";
+import { MobileActionBar } from "@/components/layout/MobileActionBar";
 import { useIsMobile } from "@/features/personal/creator";
 
 interface AskSource {

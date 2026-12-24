@@ -26,7 +26,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { MobileActionBar } from "@/components/layout/SiteShell";
+import { MobileActionBar } from "@/components/layout/MobileActionBar";
 import {
   Button,
   Checkbox,
@@ -469,8 +469,6 @@ export function NewCheckPage() {
     },
     onSuccess: (id) => {
       if (user) clearDraft(user.id);
-      void qc.invalidateQueries({ queryKey: ["submissions"] });
-      void qc.invalidateQueries({ queryKey: ["promotions"] });
       void qc.invalidateQueries({ queryKey: ["usage"] });
       // QA3-2: the plan card (sidebar, home) reads my_subscription's usage under ["billing", …].
       void qc.invalidateQueries({ queryKey: ["billing"] });

@@ -80,7 +80,7 @@
   --color-forest: #07211a;
   --color-forest-2: #0d3127;
   --color-gold: #c9a86a;
-  --color-gold-deep: #8c6a2f; /* 4.6:1 on cream for small text */
+  --color-gold-deep: #85642b; /* ≥ 4.6:1 on cream, white and the light green panels, for small text */
   --color-cream: #f7f3ea;
 
   --color-surface: var(--surface);
@@ -245,6 +245,14 @@
     transform: rotate(360deg);
   }
 }
+@keyframes nav-progress {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
 @keyframes fade-in {
   from {
     opacity: 0;
@@ -312,4 +320,10 @@
   .no-print {
     display: none !important;
   }
+}
+
+/* The prerendered page is Arabic. index.html marks an English visitor before the first paint and removes it once the
+   scripts have run; until then it must not show. */
+html[lang="en"] #prerender {
+  display: none;
 }

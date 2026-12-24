@@ -4,6 +4,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useI18n, type TKey } from "@/i18n";
+import { builtData } from "@/lib/prerender";
 import { Container, SectionHeading } from "@/features/public/ui";
 import { cta } from "@/features/public/cta";
 
@@ -18,6 +19,10 @@ export async function fetchAuthorityCoverage(): Promise<AuthorityCoverageRow[]> 
   const { supabase } = await import("@/lib/supabase");
   const { data, error } = await supabase.rpc("authority_coverage");
   if (error) throw new Error(error.message);
+  return toCoverage(data);
+}
+
+function toCoverage(data: unknown): AuthorityCoverageRow[] {
   return (
     (data ?? []) as {
       authority: string;
@@ -44,6 +49,12 @@ export function CoverageSnapshot() {
     queryFn: fetchAuthorityCoverage,
     staleTime: 10 * 60_000,
     retry: 1,
+    // The numbers in the page's HTML until the current ones arrive.
+    initialData: () => {
+      const rows = builtData("authority_coverage");
+      return Array.isArray(rows) && rows.length ? toCoverage(rows) : undefined;
+    },
+    initialDataUpdatedAt: 0,
   });
   const rows = q.data ?? [];
   const sum = (k: "applied" | "advisory" | "notYet") => rows.reduce((n, r) => n + r[k], 0);
@@ -65,7 +76,7 @@ export function CoverageSnapshot() {
           title={t("web.coverage.title")}
           body={t("web.coverage.body")}
         />
-        {q.isError ? (
+        {q.isError && !q.data ? (
           <p role="alert" className="mt-10 text-forest/75">
             {t("web.coverage.error")}{" "}
             <Link to="/rules" className="font-medium text-forest underline underline-offset-4">
@@ -96,9 +107,15 @@ export function CoverageSnapshot() {
                 </li>
               ))}
             </ul>
-            <div className="overflow-x-auto rounded-2xl bg-white ring-1 ring-forest/10">
+            <div
+              // Scrolls sideways on phones: reachable with the keyboard too.
+              tabIndex={0}
+              role="region"
+              aria-label={t("web.coverage.title")}
+              className="overflow-x-auto rounded-2xl bg-white ring-1 ring-forest/10"
+            >
               <table className="w-full min-w-[420px] text-sm">
-                <thead className="text-start text-forest/60">
+                <thead className="text-start text-forest/65">
                   <tr className="border-b border-forest/10">
                     <th scope="col" className="px-4 py-3 text-start font-medium">
                       <span className="sr-only">{t("web.coverage.eyebrow")}</span>
@@ -126,7 +143,7 @@ export function CoverageSnapshot() {
                       <td className="px-3 py-3 text-center tabular-nums text-forest">
                         {formatNumber(r.advisory)}
                       </td>
-                      <td className="px-3 py-3 text-center tabular-nums text-forest/60">
+                      <td className="px-3 py-3 text-center tabular-nums text-forest/65">
                         {formatNumber(r.notYet)}
                       </td>
                     </tr>

@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { warmRoute } from "@/lib/warmRoute";
 import { RulebookPage } from "@/features/rulebook/RulebookPage";
 import { normalizeVersionId } from "@/lib/rules/links";
 
@@ -23,5 +24,6 @@ export const Route = createFileRoute("/_app/rules")({
     rule: str(search["rule"]),
     v: normalizeVersionId(search["v"]),
   }),
+  loader: warmRoute,
   component: RulebookPage,
 });

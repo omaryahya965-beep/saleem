@@ -1,0 +1,270 @@
+{
+ "cpu_4x_slower": {
+  "original": [
+   {
+    "interaction": "open the rulebook",
+    "n": 5,
+    "median_ms": 136,
+    "worst_ms": 264
+   },
+   {
+    "interaction": "rulebook: choose a category",
+    "n": 5,
+    "median_ms": 56,
+    "worst_ms": 64
+   },
+   {
+    "interaction": "rulebook: type in the search",
+    "n": 5,
+    "median_ms": 24,
+    "worst_ms": 24
+   },
+   {
+    "interaction": "advertisement: information tab",
+    "n": 5,
+    "median_ms": 88,
+    "worst_ms": 104
+   },
+   {
+    "interaction": "advertisement: analysis tab",
+    "n": 5,
+    "median_ms": 128,
+    "worst_ms": 144
+   },
+   {
+    "interaction": "open an advertisement",
+    "n": 5,
+    "median_ms": 152,
+    "worst_ms": 176
+   },
+   {
+    "interaction": "open the advertisements",
+    "n": 5,
+    "median_ms": 56,
+    "worst_ms": 64
+   }
+  ],
+  "round1": [
+   {
+    "interaction": "open the rulebook",
+    "n": 5,
+    "median_ms": 144,
+    "worst_ms": 160
+   },
+   {
+    "interaction": "rulebook: choose a category",
+    "n": 5,
+    "median_ms": 56,
+    "worst_ms": 56
+   },
+   {
+    "interaction": "rulebook: type in the search",
+    "n": 5,
+    "median_ms": 24,
+    "worst_ms": 32
+   },
+   {
+    "interaction": "advertisement: information tab",
+    "n": 5,
+    "median_ms": 96,
+    "worst_ms": 104
+   },
+   {
+    "interaction": "advertisement: analysis tab",
+    "n": 5,
+    "median_ms": 128,
+    "worst_ms": 152
+   },
+   {
+    "interaction": "open an advertisement",
+    "n": 5,
+    "median_ms": 160,
+    "worst_ms": 176
+   },
+   {
+    "interaction": "open the advertisements",
+    "n": 5,
+    "median_ms": 72,
+    "worst_ms": 72
+   }
+  ],
+  "round2": [
+   {
+    "interaction": "open the rulebook",
+    "n": 5,
+    "median_ms": 80,
+    "worst_ms": 120
+   },
+   {
+    "interaction": "rulebook: choose a category",
+    "n": 5,
+    "median_ms": 40,
+    "worst_ms": 48
+   },
+   {
+    "interaction": "rulebook: type in the search",
+    "n": 5,
+    "median_ms": 16,
+    "worst_ms": 24
+   },
+   {
+    "interaction": "advertisement: information tab",
+    "n": 5,
+    "median_ms": 24,
+    "worst_ms": 40
+   },
+   {
+    "interaction": "advertisement: analysis tab",
+    "n": 5,
+    "median_ms": 16,
+    "worst_ms": 24
+   },
+   {
+    "interaction": "open an advertisement",
+    "n": 5,
+    "median_ms": 80,
+    "worst_ms": 88
+   },
+   {
+    "interaction": "open the advertisements",
+    "n": 5,
+    "median_ms": 72,
+    "worst_ms": 88
+   }
+  ]
+ },
+ "cpu_16x_slower": {
+  "original": [
+   {
+    "interaction": "open the rulebook",
+    "n": 3,
+    "median_ms": 1240,
+    "worst_ms": 1656
+   },
+   {
+    "interaction": "rulebook: choose a category",
+    "n": 3,
+    "median_ms": 368,
+    "worst_ms": 400
+   },
+   {
+    "interaction": "rulebook: type in the search",
+    "n": 3,
+    "median_ms": 160,
+    "worst_ms": 192
+   },
+   {
+    "interaction": "advertisement: information tab",
+    "n": 3,
+    "median_ms": 584,
+    "worst_ms": 688
+   },
+   {
+    "interaction": "advertisement: analysis tab",
+    "n": 3,
+    "median_ms": 944,
+    "worst_ms": 1096
+   },
+   {
+    "interaction": "open an advertisement",
+    "n": 3,
+    "median_ms": 1360,
+    "worst_ms": 1552
+   },
+   {
+    "interaction": "open the advertisements",
+    "n": 3,
+    "median_ms": 368,
+    "worst_ms": 440
+   }
+  ],
+  "round1": [
+   {
+    "interaction": "open the rulebook",
+    "n": 3,
+    "median_ms": 1168,
+    "worst_ms": 1192
+   },
+   {
+    "interaction": "rulebook: choose a category",
+    "n": 3,
+    "median_ms": 328,
+    "worst_ms": 352
+   },
+   {
+    "interaction": "rulebook: type in the search",
+    "n": 3,
+    "median_ms": 152,
+    "worst_ms": 176
+   },
+   {
+    "interaction": "advertisement: information tab",
+    "n": 3,
+    "median_ms": 584,
+    "worst_ms": 600
+   },
+   {
+    "interaction": "advertisement: analysis tab",
+    "n": 3,
+    "median_ms": 1064,
+    "worst_ms": 1112
+   },
+   {
+    "interaction": "open an advertisement",
+    "n": 3,
+    "median_ms": 1192,
+    "worst_ms": 1248
+   },
+   {
+    "interaction": "open the advertisements",
+    "n": 3,
+    "median_ms": 416,
+    "worst_ms": 416
+   }
+  ],
+  "round2": [
+   {
+    "interaction": "open the rulebook",
+    "n": 3,
+    "median_ms": 520,
+    "worst_ms": 624
+   },
+   {
+    "interaction": "rulebook: choose a category",
+    "n": 3,
+    "median_ms": 240,
+    "worst_ms": 280
+   },
+   {
+    "interaction": "rulebook: type in the search",
+    "n": 3,
+    "median_ms": 120,
+    "worst_ms": 136
+   },
+   {
+    "interaction": "advertisement: information tab",
+    "n": 3,
+    "median_ms": 184,
+    "worst_ms": 184
+   },
+   {
+    "interaction": "advertisement: analysis tab",
+    "n": 3,
+    "median_ms": 144,
+    "worst_ms": 168
+   },
+   {
+    "interaction": "open an advertisement",
+    "n": 3,
+    "median_ms": 488,
+    "worst_ms": 496
+   },
+   {
+    "interaction": "open the advertisements",
+    "n": 3,
+    "median_ms": 432,
+    "worst_ms": 456
+   }
+  ]
+ }
+}
