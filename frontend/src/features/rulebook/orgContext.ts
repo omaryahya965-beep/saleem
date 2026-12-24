@@ -6,31 +6,19 @@ import { useAuth } from "@/lib/api/auth";
 import { useOrgSettings } from "@/lib/api/promotions";
 import { useIsAdmin } from "@/lib/api/roles";
 import { can } from "@/lib/permissions";
-import { supabase } from "@/lib/supabase";
+import {
+  fetchSectorAuthorities,
+  sectorAuthoritiesKey,
+  SECTOR_AUTHORITIES_STALE,
+} from "@/lib/api/rules";
 import { useOrgPicker } from "@/features/libraries/orgPicker";
-
-const rpc = supabase.rpc.bind(supabase) as unknown as (
-  fn: string,
-  args?: Record<string, unknown>,
-) => PromiseLike<{ data: unknown; error: { message: string } | null }>;
 
 function useSectorAuthorities(sector: string | null) {
   return useQuery({
-    queryKey: ["rb-sector-authorities", sector],
+    queryKey: sectorAuthoritiesKey(sector),
     enabled: Boolean(sector),
-    staleTime: 30 * 60_000,
-    queryFn: async () => {
-      const { data, error } = await rpc("recommend_authorities", {
-        _sector: sector,
-        _category: null,
-        _communication_type: null,
-        _channels: null,
-        _is_paid: false,
-        _ai_used: false,
-      });
-      if (error) throw error;
-      return (data as string[] | null) ?? [];
-    },
+    staleTime: SECTOR_AUTHORITIES_STALE,
+    queryFn: () => fetchSectorAuthorities(sector!),
   });
 }
 

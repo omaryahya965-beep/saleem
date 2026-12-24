@@ -17,10 +17,13 @@ export function ApiErrorState({
   error,
   onRetry,
   title,
+  page,
 }: {
   error: unknown;
   onRetry?: () => void;
   title?: string;
+  /** This notice is the whole page: its title is the page's main heading. */
+  page?: boolean;
 }) {
   const { t } = useI18n();
   const kind: ErrorKind = classifyError(error);
@@ -28,6 +31,7 @@ export function ApiErrorState({
   return (
     <div data-testid={`error-${kind}`} className="flex flex-col gap-3">
       <ErrorState
+        page={page}
         title={title ?? t(`errors.kind.${kind}.title` as TKey)}
         body={t(`errors.kind.${kind}.body` as TKey)}
         onRetry={retry ? onRetry : undefined}

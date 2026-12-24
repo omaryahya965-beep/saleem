@@ -46,13 +46,17 @@ export function EmptyState({
   body,
   action,
   className,
+  page,
 }: {
   icon?: ReactNode;
   title: ReactNode;
   body?: ReactNode;
   action?: ReactNode;
   className?: string;
+  /** This notice is the whole page: its title is the page's main heading. */
+  page?: boolean;
 }) {
+  const Heading = page ? "h1" : "h2";
   return (
     <div
       className={cn(
@@ -65,7 +69,7 @@ export function EmptyState({
           {icon}
         </span>
       )}
-      <h2 className="text-lg font-bold text-fg">{title}</h2>
+      <Heading className="text-lg font-bold text-fg">{title}</Heading>
       {body && <p className="prose-measure text-fg-muted">{body}</p>}
       {action && <div className="mt-2">{action}</div>}
     </div>
@@ -79,13 +83,17 @@ export function ErrorState({
   onRetry,
   retryLabel,
   className,
+  page,
 }: {
   title: ReactNode;
   body?: ReactNode;
   onRetry?: () => void;
   retryLabel?: string;
   className?: string;
+  /** This notice is the whole page: its title is the page's main heading. */
+  page?: boolean;
 }) {
+  const Heading = page ? "h1" : "h2";
   return (
     <div
       role="alert"
@@ -95,7 +103,7 @@ export function ErrorState({
       )}
     >
       <AlertCircle aria-hidden="true" className="size-8 text-red" />
-      <h2 className="text-lg font-bold text-fg">{title}</h2>
+      <Heading className="text-lg font-bold text-fg">{title}</Heading>
       {body && <p className="prose-measure text-fg-muted">{body}</p>}
       {onRetry && (
         <Button variant="secondary" onClick={onRetry} icon={<RotateCcw />} className="mt-1">

@@ -29,6 +29,7 @@ import {
 import { resultOf } from "./model";
 import { SavedViewsBar } from "@/features/libraries/SavedViewsBar";
 import { useOrgPicker } from "@/features/libraries/orgPicker";
+import { activeWorkspace, PERSONAL } from "@/features/libraries/workspace";
 import { canSeePage } from "@/components/layout/navModel";
 import { promotionRows } from "@/features/libraries/model";
 import { PersonalLibrary } from "@/features/personal/PersonalLibrary";
@@ -36,8 +37,12 @@ import { PersonalLibrary } from "@/features/personal/PersonalLibrary";
 /** D211: the personal workspace has its own library («إعلاناتي»); organisations keep the advertisement list. */
 export function PromotionsListPage() {
   const picker = useOrgPicker();
-  if (picker.mode === "personal" && picker.personal.data) return <PersonalLibrary />;
-  return <WorkPromotionsList />;
+  // While the workspaces load, the one remembered by this browser says which list to ask for: the other one used to be
+  // requested first and thrown away.
+  const personal = picker.ready
+    ? picker.mode === "personal" && Boolean(picker.personal.data)
+    : activeWorkspace() === PERSONAL && picker.personal.data !== null;
+  return personal ? <PersonalLibrary /> : <WorkPromotionsList />;
 }
 
 function WorkPromotionsList() {

@@ -99,6 +99,7 @@ export function AuditPage() {
     return (
       <Page narrow>
         <EmptyState
+          page
           icon={<ScrollText />}
           title={t("review.audit.title")}
           body={t("review.audit.onlyManagers")}

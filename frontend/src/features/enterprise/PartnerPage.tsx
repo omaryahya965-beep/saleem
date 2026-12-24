@@ -63,6 +63,7 @@ export function PartnerPage({ token }: { token: string }) {
     return (
       <Page>
         <EmptyState
+          page
           icon={<LinkIcon />}
           title={t("partner.invalidTitle")}
           body={t("partner.invalidBody")}

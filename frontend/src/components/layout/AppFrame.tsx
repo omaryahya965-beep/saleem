@@ -213,6 +213,7 @@ function NotForRole() {
   return (
     <Page narrow>
       <EmptyState
+        page
         icon={<ShieldOff aria-hidden="true" />}
         title={t("access.notForRoleTitle")}
         body={t("access.notForRoleBody")}

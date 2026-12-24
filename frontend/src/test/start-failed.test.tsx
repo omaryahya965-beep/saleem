@@ -94,6 +94,36 @@ describe("analysis start failure", () => {
     );
   });
 
+  it("a check whose file was deleted offers a new upload, not a start that cannot work", () => {
+    view({
+      ...base,
+      kind: "video",
+      attempts: 0,
+      created_at: "2026-12-01T10:00:00Z",
+      media_deleted_at: "2026-12-02T10:00:00Z",
+    } as Submission);
+    expect(screen.getByTestId("not-started")).toHaveTextContent("حُذف ملف الإعلان");
+    expect(screen.getByTestId("not-started")).toHaveTextContent("ارفع الملف من جديد");
+    expect(screen.queryByTestId("not-started-start")).toBeNull();
+  });
+
+  it("a failed check whose file was deleted neither retries by itself nor offers a retry", () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    invoke.mockClear();
+    view({
+      ...base,
+      kind: "video",
+      status: "failed",
+      error_message: "code:provider_overloaded",
+      created_at: "2026-12-01T10:00:00Z",
+      media_deleted_at: "2026-12-02T10:00:00Z",
+    } as Submission);
+    expect(screen.queryByTestId("auto-retry")).toBeNull();
+    expect(screen.queryByRole("button", { name: /أعد المحاولة|إعادة المحاولة/ })).toBeNull();
+    expect(screen.getByTestId("processing-view")).toHaveTextContent("ارفع الملف من جديد");
+    vi.useRealTimers();
+  });
+
   it("does not show the message while a fresh check is starting", () => {
     view({ ...base, created_at: new Date().toISOString() } as Submission);
     expect(screen.queryByTestId("start-failed")).toBeNull();

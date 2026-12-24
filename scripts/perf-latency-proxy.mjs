@@ -3,7 +3,8 @@
 // six sequential queries looks free). HTTP/2 like the hosted gateway: HTTP/1.1 would queue at six connections.
 //   node scripts/perf-latency-proxy.mjs [--rtt=330] [--edge=16] [--port=54499]
 // --rtt   added to every request that reaches the project (rest, auth, functions, storage)
-// --edge  added to CORS preflights (answered at the nearest edge in production)
+// --edge  added to CORS preflights (answered at the nearest edge in production, and kept for an hour), except those of
+//         Edge Functions, which the function itself answers: a full round trip each time (measured live 2026-12-24)
 // Refuses any upstream other than the isolated stack. Self-signed certificate, kept in .iso/ (git-ignored).
 import http2 from "node:http2";
 import http from "node:http";
@@ -32,12 +33,13 @@ const HOP = new Set(["connection", "keep-alive", "transfer-encoding", "upgrade",
 const server = http2.createSecureServer(
   { key: readFileSync(`${dir}/key.pem`), cert: readFileSync(`${dir}/cert.pem`), allowHTTP1: true },
   async (req, res) => {
-    await wait(req.method === "OPTIONS" ? EDGE : RTT);
+    const atEdge = req.method === "OPTIONS" && !req.url.startsWith("/functions/");
+    await wait(atEdge ? EDGE : RTT);
     const headers = Object.fromEntries(Object.entries(req.headers).filter(([k]) => !k.startsWith(":") && !HOP.has(k)));
     headers.host = `${UPSTREAM.host}:${UPSTREAM.port}`;
     const up = http.request({ ...UPSTREAM, agent, method: req.method, path: req.url, headers }, (r) => {
       const h = Object.fromEntries(Object.entries(r.headers).filter(([k]) => !HOP.has(k)));
-      if (req.method === "OPTIONS") h["access-control-max-age"] = "3600"; // as the hosted gateway answers
+      if (atEdge) h["access-control-max-age"] = "3600"; // as the hosted gateway answers
       res.writeHead(r.statusCode, h);
       r.pipe(res);
     });

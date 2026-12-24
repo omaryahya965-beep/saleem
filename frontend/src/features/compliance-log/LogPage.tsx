@@ -61,6 +61,7 @@ export function LogPage({ id }: { id: string }) {
     return (
       <Page narrow>
         <ErrorState
+          page
           title={t("report.loadErrorTitle")}
           retryLabel={t("common.retry")}
           onRetry={() => void status.refetch()}
@@ -72,6 +73,7 @@ export function LogPage({ id }: { id: string }) {
     return (
       <Page narrow>
         <EmptyState
+          page
           icon={<FileClock />}
           title={t("log.notReadyTitle")}
           body={t("log.notReadyBody")}

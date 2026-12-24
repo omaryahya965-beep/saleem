@@ -399,31 +399,6 @@ export async function fetchQueue(): Promise<QueueBundle> {
   return out;
 }
 
-/** Business days (Sun–Thu by default) between two dates, used for the SLA overdue badge. */
-export function businessDaysBetween(from: Date, to: Date, weekend: number[] = [5, 6]): number {
-  let n = 0;
-  const d = new Date(from);
-  d.setHours(0, 0, 0, 0);
-  const end = new Date(to);
-  end.setHours(0, 0, 0, 0);
-  while (d < end) {
-    d.setDate(d.getDate() + 1);
-    if (!weekend.includes(d.getDay())) n++;
-  }
-  return n;
-}
-export function isOverdue(
-  p: Pick<Promotion, "deadline_at" | "submitted_at">,
-  slaDays: number,
-  now = new Date(),
-  weekend?: number[],
-): boolean {
-  if (p.deadline_at && new Date(p.deadline_at) < now) return true;
-  return Boolean(
-    p.submitted_at && businessDaysBetween(new Date(p.submitted_at), now, weekend) > slaDays,
-  );
-}
-
 export interface AuditFilters {
   orgId: string;
   eventType?: string;

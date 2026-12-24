@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "@/i18n";
 import ar from "@/i18n/ar.json";
-import { businessDaysBetween, isOverdue, preflightKey, toCsv } from "@/lib/api/review";
+import { preflightKey, toCsv } from "@/lib/api/review";
 import { filterQueue } from "@/features/review/model";
 import type { Promotion, VersionSummary } from "@/lib/api/promotions";
 
@@ -58,20 +58,6 @@ describe("review helpers", () => {
       key: "separation_of_duties",
       n: undefined,
     });
-  });
-  it("counts business days Sun–Thu and flags overdue by SLA or deadline", () => {
-    // 2026-11-19 is a Thursday; Fri/Sat are the weekend.
-    expect(businessDaysBetween(new Date("2026-11-19"), new Date("2026-11-22"))).toBe(1);
-    const submitted = { submitted_at: "2026-11-15T09:00:00Z", deadline_at: null };
-    expect(isOverdue(submitted, 3, new Date("2026-11-18T09:00:00Z"))).toBe(false);
-    expect(isOverdue(submitted, 3, new Date("2026-11-22T09:00:00Z"))).toBe(true);
-    expect(
-      isOverdue(
-        { submitted_at: null, deadline_at: "2026-11-01T00:00:00Z" },
-        3,
-        new Date("2026-11-02"),
-      ),
-    ).toBe(true);
   });
   it("CSV has a BOM, quotes values and neutralises formulas", () => {
     const csv = toCsv([{ a: "=1+1", b: 'x"y', c: { k: 1 } }]);

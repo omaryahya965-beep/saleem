@@ -21,6 +21,7 @@ import { ApiErrorState } from "@/components/feedback/ApiErrorState";
 import { useI18n, type TKey } from "@/i18n";
 import { useAuth } from "@/lib/api/auth";
 import { useMySubscription } from "@/lib/api/billing";
+import { useOrgSettings } from "@/lib/api/orgSettings";
 import { fetchWorkload, OVERVIEW_ROLES, workloadKey } from "@/lib/api/workload";
 import type { OrgRole } from "@/lib/permissions";
 import { useOrgPicker } from "@/features/libraries/orgPicker";
@@ -65,10 +66,15 @@ export function OrgHome() {
     enabled: Boolean(picker.orgId && user && role && role !== "external_reviewer"),
     queryFn: () => fetchWorkload(picker.orgId),
   });
+  const settings = useOrgSettings(picker.orgId);
   if (!role || !user) return null;
   const kind = homeKind(role);
   const name = (user.user_metadata?.["display_name"] as string | undefined)?.trim();
-  const agenda = rows.data ? roleAgenda(role, rows.data, user.id) : null;
+  // With the organisation's own review period (loaded beside the rows), so no count changes after it is shown.
+  const agenda =
+    rows.data && !settings.isPending
+      ? roleAgenda(role, rows.data, user.id, settings.data ?? null)
+      : null;
 
   return (
     <Page className="flex flex-col gap-6 sm:gap-8">

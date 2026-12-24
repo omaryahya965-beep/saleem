@@ -22,7 +22,8 @@ import { useI18n, type TKey } from "@/i18n";
 import { useAuth } from "@/lib/api/auth";
 import { fetchMyMemberships } from "@/lib/api/features";
 import type { Promotion } from "@/lib/api/promotions";
-import { assignReviewer, eligibleReviewers, fetchQueue, isOverdue, rk } from "@/lib/api/review";
+import { assignReviewer, eligibleReviewers, fetchQueue, rk } from "@/lib/api/review";
+import { isOverdue } from "@/lib/overdue";
 import { filterQueue, usePreflightText, type QueueTab as Tab } from "./model";
 import { cn } from "@/lib/utils";
 import { groupFindings } from "@/features/reports/grouping";
@@ -65,10 +66,7 @@ export function QueuePage() {
     [queue.data],
   );
   const now = new Date();
-  const overdueOf = (p: Promotion) => {
-    const s = sla.get(p.org_id ?? "");
-    return isOverdue(p, s?.review_sla_business_days ?? 3, now, s?.weekend_days ?? [5, 6]);
-  };
+  const overdueOf = (p: Promotion) => isOverdue(p, sla.get(p.org_id ?? ""), now);
   // Most urgent first: overdue, then the nearest deadline, then the oldest submission.
   const items = [...filterQueue(all, current, user?.id ?? null)].sort(
     (x, y) =>

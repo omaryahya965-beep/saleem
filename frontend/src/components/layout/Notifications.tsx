@@ -20,7 +20,7 @@ function useNotifications() {
   });
 }
 
-function text(n: Notification, t: ReturnType<typeof useI18n>["t"]) {
+export function notificationText(n: Notification, t: ReturnType<typeof useI18n>["t"]) {
   const p = (n.payload ?? {}) as {
     title?: string;
     overall_status?: string;
@@ -32,13 +32,15 @@ function text(n: Notification, t: ReturnType<typeof useI18n>["t"]) {
     approved?: boolean;
     accepted?: boolean;
     final?: boolean;
+    step?: string;
+    link?: string;
   };
   const title = p.title || t("dashboard.untitled");
   // D184: decisions say what was decided and on which version; condition and partner events have their own text.
   if (n.kind === "review_decided" && p.decision)
     return t(`notif2.decided.${p.final ? "final" : p.decision}` as never, {
       title,
-      n: p.version_no ?? "—",
+      version: p.version_no ? t("notif2.version", { n: p.version_no }) : "",
     });
   if (n.kind === "conditions_submitted") return t("notif2.conditions_submitted", { title });
   if (n.kind === "correction_ready" && p.accepted)
@@ -62,9 +64,10 @@ function text(n: Notification, t: ReturnType<typeof useI18n>["t"]) {
       reviewer: p.reviewer ?? "",
       decision: t(`share.decision.${p.decision}` as never),
     });
-  if (n.kind.startsWith("review_"))
-    return t(`notif.${n.kind}` as never, { title: p.title || t("dashboard.untitled") });
-  return t("notifications.generic");
+  // The remaining kinds have a sentence of their own under `notif`; a kind this version does not know is «new».
+  const key = `notif.${n.kind}`;
+  const said = t(key as never, { title, step: p.step ?? "", link: p.link ?? "" });
+  return said === key ? t("notifications.generic") : said;
 }
 
 /** Where a notification leads: the advertisement (and its version) when known, else the check, else home. */
@@ -102,7 +105,7 @@ export function NotificationsBell() {
     for (const n of fresh) {
       seen.current.add(n.id);
       const ok = n.kind !== "check_failed";
-      (ok ? toast.success : toast.error)(text(n, t), {
+      (ok ? toast.success : toast.error)(notificationText(n, t), {
         action: n.submission_id
           ? {
               label: t("common.open"),
@@ -120,7 +123,11 @@ export function NotificationsBell() {
     <Popover.Root
       onOpenChange={(open) => {
         if (!open && unread.length)
-          void markNotificationsRead(unread.map((n) => n.id)).then(() => q.refetch());
+          // Not saved (e.g. offline): they stay unread and are marked the next time the list is closed.
+          void markNotificationsRead(unread.map((n) => n.id)).then(
+            () => q.refetch(),
+            () => {},
+          );
       }}
     >
       <Popover.Trigger
@@ -169,7 +176,7 @@ export function NotificationsBell() {
                         )}
                       />
                       <span className="min-w-0">
-                        <span className="block text-fg">{text(n, t)}</span>
+                        <span className="block text-fg">{notificationText(n, t)}</span>
                         <span className="text-xs text-fg-muted">
                           {formatDate(n.created_at, true)}
                         </span>

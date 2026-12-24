@@ -178,6 +178,10 @@ export function analysisStartStalled(
   return requestFailed || nowMs - new Date(sub.created_at).getTime() > START_STALL_MS;
 }
 
+/** The advertisement's file was deleted by the retention rule, so a check can no longer be started or repeated. */
+export const fileGone = (s: { kind?: string | null; media_deleted_at?: string | null }): boolean =>
+  Boolean(s.media_deleted_at) && s.kind !== "text";
+
 /** Grace period before a queued check that no worker ever claimed counts as never started. */
 export const NOT_STARTED_GRACE_MS = 5_000;
 

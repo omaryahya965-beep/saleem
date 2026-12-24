@@ -67,13 +67,46 @@ The range is 120 ms (measured network difference) to about 230 ms (estimated API
 | **E. Pin more functions beside the database** | Functions that make many database calls finish sooner | None | Small, one at a time | None | Low, but AI providers may then be farther away. Needs measuring |
 | **F. Vercel region, or proxy the API through Vercel** | None. The site is static, and signed-in answers must not be cached | – | – | – | Adds a hop |
 
-Supabase has no region in the Middle East. Vercel's Dubai region is not in its current list; it would not matter here,
+Supabase offers 17 regions and none in the Middle East. Amazon, on whose network Supabase runs, announced a Saudi region
+for December 2026, but no launch was confirmed on 24 December, and Supabase would still have to offer it. Amazon's Bahrain
+region lost data in 2026 and its UAE region is partly damaged, so neither would be a candidate today. Vercel's Dubai region is not in its current list; it would not matter here,
 because SALEEM runs no Vercel Functions.
+
+### The candidates compared
+
+| | Sydney (today) | Frankfurt | Zurich | Paris | Mumbai |
+|---|---|---|---|---|---|
+| One round trip from Saudi data centres (**measured**) | 204 ms | 82 ms | 75 ms | 74 ms | 97 ms |
+| Spread between the measuring points (**measured**) | 202–266 | 69–107 | 69–101 | 62–100 | 55–100 |
+| One API round trip for a Saudi visitor (**estimated**) | 300–350 ms | 80–120 ms | 80–120 ms | 80–120 ms | 110–200 ms |
+| Demo sign-in, three round trips (**estimated** from the local 1.46 s at 380 ms) | 1.2–1.4 s | 0.6–0.7 s | 0.6–0.7 s | 0.6–0.7 s | 0.7–0.9 s |
+| Price of the same plan | – | same | same | same | same |
+
+Frankfurt is the safest first choice: it is the oldest and largest of the European regions, and the three are within the
+measuring error of one another.
 
 ## Why option B is a project of its own
 
-A Supabase project's region cannot be changed. It needs a new project, and these do **not** move with a database backup:
-uploaded files, Edge Functions, Auth settings, API keys, secrets, webhooks and the Vault key.
+A Supabase project's region cannot be changed. The paid feature "Restore to a new project" keeps the **same** region, so
+it does not help. The way is a new project, the migrations, and a dump of the data. The tools and the order are the ones
+rehearsed for backups ([BACKUP_STRATEGY](BACKUP_STRATEGY.md)): 72 tables came back identical, locally.
+
+| Part | What happens to it |
+|---|---|
+| Accounts and passwords | Move with the data; no password reset |
+| Sessions | Everybody signs in again, unless the old signing secret is set on the new project first |
+| Address and public keys | New. They are part of the website's build, so the website must be deployed again |
+| Uploaded files | Copied separately (`ops/backup/files.mjs`) |
+| Edge Functions | Deployed again; their secrets typed in again; `demo-login` pinned to the new region |
+| Auth settings, email sender, allowed addresses, Vault secrets | By hand |
+| Scheduled jobs | Created by the migrations. **They start at once**: stop them on one side, or reminders go out twice |
+| Demo accounts | Move with the data, with the same names, buttons and limits |
+
+**Downtime:** Supabase publishes no figure. The local restore took 9 seconds for a very small database; the write stop is
+decided by copying files and by the checks. Plan one to two hours at night (**estimate**), and let the rehearsal give the
+real number. **Cost:** no migration fee. The Free plan allows two active projects, so a rehearsal can be free. **Way
+back:** until the first new data is written, set the old address and key again and deploy (minutes). After that, going
+back means copying the new data back, so decide within the first hour.
 
 1. Rehearse with a copy. Write down the duration and compare row counts, files and policies.
 2. Create the new project; apply the migrations; set up Auth, secrets, functions, the `media` bucket and scheduled jobs.

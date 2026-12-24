@@ -4526,6 +4526,10 @@ export type Database = {
           user_id: string;
         }[];
       };
+      my_org_ids: {
+        Args: { _roles: Database["public"]["Enums"]["org_role"][] | null };
+        Returns: string[];
+      };
       my_partner_links: { Args: Record<PropertyKey, never>; Returns: Json };
       my_subscription: { Args: { _org?: string | null }; Returns: Json };
       my_usage: { Args: Record<PropertyKey, never>; Returns: Json };
@@ -4790,6 +4794,16 @@ export type Database = {
           _reason_ids?: string[] | null;
         };
         Returns: undefined;
+      };
+      review_overdue: {
+        Args: {
+          _deadline: string | null;
+          _sla: number | null;
+          _status: Database["public"]["Enums"]["promotion_review_status"] | null;
+          _submitted: string | null;
+          _weekend: number[] | null;
+        };
+        Returns: boolean;
       };
       revoke_api_key: { Args: { _id: string | null }; Returns: undefined };
       revoke_org_invite: { Args: { _invite: string | null }; Returns: undefined };

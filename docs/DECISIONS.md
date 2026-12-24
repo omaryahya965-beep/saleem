@@ -1146,3 +1146,31 @@ Per-stream notes: `docs/transformation/notes/*.md`.
   change while reading); the audit page shows the newest 1,000 and says so.
 - **D266. Signed addresses of a report's media are a query of their own (2026-12-24).** The findings do not wait for
   them, and answering a finding no longer restarts the clip.
+- **D267. A saved check nobody started is not a stuck check (2026-12-25, migration `20261225100000`).** It has `status`
+  queued, no heartbeat and `attempts` 0. The watchdog leaves it alone, every screen says «not checked yet», and its
+  uploaded file is still deleted after the retention period (`media_retention_candidates`). A check whose file is gone
+  offers a new upload instead of a start.
+- **D268. «Overdue» has one meaning (2026-12-25, same migration).** An open review whose deadline passed, or that has
+  waited longer than the organisation's review period in working days on Riyadh dates. `public.review_overdue` and
+  `frontend/src/lib/overdue.ts` are the same rule: change both together. The period still counts from the first
+  submission, also after a resubmission; whether it should start again is an open question for the owner.
+- **D269. Leaving a demo ends that visitor's session only (2026-12-25).** All company demo visitors share one auth
+  account, and a global sign-out ended everybody's session. The browser signs out with `scope: "local"` when
+  `app_metadata.demo` is true. Personal and company accounts of real users keep the global sign-out.
+- **D270. The demo sign-in request needs no preflight (2026-12-25).** `demo-login` reads only its body, so the browser
+  sends a plain request and the region goes in the address (`forceFunctionRegion`): one round trip less.
+- **D271. The rulebook is asked for before it is opened (2026-12-25).** The login and home pages fetch the public rules,
+  sources, packs and authorities in the background and later screens share them. A static copy of the rulebook was declined: it
+  could show an old rule.
+- **D272. Backups are prepared, not active (2026-12-25).** `ops/backup/` and `qa/BACKUP_STRATEGY.md`. The workflow is a
+  template outside `.github/`, so nothing runs until the owner approves it.
+- **D273. A finished, unchanged version is not checked again from a personal ad (2026-12-25).** «أعد الفحص» announced a new
+  check but none was made. The button now says that the saved result stands. The existing re-run after a changed context
+  or a new rulebook is unchanged. How repeated runs count is a separate decision (D275).
+- **D274. A report is shared from inside its advertisement (2026-12-25).** Every check opens in its advertisement, where
+  the «more» menu was hidden, so sharing could not be reached. It is back for the person who uploaded the version. Deleting the
+  file by hand is offered for personal ads only: a company's reviewed versions keep theirs for the audit record.
+- **D275. Decided for later, not built (owner, 2026-12-25).** (1) Every actual paid AI execution counts toward the
+  appropriate usage limit; returning a saved result does not. (2) A resubmitted advertisement gets a new review period,
+  while the first submission date and the whole review history are kept. (3) The database stays in Sydney until real
+  measurements from Saudi Arabia exist. See `qa/FUTURE_IMPROVEMENTS.md`.

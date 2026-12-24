@@ -2,6 +2,7 @@
 // the advertisements the caller can read (RLS already scopes the rows to the active organisation and, for creators
 // and partners, to their own ads). Pure: no fetching, no invented number.
 import type { OrgRole } from "@/lib/permissions";
+import { isOverdue, type ReviewSla } from "@/lib/overdue";
 
 export interface AgendaRow {
   id: string;
@@ -67,11 +68,12 @@ export function roleAgenda(
   role: OrgRole,
   rows: AgendaRow[],
   me: string,
+  /** The organisation's review period: «overdue» means the same here and in the review queue. */
+  sla: ReviewSla | null,
   now: Date = new Date(),
 ): Agenda {
   const kind = homeKind(role);
-  const late = (r: AgendaRow) =>
-    Boolean(r.deadline_at && new Date(r.deadline_at) < now && OPEN.has(r.review_status));
+  const late = (r: AgendaRow) => isOverdue(r, sla, now);
   const mine = (r: AgendaRow) => r.assigned_reviewer_id === me;
   const own = (r: AgendaRow) => r.owner_id === me;
   const test: Record<AgendaReason, (r: AgendaRow) => boolean> = {

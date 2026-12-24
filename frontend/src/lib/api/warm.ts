@@ -34,7 +34,13 @@ import { AUDIT_ROLES, fetchAudit, fetchQueue, fetchResponses, rk } from "./revie
 import { flagOn, lastThirtyDays, metricsQuery } from "./flows";
 import { fetchReportCached, qk, REFERENCE_STALE } from "./hooks";
 import { fetchProfile, fetchRulebook } from "./data";
-import { fetchSources } from "./rules";
+import {
+  fetchPacks,
+  fetchSectorAuthorities,
+  fetchSources,
+  sectorAuthoritiesKey,
+  SECTOR_AUTHORITIES_STALE,
+} from "./rules";
 import { fetchWorkload, fetchWorkspaceOverview, OVERVIEW_ROLES, workloadKey } from "./workload";
 import { listDrafts } from "./studio";
 import { fetchIsAdmin } from "./roles";
@@ -92,8 +98,6 @@ export async function warm(
   search: Record<string, unknown>,
   hover: boolean,
 ): Promise<void> {
-  const user = (await getSession())?.user;
-  if (!user) return;
   const get = <T>(queryKey: readonly unknown[], queryFn: () => Promise<T>, staleTime?: number) => {
     // An endpoint that just failed is left to the screen that needs it (it shows the error and the retry button):
     // otherwise every hover and every preloaded section would ask it again.
@@ -102,23 +106,26 @@ export async function warm(
     void qc.prefetchQuery({ queryKey, queryFn, ...(staleTime === undefined ? {} : { staleTime }) });
   };
 
+  const [, section = "", id] = pathname.split("/");
+  // The rulebook is public: a visitor who is not signed in gets the same head start.
+  if (section === "rules") {
+    get(qk.rulebook, fetchRulebook, REFERENCE_STALE);
+    get(["sources"], fetchSources, REFERENCE_STALE);
+    get(["rule-packs"], fetchPacks, REFERENCE_STALE);
+  }
+  const user = (await getSession())?.user;
+  if (!user) return;
+
   // The shell's own data, needed by every screen.
   get(["orgs"], fetchMyOrgs);
   get(["my-memberships", user.id], fetchMyMemberships);
   get(["personal-workspace", user.id], fetchPersonalWorkspace);
   get(["is-admin", user.id], () => fetchIsAdmin(user.id), 5 * 60_000);
 
-  const [, section = "", id] = pathname.split("/");
   if (section === "promotions" && id) {
     warmPromotion(qc, id, typeof search["v"] === "number" ? search["v"] : undefined, hover);
     return;
   }
-  if (section === "rules") {
-    get(qk.rulebook, fetchRulebook, REFERENCE_STALE);
-    get(["sources"], fetchSources, REFERENCE_STALE);
-    return;
-  }
-
   // The active workspace: exact when the memberships are cached, else the one remembered by this browser. A remembered
   // workspace the user is not a member of only yields empty answers (RLS), under that workspace's own keys.
   const orgs = qc.getQueryData<Org[]>(["orgs"]);
@@ -159,6 +166,17 @@ export async function warm(
   if (section === "settings") get(["profile", user.id], () => fetchProfile(user.id));
   if (!org) return;
   get(pk.orgSettings(org), () => fetchOrgSettings(org));
+  if (section === "rules") {
+    const sector = qc.getQueryData<Awaited<ReturnType<typeof fetchOrgSettings>>>(
+      pk.orgSettings(org),
+    )?.sector;
+    if (sector)
+      get(
+        sectorAuthoritiesKey(sector),
+        () => fetchSectorAuthorities(sector),
+        SECTOR_AUTHORITIES_STALE,
+      );
+  }
   if (section === "dashboard") {
     const role = exact?.role ?? roleHint();
     if (role !== "external_reviewer") get(workloadKey(org, user.id), () => fetchWorkload(org));

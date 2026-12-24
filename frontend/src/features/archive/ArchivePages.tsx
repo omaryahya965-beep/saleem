@@ -27,6 +27,7 @@ import {
   Switch,
   toast,
 } from "@/components/ui";
+import { analysisNeverStarted } from "@/features/reports/model";
 import { statusOf } from "@/features/submissions/DashboardPage";
 import { useUsage } from "@/features/settings/UsageMeter";
 import { formatClock, useI18n } from "@/i18n";
@@ -403,14 +404,24 @@ export function ArchivePage() {
   );
 }
 
+/** Being checked now: neither finished nor merely saved without a check. */
+const running = (s: Parameters<typeof analysisNeverStarted>[0]) =>
+  !["done", "failed"].includes(s.status) && !analysisNeverStarted(s, Date.now(), false);
+
 /** /archive/$id — the outcome of one batch in a sentence, then each clip with its result and rules; CSV export. */
 export function ArchiveBatchPage({ id }: { id: string }) {
   const { t, tn, lang, formatDate } = useI18n();
   const q = useQuery({
     queryKey: ["batch", id],
     queryFn: () => fetchBatch(id),
-    refetchInterval: (s) =>
-      s.state.data?.items.some((i) => !["done", "failed"].includes(i.status)) ? 4000 : false,
+    // A clip nobody started checking is looked at less often: somebody may start it elsewhere.
+    refetchInterval: (s) => {
+      const items = s.state.data?.items ?? [];
+      if (items.some(running)) return 4000;
+      return items.some((i) => i.status === "queued") ? 10_000 : false;
+    },
+    // «Being checked» also ends with time, and an answer that did not change would not draw the page again.
+    notifyOnChangeProps: "all",
   });
 
   const rows = useMemo(() => {
@@ -438,6 +449,7 @@ export function ArchiveBatchPage({ id }: { id: string }) {
     return (
       <Page narrow>
         <ErrorState
+          page
           title={t("archive.loadError")}
           retryLabel={t("common.retry")}
           onRetry={() => void q.refetch()}
@@ -446,7 +458,7 @@ export function ArchiveBatchPage({ id }: { id: string }) {
     );
 
   const flagged = rows.filter((r) => r.s.overall_status === "needs_fixes").length;
-  const pending = rows.filter((r) => !["done", "failed"].includes(r.s.status)).length;
+  const pending = rows.filter((r) => running(r.s)).length;
   const mawthooq = rows.filter(
     (r) => r.rules.some((c) => c.startsWith("MAW-")) && r.violations > 0,
   ).length;

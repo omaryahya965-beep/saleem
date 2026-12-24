@@ -142,7 +142,8 @@ export function DemoRolePicker({
         aria-pressed={on}
         onClick={() => setAudience(a)}
         className={cn(
-          "flex items-start gap-3 rounded-[18px] p-3 text-start transition-colors focus-visible:outline-2 focus-visible:outline-gold sm:p-3.5",
+          // The narrowest phones have no room for the icon beside the longer (English) names: it goes above.
+          "flex items-start gap-3 rounded-[18px] p-3 text-start transition-colors focus-visible:outline-2 focus-visible:outline-gold max-[374px]:flex-col max-[374px]:gap-2 sm:p-3.5",
           on ? "bg-cream text-forest" : "text-cream hover:bg-white/[0.06]",
         )}
       >
@@ -155,7 +156,7 @@ export function DemoRolePicker({
           {icon}
         </span>
         <span className="min-w-0">
-          <span className="block text-sm leading-snug font-bold">{t(title)}</span>
+          <span className="block text-sm leading-snug font-bold break-words">{t(title)}</span>
           <span
             className={cn(
               "mt-0.5 hidden text-xs leading-relaxed sm:block",

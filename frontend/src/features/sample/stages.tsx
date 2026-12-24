@@ -230,7 +230,8 @@ export function OriginalStage({
                 poster={NADA_MEDIA.v1Poster}
                 controls
                 playsInline
-                preload="metadata"
+                // The poster and the timeline need nothing from the file: it is downloaded when somebody plays it.
+                preload="none"
                 onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
                 className="size-full object-cover"
                 aria-label={t("sample.videoLabel", { n: 1 })}

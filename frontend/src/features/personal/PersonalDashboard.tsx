@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { ErrorState, Page, Skeleton } from "@/components/ui";
 import { useI18n, type TKey } from "@/i18n";
+import { fileGone } from "@/features/reports/model";
 import { useAuth } from "@/lib/api/auth";
 import { listPromotions, type PromotionListItem } from "@/lib/api/promotions";
 import { listDrafts } from "@/lib/api/studio";
@@ -64,7 +65,9 @@ export function nextStep(
       to: `/promotions/${running.id}`,
       tone: "wait",
     };
-  const failed = list.find((p) => personalResult(p).key === "failed");
+  // An ad whose file was deleted (24 h) has nothing left to check again.
+  const left = list.filter((p) => !p.current || !fileGone(p.current));
+  const failed = left.find((p) => personalResult(p).key === "failed");
   if (failed?.current)
     return {
       body: t("me.home.nextFailed", { title: failed.title }),
@@ -72,7 +75,7 @@ export function nextStep(
       recheck: { versionId: failed.current.id, mode: "retry" },
       tone: "start",
     };
-  const unchecked = list.find((p) => ["none", "unchecked"].includes(personalResult(p).key));
+  const unchecked = left.find((p) => ["none", "unchecked"].includes(personalResult(p).key));
   if (unchecked)
     return unchecked.current
       ? {

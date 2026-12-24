@@ -1,15 +1,24 @@
 import { Page, Skeleton, type StatusTone } from "@/components/ui";
 import type { TKey } from "@/i18n";
+import { analysisNeverStarted } from "@/features/reports/model";
 import { useOrgPicker } from "@/features/libraries/orgPicker";
 import { PersonalDashboard } from "@/features/personal/PersonalDashboard";
 import { OrgHome } from "@/features/org/OrgHome";
 
 /** Status chip of a legacy check (archive and organisation check lists). */
-export function statusOf(s: { status: string; overall_status: string | null }): {
+export function statusOf(s: {
+  status: string;
+  overall_status: string | null;
+  attempts: number;
+  heartbeat_at: string | null;
+  created_at: string;
+}): {
   tone: StatusTone;
   key: TKey;
 } {
   if (s.status === "failed") return { tone: "neutral", key: "status.failed" };
+  if (analysisNeverStarted(s, Date.now(), false))
+    return { tone: "neutral", key: "status.not_checked" };
   if (s.status !== "done") return { tone: "processing", key: "status.processing" };
   if (s.overall_status === "needs_fixes") return { tone: "violation", key: "status.needs_fixes" };
   if (s.overall_status === "review") return { tone: "warning", key: "status.review" };

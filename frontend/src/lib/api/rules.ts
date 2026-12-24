@@ -21,6 +21,27 @@ export const fetchSources = async () =>
 export const fetchOrgPacks = async (orgId: string) =>
   check(await supabase.from("org_rule_packs").select("*").eq("org_id", orgId)) as OrgRulePack[];
 
+/** The authorities the server recommends for an organisation's sector (marked first in its rulebook). */
+export const sectorAuthoritiesKey = (sector: string | null) =>
+  ["rb-sector-authorities", sector] as const;
+export const SECTOR_AUTHORITIES_STALE = 30 * 60_000;
+export async function fetchSectorAuthorities(sector: string): Promise<string[]> {
+  const rpc = supabase.rpc.bind(supabase) as unknown as (
+    fn: string,
+    args: Record<string, unknown>,
+  ) => PromiseLike<{ data: string[] | null; error: { message: string } | null }>;
+  const { data, error } = await rpc("recommend_authorities", {
+    _sector: sector,
+    _category: null,
+    _communication_type: null,
+    _channels: null,
+    _is_paid: false,
+    _ai_used: false,
+  });
+  if (error) throw ApiError.from(error);
+  return data ?? [];
+}
+
 export const setOrgRulePack = async (
   org: string,
   pack: string,

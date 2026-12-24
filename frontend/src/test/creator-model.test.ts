@@ -4,7 +4,13 @@ import { nextStep } from "@/features/personal/PersonalDashboard";
 import { groupSources } from "@/features/enterprise/AskPage";
 import type { VersionCard } from "@/lib/api/personal";
 
-type V = { id: string; status: string; overall_status: string | null };
+type V = {
+  id: string;
+  status: string;
+  overall_status: string | null;
+  kind?: string;
+  media_deleted_at?: string;
+};
 const ad = (id: string, v: V | null, title = id) =>
   ({ id, title, current: v }) as unknown as Parameters<typeof personalResult>[0] & {
     id: string;
@@ -55,6 +61,19 @@ describe("creator loop model", () => {
     );
     expect(adAction(ad("a", { id: "v", status: "done", overall_status: "ready" })).kind).toBe(
       "open",
+    );
+  });
+
+  it("an ad whose file was deleted before its check offers no check that cannot run", () => {
+    const gone = { kind: "video", media_deleted_at: "2026-12-01T00:00:00Z", overall_status: null };
+    for (const status of ["queued", "failed"]) {
+      const item = ad("g", { id: "vg", status, ...gone });
+      expect(adAction(item).kind).toBe("open");
+      expect(nextStep([item], t)).toBeNull();
+    }
+    // A written ad has no file to lose.
+    expect(adAction(ad("g", { id: "vg", status: "queued", ...gone, kind: "text" })).kind).toBe(
+      "start",
     );
   });
 

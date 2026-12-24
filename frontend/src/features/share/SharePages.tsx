@@ -103,7 +103,11 @@ export function ShareDialog({
     },
     onError: (e) => toast.error(t(`quota.${errorCode(e)}` as never)),
   });
-  const revoke = useMutation({ mutationFn: revokeShareLink, onSuccess: () => void refresh() });
+  const revoke = useMutation({
+    mutationFn: revokeShareLink,
+    onSuccess: () => void refresh(),
+    onError: () => toast.error(t("errors.generic")),
+  });
   const active = (shares.data?.links ?? []).filter(
     (l) => !l.revoked_at && new Date(l.expires_at) > new Date(),
   );
@@ -234,6 +238,7 @@ export function SharePage({ token }: { token: string }) {
     return (
       <Page narrow>
         <EmptyState
+          page
           icon={<Link2Off />}
           title={t("share.invalidTitle")}
           body={t("share.invalidBody")}

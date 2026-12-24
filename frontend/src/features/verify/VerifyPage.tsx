@@ -27,6 +27,7 @@ export function VerifyPage({ id }: { id: string }) {
     return (
       <Page narrow>
         <EmptyState
+          page
           icon={<ShieldX />}
           title={t("verify.notFoundTitle")}
           body={t("verify.notFoundBody")}
@@ -43,6 +44,7 @@ export function VerifyPage({ id }: { id: string }) {
     return (
       <Page narrow>
         <ErrorState
+          page
           title={t("verify.error")}
           retryLabel={t("common.retry")}
           onRetry={() => void q.refetch()}
@@ -54,6 +56,7 @@ export function VerifyPage({ id }: { id: string }) {
     return (
       <Page narrow>
         <EmptyState
+          page
           icon={<ShieldX />}
           title={t("verify.notFoundTitle")}
           body={t("verify.notFoundBody")}

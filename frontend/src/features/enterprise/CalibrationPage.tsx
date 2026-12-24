@@ -14,7 +14,7 @@ import {
 } from "@/components/ui";
 import { useI18n } from "@/i18n";
 import { useAuth } from "@/lib/api/auth";
-import { pct } from "@/lib/api/flows";
+import { pct, riyadhDate } from "@/lib/api/flows";
 import { useIsAdmin } from "@/lib/api/roles";
 import { supabase } from "@/lib/supabase";
 
@@ -27,7 +27,6 @@ interface Row {
   top_dismiss_reasons: { reason: string; count: number }[];
   notes: number;
 }
-const day = (d: Date) => d.toISOString().slice(0, 10);
 
 /** /admin/calibration — how reviewers respond to each rule's findings (Phase 7.6). Notes never edit rules. */
 export function CalibrationPage() {
@@ -35,8 +34,8 @@ export function CalibrationPage() {
   const { user } = useAuth();
   const admin = useIsAdmin(user?.id).data === true;
   const qc = useQueryClient();
-  const [from, setFrom] = useState(day(new Date(Date.now() - 90 * 86_400_000)));
-  const [to, setTo] = useState(day(new Date()));
+  const [from, setFrom] = useState(riyadhDate(new Date(Date.now() - 90 * 86_400_000)));
+  const [to, setTo] = useState(riyadhDate(new Date()));
   const [note, setNote] = useState<{ code: string; text: string } | null>(null);
   const report = useQuery({
     queryKey: ["calibration", from, to],
@@ -68,7 +67,7 @@ export function CalibrationPage() {
   if (!admin)
     return (
       <Page>
-        <EmptyState icon={<Gauge />} title={t("calibration.adminOnly")} />
+        <EmptyState page icon={<Gauge />} title={t("calibration.adminOnly")} />
       </Page>
     );
   return (

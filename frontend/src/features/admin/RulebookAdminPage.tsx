@@ -50,7 +50,10 @@ export function RulebookAdminPage() {
   const [label, setLabel] = useState("");
   const [editing, setEditing] = useState<Rule | null>(null);
   const refresh = () => {
-    void qc.invalidateQueries({ queryKey: ["rulebook-admin"] });
+    // The first list may still be on its way, asked for before this change: it is dropped, not waited for.
+    void qc
+      .cancelQueries({ queryKey: ["rulebook-admin"] })
+      .then(() => qc.invalidateQueries({ queryKey: ["rulebook-admin"] }));
     void qc.invalidateQueries({ queryKey: ["rulebook"] });
   };
   const onErr = () => toast.error(t("errors.generic"));
@@ -110,6 +113,7 @@ export function RulebookAdminPage() {
     return (
       <Page narrow>
         <EmptyState
+          page
           icon={<ShieldAlert />}
           title={t("admin.forbiddenTitle")}
           body={t("admin.forbiddenBody")}

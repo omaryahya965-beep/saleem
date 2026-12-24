@@ -4,6 +4,8 @@ import { ORG_ROLES } from "@/lib/permissions";
 
 const ME = "me";
 const NOW = new Date("2026-11-29T12:00:00Z");
+/** Long enough that only the deadlines below decide; the review period has its own test. */
+const SLA = { review_sla_business_days: 30, weekend_days: [5, 6] };
 let n = 0;
 const row = (p: Partial<AgendaRow>): AgendaRow => ({
   id: `p${++n}`,
@@ -52,7 +54,7 @@ const ROWS = [
   }),
 ];
 const titles = (role: (typeof ORG_ROLES)[number]) =>
-  roleAgenda(role, ROWS, ME, NOW).items.map((i) => `${i.reason}:${i.row.title}`);
+  roleAgenda(role, ROWS, ME, SLA, NOW).items.map((i) => `${i.reason}:${i.row.title}`);
 
 describe("organisation home agenda (one prioritised list per role)", () => {
   it("every role has a home kind", () => {
@@ -68,7 +70,7 @@ describe("organisation home agenda (one prioritised list per role)", () => {
       "awaiting:in review",
       "awaiting:resubmitted",
     ]);
-    const a = roleAgenda("owner", ROWS, ME, NOW);
+    const a = roleAgenda("owner", ROWS, ME, SLA, NOW);
     expect(a.reasons).toEqual([
       { reason: "overdue", n: 1 },
       { reason: "unassigned", n: 1 },
@@ -99,12 +101,12 @@ describe("organisation home agenda (one prioritised list per role)", () => {
   it("the viewer reads the latest decisions; the external reviewer gets no list", () => {
     expect(titles("viewer").every((x) => x.startsWith("decided:"))).toBe(true);
     expect(titles("viewer")).toHaveLength(3);
-    expect(roleAgenda("external_reviewer", ROWS, ME, NOW)).toEqual({ reasons: [], items: [] });
+    expect(roleAgenda("external_reviewer", ROWS, ME, SLA, NOW)).toEqual({ reasons: [], items: [] });
   });
 
   it("nothing is counted that is not in the list", () => {
     for (const r of ORG_ROLES) {
-      const a = roleAgenda(r, ROWS, ME, NOW);
+      const a = roleAgenda(r, ROWS, ME, SLA, NOW);
       expect(
         a.reasons.reduce((s, x) => s + x.n, 0),
         r,

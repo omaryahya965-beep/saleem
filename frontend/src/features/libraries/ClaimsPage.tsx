@@ -89,6 +89,7 @@ export function ClaimsPage() {
     return (
       <Page narrow>
         <EmptyState
+          page
           icon={<Building2 />}
           title={t("products.noOrgTitle")}
           body={t("products.noOrgBody")}
