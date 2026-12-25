@@ -8,6 +8,7 @@ import { useI18n, type TKey } from "@/i18n";
 import { supabase } from "@/lib/supabase";
 import type { Promotion, PromotionBundle, VersionSummary } from "@/lib/api/promotions";
 import { fetchConditions, fetchHistory, rk } from "@/lib/api/review";
+import { adOverdue, deadlinePassed } from "@/lib/overdue";
 import { LicenseCheck } from "./LicenseCheck";
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -174,7 +175,7 @@ export function WorkflowSection({
   const open = (conditions.data ?? []).filter(
     (c) => c.submission_id === p.current_version_id && c.status !== "verified",
   );
-  const overdue = p.deadline_at && new Date(p.deadline_at) < new Date();
+  const overdue = deadlinePassed(p) && adOverdue(p, null);
   return (
     <Box title={t("ws.info.workflow")}>
       <Row label={t("ws.header.humanStatus")}>

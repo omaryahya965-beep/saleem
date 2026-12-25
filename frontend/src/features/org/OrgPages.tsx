@@ -114,6 +114,8 @@ function SubmissionList({
     platform: string;
     status: string;
     overall_status: string | null;
+    attempts: number;
+    heartbeat_at: string | null;
     created_at: string;
     user_id: string | null;
   }[];
@@ -338,6 +340,7 @@ export function OrgPage({ id }: { id: string }) {
     return (
       <Page narrow>
         <ApiErrorState
+          page
           title={t("org.loadError")}
           error={q.error}
           onRetry={() => void q.refetch()}
@@ -842,6 +845,7 @@ export function CampaignPage({ id, cid }: { id: string; cid: string }) {
     return (
       <Page narrow>
         <ErrorState
+          page
           title={t("org.loadError")}
           retryLabel={t("common.retry")}
           onRetry={() => void q.refetch()}
@@ -852,7 +856,7 @@ export function CampaignPage({ id, cid }: { id: string; cid: string }) {
   if (!c)
     return (
       <Page narrow>
-        <EmptyState icon={<Megaphone />} title={t("errors.notFoundTitle")} />
+        <EmptyState page icon={<Megaphone />} title={t("errors.notFoundTitle")} />
       </Page>
     );
   const subs = q.data.submissions.filter((s) => s.campaign_id === cid);

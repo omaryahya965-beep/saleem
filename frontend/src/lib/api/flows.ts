@@ -42,10 +42,12 @@ export const flagOn = (features: Json | null | undefined, flag: string) =>
   );
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
+/** The date in Riyadh, as the ranges are sent (+03:00). The UTC date is still yesterday until 03:00. */
+export const riyadhDate = (d: Date) => day(new Date(d.getTime() + 3 * 3_600_000));
 /** The range /analytics opens with. */
 export const lastThirtyDays = () => ({
-  from: day(new Date(Date.now() - 30 * 86_400_000)),
-  to: day(new Date()),
+  from: riyadhDate(new Date(Date.now() - 30 * 86_400_000)),
+  to: riyadhDate(new Date()),
 });
 /** One cache entry for the page and its head start (warm.ts). */
 export const metricsQuery = (orgId: string, from: string, to: string, filters: MetricFilters) => ({

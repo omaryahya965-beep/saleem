@@ -17,9 +17,10 @@ import {
 import { useEffect, useState, type ReactNode } from "react";
 import { Skeleton, StatusChip, toast } from "@/components/ui";
 import { useI18n, type TKey } from "@/i18n";
-import { retrySubmission, startAnalysis, triggerAnalysis } from "@/lib/api/data";
+import { retrySubmission, startAnalysis } from "@/lib/api/data";
 import type { PromotionListItem } from "@/lib/api/promotions";
 import { fetchPersonalAllowances, type VersionCard } from "@/lib/api/personal";
+import { fileGone } from "@/features/reports/model";
 import { useUsage } from "@/features/settings/UsageMeter";
 import { cn } from "@/lib/utils";
 
@@ -60,6 +61,9 @@ export type AdAction =
 
 export function adAction(p: Pick<PromotionListItem, "current">): AdAction {
   const r = personalResult(p).key;
+  // The file was deleted (24 h): nothing is left to check. The ad's page offers to upload it again.
+  if (p.current && fileGone(p.current) && (r === "failed" || r === "unchecked"))
+    return { kind: "open", to: "/promotions/$id" };
   if (r === "needs_fixes" || r === "review") return { kind: "fix", to: "/promotions/$id/fix" };
   if (r === "failed" && p.current) return { kind: "retry", versionId: p.current.id };
   if (r === "unchecked" && p.current) return { kind: "start", versionId: p.current.id };
@@ -67,30 +71,25 @@ export function adAction(p: Pick<PromotionListItem, "current">): AdAction {
   return { kind: "open", to: "/promotions/$id" };
 }
 
-/** Starts the check of a version again: retry a failed run, start one never sent, or re-check a finished one. */
+/**
+ * Starts the check of a version: retry a failed run or start one never sent. A finished check is not repeated here:
+ * the version has not changed, so its saved result stands (D273).
+ */
 export function useRecheck() {
   const { t } = useI18n();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({
-      versionId,
-      mode,
-    }: {
-      versionId: string;
-      mode: "retry" | "start" | "again";
-    }) => {
-      if (mode === "retry") return retrySubmission(versionId);
-      if (mode === "start") return startAnalysis(versionId);
-      if (!(await triggerAnalysis(versionId))) throw new Error("start_failed");
-    },
-    onSuccess: () => {
-      toast.message(t("me.action.recheckStarted"));
+    mutationFn: async ({ versionId, mode }: { versionId: string; mode: "retry" | "start" }) =>
+      mode === "retry" ? retrySubmission(versionId) : startAnalysis(versionId),
+    onSuccess: () => toast.message(t("me.action.recheckStarted")),
+    onError: () => toast.error(t("personalAd.reanalyzeFailed")),
+    onSettled: () => {
       void qc.invalidateQueries({ queryKey: ["promotion"] });
       void qc.invalidateQueries({ queryKey: ["report"] });
       void qc.invalidateQueries({ queryKey: ["submission"] });
       void qc.invalidateQueries({ queryKey: ["usage"] });
+      void qc.invalidateQueries({ queryKey: ["billing"] });
     },
-    onError: () => toast.error(t("personalAd.reanalyzeFailed")),
   });
 }
 

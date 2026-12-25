@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { AlertTriangle, Download, Info, RefreshCw, Wand2 } from "lucide-react";
 import { useState } from "react";
 import { Button, Dialog, toast } from "@/components/ui";
+import { fileGone } from "@/features/reports/model";
 import { useI18n } from "@/i18n";
 import { signMedia, type ReportBundle } from "@/lib/api/data";
 import type { Promotion, VersionSummary } from "@/lib/api/promotions";
@@ -17,10 +18,13 @@ export function PersonalAdPanel({
   promotion: p,
   latest,
   report,
+  notStarted = false,
 }: {
   promotion: Promotion;
   latest: VersionSummary | null;
   report: ReportBundle | undefined;
+  /** The version is saved but its check was never started. */
+  notStarted?: boolean;
 }) {
   const { t, lang } = useI18n();
   const recheck = useRecheck();
@@ -32,6 +36,7 @@ export function PersonalAdPanel({
   );
   const r = personalResult({ current: latest });
   const done = latest?.status === "done";
+  const gone = Boolean(latest && fileGone(latest));
   const needsFix = r.key === "needs_fixes" || r.key === "review";
   const stage: LoopStage =
     r.key === "running" || r.key === "unchecked" || r.key === "failed" || r.key === "none"
@@ -83,8 +88,10 @@ export function PersonalAdPanel({
     : r.key === "ready"
       ? t("me.ad.leadReady")
       : r.key === "failed"
-        ? t("me.ad.leadFailed")
-        : t("me.ad.leadRunning");
+        ? t(gone ? "flow.processing.fileDeletedHint" : "me.ad.leadFailed")
+        : notStarted
+          ? t("me.ad.leadUnchecked")
+          : t("me.ad.leadRunning");
 
   return (
     <section
@@ -107,16 +114,15 @@ export function PersonalAdPanel({
               </Link>
             </Button>
           )}
-          {(done || r.key === "failed") && latest && (
+          {(done || r.key === "failed") && !gone && latest && (
             <Button
               variant="secondary"
               icon={<RefreshCw />}
               loading={recheck.isPending}
               onClick={() =>
-                recheck.mutate({
-                  versionId: latest.id,
-                  mode: r.key === "failed" ? "retry" : "again",
-                })
+                r.key === "failed"
+                  ? recheck.mutate({ versionId: latest.id, mode: "retry" })
+                  : toast.message(t("me.action.recheckSame"))
               }
               data-testid="personal-reanalyze"
             >

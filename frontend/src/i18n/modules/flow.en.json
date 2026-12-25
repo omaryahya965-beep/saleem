@@ -94,8 +94,11 @@
       "now": "Now",
       "elapsed": "{time} elapsed",
       "notCharged": "A check that cannot be completed does not count against your allowance.",
+      "fileDeletedHint": "The ad's file was deleted when its storage period ended. Upload it again to check it.",
       "failedHint": "SALEEM keeps your upload, so a retry continues from where the check stopped.",
       "notStartedTitle": "This ad has not been checked yet",
+      "fileDeletedBody": "The ad's file was deleted when its storage period ended, before it was checked. Upload it again to check it.",
+      "uploadAgain": "Upload the file again",
       "notStartedBody": "The ad is saved but its check has not started. Start it now and the result appears here within minutes.",
       "startNow": "Check it now"
     },

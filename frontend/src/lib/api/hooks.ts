@@ -45,6 +45,18 @@ export function useSubmissions(p: SubmissionListParams, enabled = true) {
 }
 
 /** Polls the submission while the pipeline runs (real progress from the backend). */
+/** How often a check is asked about: a running one every 1.5 s, one that nobody has started every 10 s. */
+export const followEvery = (
+  s: { status: string; heartbeat_at: string | null; attempts: number; created_at: string },
+  now = Date.now(),
+): number =>
+  s.status === "queued" &&
+  !s.heartbeat_at &&
+  !s.attempts &&
+  now - new Date(s.created_at).getTime() > 60_000
+    ? 10_000
+    : 1_500;
+
 export function useSubmissionStatus(id: string) {
   return useQuery({
     queryKey: qk.submission(id),
@@ -56,7 +68,7 @@ export function useSubmissionStatus(id: string) {
       q.state.data
         ? TERMINAL.has(q.state.data.status)
           ? false
-          : 1500
+          : followEvery(q.state.data)
         : q.state.error
           ? false
           : 1500,
@@ -78,11 +90,12 @@ export const fetchReportCached = (qc: QueryClient, id: string) =>
       queryFn: fetchSources,
       staleTime: REFERENCE_STALE,
     }),
-    // Always fresh (staleTime 0), but joins the status poll's request when one is in flight for this row.
+    // Joins the status poll's request when one is in flight for this row, or takes the row it has just brought (the
+    // compliance log asks for the report the moment the poll says «done»); anything older is read again.
     submission: qc.fetchQuery({
       queryKey: qk.submission(id),
       queryFn: () => fetchSubmission(id),
-      staleTime: 0,
+      staleTime: 1_000,
     }),
   });
 

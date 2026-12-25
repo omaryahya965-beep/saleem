@@ -1,0 +1,62 @@
+# NOT ACTIVE. This file is a template: GitHub only runs workflows found in .github/workflows, and this repository is
+# public. To use it, create a separate PRIVATE repository, copy ops/backup/{backup.sh,manifest.sql,files.mjs} into
+# ops/backup/ there and this file into .github/workflows/backup.yml. Steps, costs and restoring: qa/BACKUP_STRATEGY.md.
+name: backup
+on:
+  schedule:
+    - cron: "40 23 * * *" # 02:40 in Riyadh, every day
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: backup
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      RCLONE_CONFIG_DEST_TYPE: s3
+      RCLONE_CONFIG_DEST_PROVIDER: Cloudflare
+      RCLONE_CONFIG_DEST_ACCESS_KEY_ID: ${{ secrets.DEST_ACCESS_KEY_ID }}
+      RCLONE_CONFIG_DEST_SECRET_ACCESS_KEY: ${{ secrets.DEST_SECRET_ACCESS_KEY }}
+      RCLONE_CONFIG_DEST_ENDPOINT: ${{ secrets.DEST_ENDPOINT }}
+      RCLONE_CONFIG_DEST_NO_CHECK_BUCKET: "true"
+      BUCKET: ${{ secrets.DEST_BUCKET }}
+    steps:
+      - name: Refuse to run in a public repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: '[ "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" = true ]'
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.8.0
+      - run: sudo apt-get update -q && sudo apt-get install -y -q rclone postgresql-client
+      - name: Database
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }} # the SESSION pooler address (GitHub's computers have no IPv6)
+        run: |
+          printf '%s' "${{ vars.BACKUP_CERT }}" > cert.pem
+          BACKUP_CERT=cert.pem bash ops/backup/backup.sh out
+          rclone copy out "dest:$BUCKET/db/daily"
+          if [ "$(date -u +%u)" = 7 ]; then rclone copy out "dest:$BUCKET/db/weekly"; fi
+          if [ "$(date -u +%d)" = 01 ]; then rclone copy out "dest:$BUCKET/db/monthly"; fi
+      - name: Uploaded files (Sundays)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          [ "$(date -u +%u)" = 7 ] || [ "${{ github.event_name }}" = workflow_dispatch ] || exit 0
+          node ops/backup/files.mjs download files
+          name="saleem-files-$(date -u +%Y%m%dT%H%M%SZ).tar.cms"
+          tar -cf - files | openssl cms -encrypt -binary -stream -aes256 -outform DER -out "$name" cert.pem
+          rclone copy "$name" "dest:$BUCKET/files"
+      - name: Keep 14 daily, 8 weekly, 6 monthly copies and 4 weeks of files
+        # Only after a new copy has arrived: a failing backup never deletes the older ones.
+        run: |
+          [ "$(rclone lsf "dest:$BUCKET/db/daily" --max-age 1d --include '*.cms' | wc -l)" -ge 1 ]
+          rclone delete "dest:$BUCKET/db/daily" --min-age 14d
+          rclone delete "dest:$BUCKET/db/weekly" --min-age 56d
+          rclone delete "dest:$BUCKET/db/monthly" --min-age 186d
+          rclone delete "dest:$BUCKET/files" --min-age 29d
+      - if: always()
+        run: rm -rf out files cert.pem *.cms

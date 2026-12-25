@@ -164,7 +164,9 @@ export async function fetchOrg(id: string) {
       .order("created_at", { ascending: false }),
     supabase
       .from("submissions")
-      .select("id, title, platform, status, overall_status, created_at, user_id, campaign_id")
+      .select(
+        "id, title, platform, status, overall_status, attempts, heartbeat_at, created_at, user_id, campaign_id",
+      )
       .eq("org_id", id)
       .order("created_at", { ascending: false })
       .limit(200),
@@ -329,7 +331,8 @@ export async function updateRule(id: string, patch: Tables["rules"]["Update"]) {
 }
 export const rerunSubmission = async (sid: string) => {
   check(await supabase.rpc("rerun_submission", { _sid: sid }));
-  await supabase.functions.invoke("analyze", { body: { submission_id: sid } });
+  const { error } = await supabase.functions.invoke("analyze", { body: { submission_id: sid } });
+  if (error) throw error;
 };
 
 // ---------------------------------------------------------------- notifications

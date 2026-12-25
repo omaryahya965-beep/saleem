@@ -1,5 +1,9 @@
 # Remaining issues
 
+> **After round 3 (25 December 2026):** the current list of open points and decisions is in
+> [ROUND_3_REPORT](ROUND_3_REPORT.md#still-open). Points A to E below still apply, except E, which is done. The rest of this page is
+> the state after round 2.
+
 No known blocker. The 11 issues of the first round were each looked at again; this is where they stand.
 
 ## The 11 issues of the first round

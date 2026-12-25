@@ -13,6 +13,7 @@
       "start": "Check now",
       "follow": "Follow check",
       "open": "Open",
+      "recheckSame": "This version's result is saved and its content has not changed. Edit the ad or upload a new version to check it again.",
       "recheckStarted": "Check started. The result will be ready in a few minutes."
     },
     "findings": "{v} violations · {w} warnings",
@@ -170,6 +171,7 @@
       "leadReady": "No findings in this ad's latest check",
       "leadFailed": "The check could not finish. Try again.",
       "leadRunning": "Your ad is being checked",
+      "leadUnchecked": "This ad has not been checked yet",
       "fix": "Fix the ad"
     },
     "archive": {

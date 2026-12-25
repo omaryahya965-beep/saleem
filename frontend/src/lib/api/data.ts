@@ -49,11 +49,10 @@ function fail(error: { message: string; code?: string } | null, fallback = "unkn
  * The active rulebook version and its rules, straight from the database (RLS: public read). Errors are thrown and an
  * empty result stays empty: there is no fallback catalogue, so no screen shows rules the engine does not have.
  */
-// PERF REG-1: the rulebook UI and reports never read source_verification_notes, source_evidence, change_reason,
-// csv_activation_status, possible_duplicate_of, deterministic_check or llm_instructions (the admin editor has its own
-// query, fetchAllVersions). Leaving them out cuts the payload by about a third. Those fields are absent at run time.
+// PERF REG-1: only the columns the rulebook UI and the reports read (the admin editor has its own query,
+// fetchAllVersions). The others are absent at run time: a screen that needs one adds it here.
 const RULE_COLUMNS =
-  "id,code,rulebook_version_id,category,title_ar,title_en,description_ar,description_en,source_name,source_url,source_date,check_type,default_severity,applies_to_categories,is_active,legal_status,source_verified,source_name_en,pack,regulatory_source_id,article_ref,additional_citations,official_text_ar,summary_ar,summary_en,applicability,content_triggers,check_kind,finding_type_on_fail,review_state,legal_reviewed_by,legal_reviewed_at,supersedes_rule_id,check_mode,evidence_policy_ar,applicability_ar,citation_scope,source_original_url,source_verified_url,source_title,source_document_page,source_verification,source_link_status,source_verified_at,source_effective_date,source_version,source_advisory_candidate";
+  "id,code,rulebook_version_id,category,title_ar,title_en,description_ar,description_en,source_name,source_url,source_date,default_severity,is_active,legal_status,source_name_en,pack,regulatory_source_id,article_ref,official_text_ar,summary_ar,summary_en,applicability,content_triggers,check_kind,review_state,legal_reviewed_at,check_mode,evidence_policy_ar,applicability_ar,citation_scope,source_verified_url,source_title,source_document_page,source_verification,source_verified_at,source_effective_date,source_version";
 
 export async function fetchRulebook(): Promise<{ version: RulebookVersion | null; rules: Rule[] }> {
   // PERF: the active version and its rules are read in parallel (one round trip instead of two): the rules query

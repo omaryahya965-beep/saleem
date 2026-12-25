@@ -31,11 +31,12 @@ export function ReportSkeleton() {
   );
 }
 
-export function NotFoundReport() {
+export function NotFoundReport({ page = true }: { page?: boolean }) {
   const { t } = useI18n();
   return (
     <Page narrow>
       <EmptyState
+        page={page}
         icon={<FileQuestion />}
         title={t("report.notFoundTitle")}
         body={t("report.notFoundBody")}
@@ -72,6 +73,9 @@ export function CheckPage({
       void qc.invalidateQueries({ queryKey: ["promotion"] });
       void qc.invalidateQueries({ queryKey: ["promotions"] });
       void qc.invalidateQueries({ queryKey: ["submissions"] });
+      // The check was counted when it started, after the upload page had already refreshed the plan's counter.
+      void qc.invalidateQueries({ queryKey: ["usage"] });
+      void qc.invalidateQueries({ queryKey: ["billing"] });
     }
     lastStatus.current = s;
   }, [status.data?.status, qc]);
@@ -86,10 +90,11 @@ export function CheckPage({
   if (status.isPending) return <ReportSkeleton />;
   if (status.isError) {
     if (status.error instanceof ApiError && status.error.code === "not_found")
-      return <NotFoundReport />;
+      return <NotFoundReport page={!workspace} />;
     return (
       <Page narrow>
         <ApiErrorState
+          page={!workspace}
           title={t("report.loadErrorTitle")}
           error={status.error}
           onRetry={() => void status.refetch()}
@@ -102,6 +107,7 @@ export function CheckPage({
     return (
       <Page narrow>
         <ApiErrorState
+          page={!workspace}
           title={t("report.loadErrorTitle")}
           error={report.error}
           onRetry={() => void report.refetch()}

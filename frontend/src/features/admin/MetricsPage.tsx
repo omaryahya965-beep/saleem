@@ -69,6 +69,7 @@ export function MetricsPage() {
     return (
       <Page narrow>
         <EmptyState
+          page
           icon={<ShieldAlert />}
           title={t("admin.forbiddenTitle")}
           body={t("admin.forbiddenBody")}

@@ -1,5 +1,8 @@
 # Master report
 
+> Rounds 1 and 2, released on 24 December 2026 as `91d3607`. The next release is described in
+> [ROUND_3_REPORT](ROUND_3_REPORT.md).
+
 SALEEM quality and performance work, two rounds, 2026-12-24, on top of commit `9a128d4`.
 
 **Verdict: READY TO PUSH.** The documented limitations below do not block it.

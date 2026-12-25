@@ -343,12 +343,13 @@ export function ReportView({
     (run as { rulebook_version_id?: string | null } | null)?.rulebook_version_id ?? null;
   const rerun = useMutation({
     mutationFn: () => rerunSubmission(sub.id),
-    onSuccess: () => {
-      toast.success(t("report.rerunDone"));
+    onSuccess: () => toast.success(t("report.rerunDone")),
+    onError: () => toast.error(t("errors.generic")),
+    // Also after an error: the check may be back in the queue already.
+    onSettled: () => {
       void qc.invalidateQueries({ queryKey: qk.submission(sub.id) });
       void qc.invalidateQueries({ queryKey: qk.report(sub.id) });
     },
-    onError: () => toast.error(t("errors.generic")),
   });
 
   const issues = useMemo(
@@ -424,6 +425,7 @@ export function ReportView({
       toast.success(t("report.deleteMediaDone"));
       setConfirmDelete(false);
       void qc.invalidateQueries({ queryKey: qk.report(sub.id) });
+      void qc.invalidateQueries({ queryKey: ["promotion"] });
     },
     onError: () => toast.error(t("errors.generic")),
   });
@@ -504,6 +506,8 @@ export function ReportView({
   );
   const menuItem =
     "flex h-11 cursor-pointer items-center gap-2.5 rounded-sm px-3 text-sm outline-none data-[highlighted]:bg-sunken";
+  // Every check opens inside its advertisement, whose page has the other actions; sharing the report and deleting the
+  // file are only here. A company's file is not deleted by hand: a reviewed version keeps it for the audit record.
   const more = isOwner && (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
@@ -521,11 +525,13 @@ export function ReportView({
             <Share2 aria-hidden="true" className="size-4" />
             {t("report.share")}
           </DropdownMenu.Item>
-          <DropdownMenu.Item onSelect={() => rerun.mutate()} className={menuItem}>
-            <RefreshCw aria-hidden="true" className="size-4" />
-            {t("report.rerun")}
-          </DropdownMenu.Item>
-          {!sub.media_deleted_at && sub.file_path && (
+          {!workspace && (
+            <DropdownMenu.Item onSelect={() => rerun.mutate()} className={menuItem}>
+              <RefreshCw aria-hidden="true" className="size-4" />
+              {t("report.rerun")}
+            </DropdownMenu.Item>
+          )}
+          {!workspace?.promotion.org_id && !sub.media_deleted_at && sub.file_path && (
             <DropdownMenu.Item
               onSelect={() => setConfirmDelete(true)}
               className="flex h-11 cursor-pointer items-center gap-2.5 rounded-sm px-3 text-sm text-red outline-none data-[highlighted]:bg-red-bg"
@@ -558,7 +564,9 @@ export function ReportView({
         }}
         meta={meta}
         actions={
-          workspace ? undefined : (
+          workspace ? (
+            more
+          ) : (
             <>
               {primary}
               {secondary}

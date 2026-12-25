@@ -57,6 +57,7 @@ function NotFoundComponent() {
   return (
     <div className="mx-auto flex min-h-[70dvh] max-w-xl items-center px-4">
       <EmptyState
+        page
         className="w-full"
         icon={<Compass />}
         title={t("errors.notFoundTitle")}
@@ -78,6 +79,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
   return (
     <div className="mx-auto flex min-h-[70dvh] max-w-xl items-center px-4">
       <ErrorState
+        page
         className="w-full"
         title={t("errors.pageFailedTitle")}
         body={t("errors.pageFailedBody")}

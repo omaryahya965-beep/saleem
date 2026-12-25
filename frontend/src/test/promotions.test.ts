@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { emptyContext, pickVersion, resultOf } from "@/features/promotions/model";
+import { statusOf } from "@/features/submissions/DashboardPage";
 import { translate } from "@/i18n";
 import type { VersionSummary } from "@/lib/api/promotions";
 
@@ -28,6 +29,25 @@ describe("automated result labels", () => {
     expect(resultOf(v(1, "transcribing", null))?.tone).toBe("processing");
     expect(resultOf(v(1, "failed", null))?.key).toBe("promo.result.failed");
     expect(resultOf(null)).toBeNull();
+  });
+  it("a check nobody started is «not checked», never «being analysed» (company list, archive, organisation)", () => {
+    const saved = {
+      status: "queued",
+      overall_status: null,
+      attempts: 0,
+      heartbeat_at: null,
+      created_at: new Date(Date.now() - 60_000).toISOString(),
+    } as unknown as VersionSummary;
+    expect(resultOf(saved)).toEqual({ tone: "neutral", key: "promo.result.not_checked" });
+    expect(statusOf(saved)).toEqual({ tone: "neutral", key: "status.not_checked" });
+    // Sent for checking (claimed once, or saved this second): being checked.
+    for (const sent of [
+      { ...saved, attempts: 1 },
+      { ...saved, created_at: new Date().toISOString() },
+    ]) {
+      expect(resultOf(sent)?.key).toBe("promo.result.processing");
+      expect(statusOf(sent).key).toBe("status.processing");
+    }
   });
   it("never uses forbidden approval wording", () => {
     for (const lang of ["ar", "en"] as const)

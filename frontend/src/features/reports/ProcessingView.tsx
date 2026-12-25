@@ -16,7 +16,7 @@ import {
   type Submission,
 } from "@/lib/api/data";
 import { cn } from "@/lib/utils";
-import { analysisNeverStarted, analysisStartStalled, pipelineErrorText } from "./model";
+import { analysisNeverStarted, analysisStartStalled, fileGone, pipelineErrorText } from "./model";
 import { qk } from "@/lib/api/hooks";
 
 const STEPS = ["upload", "transcribe", "deterministic", "llm", "merge"] as const;
@@ -113,6 +113,7 @@ export function ProcessingView({ submission: sub }: { submission: Submission }) 
   const current = stepIndex(sub);
   const progress = failed ? sub.progress : Math.max(sub.progress, 3);
   const isOwner = Boolean(user && sub.user_id === user.id);
+  const gone = fileGone(sub);
 
   const elapsed = Math.max(0, (now - new Date(sub.created_at).getTime()) / 1000);
   const slow = elapsed > 240;
@@ -142,6 +143,7 @@ export function ProcessingView({ submission: sub }: { submission: Submission }) 
   const autoCount = autoRetries.get(sub.id) ?? 0;
   const autoRetry =
     failed &&
+    !gone &&
     isOwner &&
     TRANSIENT_ERRORS.has(sub.error_message ?? "") &&
     autoCount < AUTO_RETRY_DELAYS_S.length;
@@ -180,13 +182,22 @@ export function ProcessingView({ submission: sub }: { submission: Submission }) 
           data-testid="not-started"
         >
           <h1 className="text-2xl font-bold sm:text-3xl">{t("flow.processing.notStartedTitle")}</h1>
-          <p className="prose-measure text-fg-muted">{t("flow.processing.notStartedBody")}</p>
+          <p className="prose-measure text-fg-muted">
+            {t(gone ? "flow.processing.fileDeletedBody" : "flow.processing.notStartedBody")}
+          </p>
           {sub.title && (
             <p className="inline-flex rounded-full bg-sunken px-3 py-1 text-sm font-medium text-fg">
               <bdi>{sub.title}</bdi>
             </p>
           )}
-          {isOwner && (
+          {isOwner && gone && (
+            <Button asChild>
+              <Link to="/new" search={sub.promotion_id ? { promotion: sub.promotion_id } : {}}>
+                {t("flow.processing.uploadAgain")}
+              </Link>
+            </Button>
+          )}
+          {isOwner && !gone && (
             <Button
               icon={<Play />}
               loading={restart.isPending}
@@ -352,12 +363,19 @@ export function ProcessingView({ submission: sub }: { submission: Submission }) 
         <div className="flex flex-col gap-3 border-t border-border bg-sunken/40 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-10">
           {failed ? (
             <>
-              <p className="text-xs text-fg-muted">{t("flow.processing.failedHint")}</p>
+              <p className="text-xs text-fg-muted">
+                {t(gone ? "flow.processing.fileDeletedHint" : "flow.processing.failedHint")}
+              </p>
               <div className="flex flex-col-reverse gap-2 sm:flex-row">
                 <Button asChild variant="secondary">
-                  <Link to="/new">{t("processing.startOver")}</Link>
+                  <Link
+                    to="/new"
+                    search={gone && sub.promotion_id ? { promotion: sub.promotion_id } : {}}
+                  >
+                    {t(gone ? "flow.processing.uploadAgain" : "processing.startOver")}
+                  </Link>
                 </Button>
-                {isOwner && (
+                {isOwner && !gone && (
                   <Button
                     icon={<RotateCcw />}
                     loading={retry.isPending}

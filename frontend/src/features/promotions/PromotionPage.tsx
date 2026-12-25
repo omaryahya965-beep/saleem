@@ -40,6 +40,10 @@ import { useAuth } from "@/lib/api/auth";
 import { ApiError } from "@/lib/api/data";
 import { fetchMyMemberships, rerunSubmission } from "@/lib/api/features";
 import { useReport, useSubmissionStatus } from "@/lib/api/hooks";
+import { useOrgSettings } from "@/lib/api/orgSettings";
+import { adOverdue, deadlinePassed } from "@/lib/overdue";
+import { fileGone } from "@/features/reports/model";
+import { useNeverStarted } from "@/features/reports/useNeverStarted";
 import { coverageOf } from "@/features/reports/RuleOutcomes";
 import {
   OPEN_STATUSES,
@@ -88,6 +92,7 @@ export function PromotionPage({ id, v, t: startAt }: { id: string; v?: number; t
       return (
         <Page narrow>
           <EmptyState
+            page
             icon={<FileQuestion />}
             title={t("promo.notFoundTitle")}
             body={t("promo.notFoundBody")}
@@ -102,6 +107,7 @@ export function PromotionPage({ id, v, t: startAt }: { id: string; v?: number; t
     return (
       <Page narrow>
         <ApiErrorState
+          page
           title={t("promo.notFoundTitle")}
           error={promo.error}
           onRetry={() => void promo.refetch()}
@@ -125,8 +131,10 @@ export type AnalysisState =
 export function analysisState(
   status: string | null | undefined,
   coveragePartial = false,
+  /** Saved, but nobody started the check (useNeverStarted): it is not waiting its turn. */
+  neverStarted = false,
 ): AnalysisState {
-  if (!status) return "not_started";
+  if (!status || (neverStarted && status === "queued")) return "not_started";
   if (status === "done") return coveragePartial ? "partial" : "done";
   if (["queued", "extracting", "transcribing", "analyzing", "failed"].includes(status))
     return status as AnalysisState;
@@ -202,19 +210,21 @@ function PromotionView({
   // Done but some applicable rules could not be evaluated → «اكتمل جزئياً» (same cached report as the tab).
   const shownStatus = isLatest ? liveStatus : version?.status;
   const report = useReport(version?.id ?? "", Boolean(version?.id) && shownStatus === "done");
+  const neverStarted = useNeverStarted(isLatest ? (live.data ?? latest) : version);
   const aState = analysisState(
     shownStatus,
     report.data ? coverageOf(report.data)?.status === "partial" : false,
+    neverStarted,
   );
   const statusLabel = t(`promo.reviewStatus.${p.review_status}` as TKey);
   // «غير مُسند» only for the reviewer slot; an unknown creator is «—».
   const person = (id: string | null | undefined, empty = t("ws.header.unassigned")) =>
     id ? (bundle.people?.[id]?.name ?? t("ws.header.unknownPerson")) : empty;
-  const overdue = Boolean(
-    p.deadline_at &&
-    new Date(p.deadline_at) < new Date() &&
-    !["approved", "rejected", "archived", "withdrawn"].includes(p.review_status),
-  );
+  const settings = useOrgSettings(p.org_id);
+  // The review period is the organisation's own: until its settings are here only a passed deadline counts.
+  const overdue = settings.data
+    ? adOverdue(p, settings.data)
+    : adOverdue({ ...p, submitted_at: null }, null);
   const me = { userId: user?.id ?? null, orgRole: role, isOwner };
   // D211: a personal advertisement (no organisation) has no human review workflow at all.
   const personal = !p.org_id;
@@ -250,7 +260,7 @@ function PromotionView({
                 {p.is_demo && <Badge variant="neutral">{t("common.demo")}</Badge>}
                 {overdue && (
                   <Badge variant="outline" className="text-red">
-                    {t("ws.header.overdue")}
+                    {t(deadlinePassed(p) ? "ws.header.overdue" : "summary.overdue")}
                   </Badge>
                 )}
               </div>
@@ -313,7 +323,12 @@ function PromotionView({
               <Meta label={t("ws.header.assignee")}>{person(p.assigned_reviewer_id)}</Meta>
               <Meta label={t("ws.header.deadline")}>
                 {p.deadline_at ? (
-                  <span className={cn("inline-flex items-center gap-1", overdue && "text-red")}>
+                  <span
+                    className={cn(
+                      "inline-flex items-center gap-1",
+                      overdue && deadlinePassed(p) && "text-red",
+                    )}
+                  >
                     <CalendarClock aria-hidden="true" className="size-3.5" />
                     {formatDate(p.deadline_at)}
                   </span>
@@ -384,7 +399,12 @@ function PromotionView({
           <NextStep promotion={p} latest={latest} analysis={aState} me={me} canUpload={canUpload} />
         )}
         {isLatest && personal && (
-          <PersonalAdPanel promotion={p} latest={latest} report={report.data} />
+          <PersonalAdPanel
+            promotion={p}
+            latest={latest}
+            report={report.data}
+            notStarted={aState === "not_started"}
+          />
         )}
         {isLatest && !personal && (
           <DecisionSummary
@@ -551,6 +571,13 @@ function NextStep({
   if (!p.org_id) key = "personal";
   else if (["queued", "extracting", "transcribing", "analyzing"].includes(analysis))
     key = "marketer.analysis_running";
+  // Nothing to answer or send yet: the check comes first (whoever uploaded the version starts it).
+  else if (latest && analysis === "not_started" && ["draft", "changes_requested"].includes(s))
+    key = fileGone(latest)
+      ? "all.file_deleted"
+      : uploadedIt
+        ? "marketer.start_check"
+        : "all.not_checked";
   else if (role === "legal")
     key = s === "escalated" && p.escalated_to === me.userId ? "legal.answer" : "legal.none";
   else if (decider && s === "pending_review" && !p.assigned_reviewer_id && assigner)
@@ -869,10 +896,13 @@ function InfoPanel({
     onSuccess: () => {
       toast.success(t("promo.rerunStarted"));
       setChanged(false);
+    },
+    onError: () => toast.error(t("errors.generic")),
+    // Also after an error: the check may be back in the queue already.
+    onSettled: () => {
       void qc.invalidateQueries({ queryKey: pk.promotion(p.id) });
       void qc.invalidateQueries({ queryKey: ["submission", currentVersion!.id] });
     },
-    onError: () => toast.error(t("errors.generic")),
   });
   const canRerun = Boolean(user && currentVersion && currentVersion.user_id === user.id);
   const product = bundle.product;

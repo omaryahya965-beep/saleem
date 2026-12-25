@@ -1,14 +1,22 @@
 import type { StatusTone } from "@/components/ui";
+import { analysisNeverStarted } from "@/features/reports/model";
 import type { TKey } from "@/i18n";
 import type { CommunicationType, PromotionContext, VersionSummary } from "@/lib/api/promotions";
 
 /** Automated-result chip for a version (05_UX_SPEC §6.2 labels; never "compliant"). */
-export function resultOf(v: Pick<VersionSummary, "status" | "overall_status"> | null): {
+export function resultOf(
+  v: Pick<
+    VersionSummary,
+    "status" | "overall_status" | "attempts" | "heartbeat_at" | "created_at"
+  > | null,
+): {
   tone: StatusTone;
   key: TKey;
 } | null {
   if (!v) return null;
   if (v.status === "failed") return { tone: "neutral", key: "promo.result.failed" };
+  if (analysisNeverStarted(v, Date.now(), false))
+    return { tone: "neutral", key: "promo.result.not_checked" };
   if (v.status !== "done") return { tone: "processing", key: "promo.result.processing" };
   if (v.overall_status === "needs_fixes")
     return { tone: "violation", key: "promo.result.needs_fixes" };

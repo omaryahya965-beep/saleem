@@ -279,13 +279,15 @@ export type VersionSummary = Pick<
   | "analyzed_at"
   | "title"
   | "user_id"
+  | "attempts"
+  | "heartbeat_at"
+  | "media_deleted_at"
 >;
 
 /** Personal lists also carry what the cards show: preview file, length, and the latest run's findings. */
 export interface VersionCardSource {
   duration_seconds?: number | null;
   thumbnail_path?: string | null;
-  media_deleted_at?: string | null;
   analysis_runs?: { started_at: string; findings: { severity: string }[] }[];
 }
 export interface PromotionListItem extends Promotion {
@@ -305,7 +307,7 @@ export interface PromotionFilters {
 }
 
 const VERSION_COLS =
-  "id, version_no, status, overall_status, kind, created_at, analyzed_at, title, user_id";
+  "id, version_no, status, overall_status, kind, created_at, analyzed_at, title, user_id, attempts, heartbeat_at, media_deleted_at";
 
 // QA-PERF: the current version and the product are embedded, so a list is ONE round trip instead of two (200–350 ms each in
 // production). RLS applies to embedded rows exactly as to separate reads: a row the caller may not read comes back null.
@@ -315,7 +317,7 @@ const LIST_SELECT =
 // QA-PERF: a personal account's cards used to ask for this once the list was there (one more round trip before the home
 // screen was complete). An individual has few ads, so it comes with the list.
 const PERSONAL_SELECT =
-  `*, current:submissions!promotions_current_version_fk(${VERSION_COLS}, duration_seconds, thumbnail_path, media_deleted_at, analysis_runs(started_at, findings!findings_run_id_fkey(severity))), product:products!promotions_product_fk(id, name_ar, name_en, status)` as const;
+  `*, current:submissions!promotions_current_version_fk(${VERSION_COLS}, duration_seconds, thumbnail_path, analysis_runs(started_at, findings!findings_run_id_fkey(severity))), product:products!promotions_product_fk(id, name_ar, name_en, status)` as const;
 
 export async function listPromotions(f: PromotionFilters = {}): Promise<PromotionListItem[]> {
   let q = supabase

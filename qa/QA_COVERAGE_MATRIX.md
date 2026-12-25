@@ -1,35 +1,52 @@
 # Coverage matrix
 
-All tests ran on a production build against the isolated local stack (`saleem_iso`) with the deterministic AI provider.
-Numbers in the first column refer to [FEATURE_INVENTORY](FEATURE_INVENTORY.md). "Loaded" means that the page opened
-without console errors and with real content, not that every action on it was exercised.
+Status on 25 December 2026, after the third round. Numbers refer to [FEATURE_INVENTORY](FEATURE_INVENTORY.md).
 
-| Feature | Real browser | Automated tests | State |
-|---|---|---|---|
-| 1–6 public pages | loaded, 13 widths, ar/en, 3 engines | e2e `public`, smoke | tested |
-| 3 pricing and its buttons | 9 paths | e2e `pricing` | tested |
-| 7 sign-in | wrong password, empty form | unit, e2e | tested |
-| 8 password reset | forms loaded | – | **partly**: the email itself was not sent |
-| 9 demo accounts | 10/10 enter and switch; 5 at once | unit, e2e | tested |
-| 10–13 dashboards, workspaces | all roles, switching, refresh | unit, e2e, pgTAP | tested |
-| 14 notifications | new one refreshes the open page | unit | tested |
-| 15 new check | text, image, PDF, video | backend, e2e | tested, local provider |
-| 16–19 advertisements | list, open, edit, deep links, unknown and foreign ids | unit, e2e | tested |
-| 20–22 log, verify, share | created, opened, decided | backend | tested |
-| 23–25 review workflow | assign, decide, escalate, conditions | backend, pgTAP, e2e | main paths tested; not every combination of preset and role in the browser |
-| 26–29 libraries, company rules | loaded, create, double submit | backend, pgTAP | tested |
-| 30 studio | full walkthrough | backend | tested, local provider |
-| 31 ask | loaded | backend | **partly**: no answer from a real model |
-| 32–36 management | loaded, settings switch | backend, pgTAP | tested |
-| 37 partners | full walkthrough and isolation | backend, pgTAP | tested |
-| 38 API and webhooks | cards loaded | backend | **partly**: nothing delivered to an outside address |
-| 39 billing, settings, archive | loaded, simulated checkout | unit, backend, pgTAP | tested; no real payment exists |
-| 40 platform admin | 4 pages loaded; a normal owner is refused | backend | **partly**: rule publishing not driven in the browser |
+**What the categories mean**
 
-## Not tested
+- **Locally:** a real browser on a production build, the isolated database, and the results checked in that database.
+  The AI is a deterministic stand-in: it proves the flow, **not** the quality of a real AI answer.
+- **In production:** seen on the live site on 24 December 2026, release `91d3607`, reading only. This round's fixes are
+  not live yet.
+- **Partial:** the main path works, but the named part was simulated or left out.
 
-- Real AI providers: cost money, and the brief forbids provider changes and extra cost.
-- Emails and outside webhooks: externally visible.
-- The new frontend on Vercel: needs your deployment ([POST_DEPLOYMENT_TESTS](POST_DEPLOYMENT_TESTS.md)).
-- Physical phones and Safari on Apple devices: Playwright WebKit was used instead.
-- Load from many simultaneous real users.
+| # | Feature | Locally | In production | What was not covered |
+|---|---|---|---|---|
+| 1–6 | Public pages, pricing, rulebook, sample | Full | Full | – |
+| 7 | Sign-in and sign-up | Full | Sign-in only | Sign-up on the live site would create a real account |
+| 8 | Password reset | Full | Not tested | The email arrived in a local mailbox; delivery by the live mail service |
+| 9 | Demo accounts, all 10 roles | Full | Full | – |
+| 10 | Onboarding, personal and company | Full | Page only | Needs a new account |
+| 11–13 | Dashboards, workspaces | Full | Full | – |
+| 14 | Notifications | Full | Full | – |
+| 15 | New check: text, image, PDF, video | Full | Form only | A live check uses real AI quota |
+| 16–17 | Advertisement list and page | Full | Full | – |
+| 18 | Correct and check again | **Partial** | Page only | The AI's proposed text was written by the test; video correction not tested |
+| 19–21 | Old links, compliance log, verification | Full | Full | – |
+| 22 | Share link and brand decision | Full | Not tested | **Could not be reached in the app before this round** |
+| 23 | Review queue | Full | Full | – |
+| 24 | Review: assign, conditions, reject, legal, several steps | Full | Read only | – |
+| 25 | Risk, self-approval, withdrawal, variations | Full | Not tested | – |
+| 26 | Claims | Full | Read only | Expiry by moving the date and running the daily job |
+| 27 | Disclaimers | **Partial** | Read only | No approval step tested; archiving does not exist in the interface |
+| 28–29 | Products, company rules | Full | Read only | – |
+| 30 | AI studio | **Partial** | Page only | Voice needs a model download, AI-written scripts need a key |
+| 31 | Ask SALEEM | **Partial** | Page only | Answers with sources tested; no real AI wording |
+| 32–33 | Analytics, audit | Full | Full | – |
+| 34 | Team and invitations | Full | Read only | The app shows a link and sends no email |
+| 35 | Campaigns, `/org/$id/campaigns/$cid` | Full | Not tested | – |
+| 36 | Roles, settings, feature switches | Full | Read only | – |
+| 37 | Partners, `/partner/link/$id` | Full, by link | Not tested | Sign-in by 6-digit code: see the open points in [ROUND_3_REPORT](ROUND_3_REPORT.md) |
+| 38 | API keys and webhooks | **Partial** | Not tested | Keys full; an event was queued, delivery to an outside address **blocked** by design locally |
+| 39 | Billing, settings, archive, export, deletion | Full | Read only | Payments are simulated in the product itself |
+| 40 | Platform admin: metrics, rules, eval, calibration | **Partial** | Pages refused correctly | Publishing a rulebook left out on purpose; the evaluation page has no data to show |
+
+The seven pages nobody had opened before are now all covered: the four `/admin` pages, `/archive/$id`,
+`/org/$id/campaigns/$cid` and `/partner/link/$id`.
+
+## Blocked or not tested
+
+- **Real AI providers:** cost money. Everything above that involves AI used the stand-in.
+- **Outside email and webhooks:** would reach real recipients.
+- **Physical iPhones and Saudi mobile networks:** not available. Safari's engine was used instead.
+- **Many real users at once.**

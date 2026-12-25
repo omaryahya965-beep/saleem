@@ -5,7 +5,8 @@ import { useI18n, type TKey } from "@/i18n";
 import { useAuth } from "@/lib/api/auth";
 import { fetchMyOrgs } from "@/lib/api/features";
 import { listPromotions } from "@/lib/api/promotions";
-import { fetchQueue, isOverdue } from "@/lib/api/review";
+import { fetchQueue } from "@/lib/api/review";
+import { isOverdue } from "@/lib/overdue";
 import { claimsDue, fetchClaims } from "@/lib/api/libraries";
 import { summarize } from "./model";
 
@@ -40,7 +41,7 @@ export function WorkSummary() {
     me: user.id,
     promotions: mine.data ?? [],
     queue: queue.data ?? [],
-    overdue: (queue.data ?? []).filter((p) => isOverdue(p, 3)).length,
+    overdue: (queue.data ?? []).filter((p) => isOverdue(p, null)).length,
     claimsDue: claimsDue(due.data ?? []).length,
     reviewer,
     admin,

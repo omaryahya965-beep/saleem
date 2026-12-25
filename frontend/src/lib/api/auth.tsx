@@ -58,7 +58,7 @@ export const INDIVIDUAL_DEMO = "individual" as const;
 /**
  * D253: run demo-login in the database's region. By default a function runs near the visitor, and each of its
  * database calls then crosses the world (measured on the hosted project in Sydney: about 2 s per login,
- * 0.6 s when pinned). Unset (local stacks): no region header, unchanged behaviour.
+ * 0.6 s when pinned). Unset (local stacks): no region is named, unchanged behaviour.
  */
 const FUNCTIONS_REGION = import.meta.env.VITE_SUPABASE_FUNCTIONS_REGION?.trim() || undefined;
 
@@ -93,29 +93,35 @@ export interface DemoHome {
   role: string;
 }
 
+/**
+ * PERF: a plain request, without the headers the Supabase client adds. They carry nothing here (the function is public by
+ * design, its URL names the region), but with them the browser first asks permission, and for functions that question
+ * goes all the way to the database's region: a whole round trip, about 0.35 s, before every demo sign-in.
+ */
+async function requestDemoToken(persona: DemoPersona | typeof INDIVIDUAL_DEMO): Promise<string> {
+  const base = import.meta.env.VITE_SUPABASE_URL || "http://127.0.0.1:54321";
+  const region = FUNCTIONS_REGION
+    ? `?forceFunctionRegion=${encodeURIComponent(FUNCTIONS_REGION)}`
+    : "";
+  const res = await fetch(`${base}/functions/v1/demo-login${region}`, {
+    method: "POST",
+    body: JSON.stringify({ persona }), // a string is sent as text/plain: no permission request
+  });
+  const data = (await res.json().catch(() => null)) as {
+    token_hash?: string;
+    error?: string;
+  } | null;
+  if (!res.ok || !data?.token_hash) throw new Error(data?.error ?? "demo_failed");
+  return data.token_hash;
+}
+
 async function demoSignIn(
   persona: DemoPersona | typeof INDIVIDUAL_DEMO,
 ): Promise<DemoHome | undefined> {
-  const client = await sb();
-  const { data, error } = await client.functions.invoke("demo-login", {
-    body: { persona },
-    ...(FUNCTIONS_REGION ? { region: FUNCTIONS_REGION as never } : {}),
-  });
-  if (error || !data?.token_hash) {
-    let errorCode: string | undefined = (data as { error?: string } | null)?.error;
-    if (!errorCode && error && typeof error === "object" && "context" in error) {
-      try {
-        const body = await (error as { context: Response }).context.json();
-        errorCode = body?.error;
-      } catch {
-        // ignore context parse error
-      }
-    }
-    throw new Error(errorCode ?? error?.message ?? "demo_failed");
-  }
+  const [client, token_hash] = await Promise.all([sb(), requestDemoToken(persona)]);
   const { data: signedIn, error: otpErr } = await client.auth.verifyOtp({
     type: "magiclink",
-    token_hash: data.token_hash as string,
+    token_hash,
   });
   if (otpErr) throw otpErr;
   const home = signedIn?.user?.app_metadata?.["demo_home"] as Partial<DemoHome> | undefined;
@@ -252,6 +258,13 @@ export async function updatePassword(password: string) {
   if (error) throw error;
 }
 
+/**
+ * Ends the session. A demo role is one account shared by every visitor, so leaving it ends this browser's session only:
+ * the default ("global") signed out everybody else who was using the same role. Other accounts are unchanged.
+ */
 export async function signOut() {
-  await (await sb()).auth.signOut();
+  const { auth } = await sb();
+  const { data } = await auth.getSession();
+  const demo = data.session?.user.app_metadata?.["demo"] === true;
+  await auth.signOut(demo ? { scope: "local" } : undefined);
 }

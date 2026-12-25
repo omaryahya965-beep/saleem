@@ -6,12 +6,10 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const createSignedUrls = vi.hoisted(() => vi.fn());
-const invoke = vi.hoisted(() => vi.fn());
 const verifyOtp = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/supabase", () => ({
   supabase: {
     rpc: vi.fn(),
-    functions: { invoke },
     auth: { verifyOtp },
     storage: { from: () => ({ createSignedUrls }) },
   },
@@ -73,7 +71,7 @@ describe("allRows", () => {
 describe("demo role's workspace", () => {
   beforeEach(() => {
     localStorage.clear();
-    invoke.mockResolvedValue({ data: { token_hash: "t" }, error: null });
+    vi.stubGlobal("fetch", async () => Response.json({ token_hash: "t" }));
   });
   const signIn = (app_metadata: object) => {
     verifyOtp.mockResolvedValue({ data: { user: { app_metadata } }, error: null });

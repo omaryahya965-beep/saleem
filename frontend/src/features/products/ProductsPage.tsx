@@ -75,6 +75,7 @@ export function ProductsPage() {
     return (
       <Page narrow>
         <ApiErrorState
+          page
           title={t("products.title")}
           error={orgs.error}
           onRetry={() => void orgs.refetch()}
@@ -85,6 +86,7 @@ export function ProductsPage() {
     return (
       <Page narrow>
         <EmptyState
+          page
           icon={<Building2 />}
           title={t("products.noOrgTitle")}
           body={t("products.noOrgBody")}

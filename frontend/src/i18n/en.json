@@ -59,7 +59,8 @@
     "needs_fixes": "Findings that require changes",
     "processing": "Checking",
     "failed": "Check failed",
-    "queued": "Queued"
+    "queued": "Queued",
+    "not_checked": "Not checked yet"
   },
   "severity": {
     "violation": "Violation",
@@ -1017,7 +1018,8 @@
       "needs_fixes": "Findings that require changes",
       "processing": "Analysing",
       "failed": "Analysis failed",
-      "queued": "Queued"
+      "queued": "Queued",
+      "not_checked": "Not checked yet"
     },
     "advisory": "This is an advisory automated result; approval is a decision made by an authorised person.",
     "errors": {
@@ -1595,7 +1597,9 @@
     "risk_decided": "Risk acceptance decided on «{title}»",
     "partner_access_requested": "A new partner is waiting for access approval ({link})",
     "rereview_due": "«{title}» is due for re-review",
-    "withdrawal_due": "The withdrawal deadline for «{title}» is close"
+    "withdrawal_due": "The withdrawal deadline for «{title}» is close",
+    "claim_review_due": "The claim «{title}» is due for review",
+    "claim_expired": "The claim «{title}» has expired"
   },
   "comments": {
     "new": "New comment",
@@ -1852,7 +1856,7 @@
     "pending": "Your access is waiting for the workspace admin. You can send your first promotion now.",
     "signInTitle": "Sign in with a code sent by email",
     "sendCode": "Send code",
-    "codeSent": "We sent a 6-digit code to your email.",
+    "codeSent": "We sent you an email. Open the link in it, or type the 6-digit code here if it contains one.",
     "code": "Code",
     "verify": "Confirm",
     "otpFailed": "Could not send the code. Try again.",
@@ -1966,7 +1970,7 @@
     "title": "Internal policies",
     "subtitle": "Rules from the brand guideline (logo, colours, fonts, tone). Not regulation. No rule runs until a person edits and approves it.",
     "guidelines": "Brand Guidelines & Policies",
-    "uploadDoc": "Upload Policy Document (PDF / TXT / DOCX)",
+    "uploadDoc": "Upload Policy Document (PDF / TXT / MD)",
     "uploadDocHint": "Select a guideline or policy file to extract provisions and suggest candidate rule drafts automatically.",
     "extracting": "Extracting document text...",
     "extractedSummary": "Successfully extracted document content ({chars} characters).",
@@ -2415,6 +2419,7 @@
       "none": "Nothing is required from you on this advertisement.",
       "marketer": {
         "start_analysis": "Upload content and start the check",
+        "start_check": "This version has not been checked yet. Start the check from the analysis tab.",
         "analysis_running": "Analysis in progress — this page updates when it completes.",
         "analysis_failed": "The analysis failed. Retry from the analysis tab or submit with acknowledgement.",
         "respond_submit": "Answer the findings, then submit for review.",
@@ -2437,6 +2442,8 @@
         "none": "No open legal request for you on this advertisement."
       },
       "all": {
+        "file_deleted": "This version's file was deleted when its storage period ended, before it was checked. Upload it again to check it.",
+        "not_checked": "The automated check of this version has not started yet; whoever uploaded it starts it.",
         "approved": "Approved for this version. Any content change needs a new review."
       }
     },
@@ -2994,12 +3001,14 @@
   },
   "notif2": {
     "decided": {
-      "approve": "«{title}» approved (version {n})",
+      "approve": "«{title}» approved{version}",
       "final": "Final approval recorded for «{title}» after the conditions",
-      "conditional_approve": "Conditional approval for «{title}» (version {n}) — see the conditions",
-      "request_changes": "Changes requested on «{title}» (version {n})",
-      "reject": "«{title}» rejected (version {n})"
+      "conditional_approve": "Conditional approval for «{title}»{version} — see the conditions",
+      "request_changes": "Changes requested on «{title}»{version}",
+      "reject": "«{title}» rejected{version}",
+      "self_approval": "«{title}»{version} self-approved under your organisation's rule"
     },
+    "version": " (version {n})",
     "conditions_submitted": "Conditions of «{title}» submitted for verification",
     "condition_returned": "A condition in «{title}» was returned for more evidence",
     "partner_approved": "Your partner access to «{org}» was approved",
@@ -3423,7 +3432,7 @@
     "notRegulatory": "These are your organisation's internal policies, not Saudi regulatory requirements. Their findings carry an «Internal policy» label, and no rule (including AI-extracted ones) becomes active until someone other than its author approves it.",
     "extractFailed": "The document text could not be extracted. You can paste the text manually.",
     "savedDocs": "{n} saved documents",
-    "chooseFile": "Choose a file (PDF / TXT / DOCX)",
+    "chooseFile": "Choose a file (PDF / TXT / MD)",
     "file": "File",
     "pages": "{n} pages",
     "chars": "{n} characters extracted",
