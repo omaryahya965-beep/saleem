@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { encodeWavBuffer, frameTimes } from "@/lib/extract";
+import { encodeWavBuffer, frameTimes, samePicture } from "@/lib/extract";
 
 describe("frameTimes", () => {
   it("samples 1/s with first and last frame", () => {
@@ -29,5 +29,46 @@ describe("encodeWav", () => {
     expect(v.getInt16(46, true)).toBe(32767);
     expect(v.getInt16(48, true)).toBe(-32768);
     expect(v.getInt16(50, true)).toBe(32767);
+  });
+});
+
+describe("samePicture (still pictures are sent to the model once)", () => {
+  const W = 100;
+  const H = 60;
+  const picture = (at: (x: number, y: number) => number) => {
+    const d = new Uint8ClampedArray(W * H * 4).fill(255);
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) d.fill(at(x, y), (y * W + x) * 4, (y * W + x) * 4 + 3);
+    return d;
+  };
+  const still = picture(() => 120);
+
+  it("ignores compression noise", () => {
+    expect(
+      samePicture(
+        still,
+        picture((x, y) => 120 + ((x * 7 + y * 3) % 5) - 2),
+        W,
+        H,
+      ),
+    ).toBe(true);
+  });
+  it("sees one faint line of small text in a corner", () => {
+    // Strokes 25 levels lighter than the background on a fifth of the pixels of one 8 px high line, 24 px long.
+    const text = picture((x, y) => (y >= 48 && y < 56 && x < 24 && (x + y) % 5 === 0 ? 145 : 120));
+    expect(samePicture(still, text, W, H)).toBe(false);
+  });
+  it("sees a change at the edge that does not fill a block, and one of colour only", () => {
+    expect(
+      samePicture(
+        still,
+        picture((x, y) => (x >= 98 && y >= 58 ? 200 : 120)),
+        W,
+        H,
+      ),
+    ).toBe(false);
+    const red = still.slice();
+    for (let i = 0; i < 8 * 4; i += 4) red[i] = 200;
+    expect(samePicture(still, red, W, H)).toBe(false);
   });
 });

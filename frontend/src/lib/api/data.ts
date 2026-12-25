@@ -2,6 +2,7 @@
 // falls back to fixtures — demo content comes from `is_demo` rows in the database.
 import type { Database, Json } from "@/types/supabase";
 import { supabase, IS_DEMO_MODE } from "@/lib/supabase";
+import { prepareMedia, sha256Hex, type PreparableKind } from "@/lib/prepare";
 
 type Tables = Database["public"]["Tables"];
 export type Submission = Tables["submissions"]["Row"];
@@ -33,6 +34,10 @@ export interface TranscriptSegment {
 }
 
 import { ApiError } from "./errors";
+import { invokeFunction } from "./functions";
+import { dropFile, keepFile, keptFile, keptFiles, type KeptFile } from "./keptFiles";
+import { setRecovered, trackOriginal } from "./originals";
+import { PART, resumableUpload, UploadError } from "./resumable";
 export { ApiError };
 
 function fail(error: { message: string; code?: string } | null, fallback = "unknown"): never {
@@ -401,15 +406,58 @@ export interface NewSubmissionInput {
   promotionId?: string | null;
 }
 
-export async function sha256Hex(data: Blob | string): Promise<string> {
-  const buf = typeof data === "string" ? new TextEncoder().encode(data) : await data.arrayBuffer();
-  const hash = await crypto.subtle.digest("SHA-256", buf);
-  return Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, "0")).join("");
-}
+export { sha256Hex };
 
 export type CreateStage = "hashing" | "extracting" | "uploading" | "saving";
 
-async function uploadAll(items: { path: string; blob: Blob; type: string }[], concurrency = 6) {
+/** Waits before another try of an original file (a dropped connection on a large upload is not the end of it). */
+const ORIGINAL_RETRY_MS = [1_000, 4_000, 10_000];
+
+/** The server's answer will be the same next time. */
+const isRefusal = (status: number) =>
+  status >= 400 && status < 500 && ![401, 408, 423, 429].includes(status);
+
+/**
+ * Stores the original file, retrying a broken upload. An object that is already there is the same file: its path is new.
+ * With `kept` (an upload in the background) a file of several parts continues where it stopped.
+ */
+async function uploadOriginal(path: string, file: File, kept?: KeptFile): Promise<void> {
+  let inParts = Boolean(kept) && file.size > PART;
+  for (let attempt = 0; ; attempt++) {
+    let failure: { status: number; message: string } | null = null;
+    if (kept && inParts) {
+      try {
+        await resumableUpload(path, file, kept.uploadUrl, (url) => {
+          kept.uploadUrl = url;
+          // Not after a sign-out, which has just deleted it.
+          void keptFile(kept.id).then((still) => still && keepFile(kept));
+        });
+        return;
+      } catch (e) {
+        failure = { status: e instanceof UploadError ? e.status : 0, message: String(e) };
+        // Not possible in parts: at once in one piece, whose answer is then the final one.
+        // Something on the way may block only this kind of request: the last try is in one piece too.
+        if (isRefusal(failure.status) || attempt >= ORIGINAL_RETRY_MS.length) inParts = false;
+      }
+      if (!inParts) continue;
+    } else {
+      const { error } = await supabase.storage
+        .from("media")
+        .upload(path, file, { contentType: file.type || undefined, upsert: false });
+      if (!error || /exist|duplicate/i.test(error.message)) return;
+      const status = Number((error as { statusCode?: string }).statusCode ?? 0);
+      failure = { status, message: error.message };
+    }
+    if (isRefusal(failure.status) || attempt >= ORIGINAL_RETRY_MS.length)
+      throw new ApiError(failure.message, "upload");
+    await new Promise((r) => setTimeout(r, ORIGINAL_RETRY_MS[attempt]));
+  }
+}
+
+/** Above the level at which the server double-checks a silent track against the original (SILENT_PEAK_DB, -60 dB peak). */
+const AUDIBLE_DB = -55;
+
+async function uploadAll(items: { path: string; blob: Blob; type: string }[], concurrency = 10) {
   let next = 0;
   const worker = async () => {
     while (next < items.length) {
@@ -426,6 +474,13 @@ async function uploadAll(items: { path: string; blob: Blob; type: string }[], co
 export async function createSubmission(
   input: NewSubmissionInput,
   onStage?: (stage: CreateStage, detail?: { done: number; total: number }) => void,
+  opts: {
+    /**
+     * Start the analysis as soon as what it reads is stored and let the original follow. Only for a page that then shows
+     * the upload (ProcessingView); everything else stores the original first, so a failed upload creates nothing.
+     */
+    originalInBackground?: boolean;
+  } = {},
 ): Promise<string> {
   const id = crypto.randomUUID();
   const folder = `${input.userId}/${id}`;
@@ -433,45 +488,32 @@ export async function createSubmission(
   let thumbPath: string | null = null;
   let audioPath: string | null = null;
   let audioProbe: import("@/lib/speech").SpeechProbe | null = null;
+  let keptHere = false;
 
-  onStage?.("hashing");
-  const sha256 = await sha256Hex(
-    input.file ??
-      `${input.caption}
-${input.textContent}`,
-  );
+  let sha256: string;
+  let follows: KeptFile | null = null;
 
-  if (input.file) {
-    // Prepare model inputs in the browser: frames (≤ 768 px) and a 16 kHz mono audio track.
+  if (!input.file) {
+    onStage?.("hashing");
+    sha256 = await sha256Hex(`${input.caption}\n${input.textContent}`);
+  } else {
+    // Usually finished already: the form starts it when the file is chosen.
     onStage?.("extracting");
-    const { extractAudioWithProbe, extractFrames, imageToFrame } = await import("@/lib/extract");
-    const frames =
-      input.kind === "video"
-        ? await extractFrames(input.file, (done, total) => onStage?.("extracting", { done, total }))
-        : input.kind === "image"
-          ? [await imageToFrame(input.file)].filter((f): f is NonNullable<typeof f> => f !== null)
-          : [];
-    // PDF: every page (≤ 30) as a JPEG plus its text layer; the analysis reads pages without one.
-    const pdf =
-      input.kind === "pdf"
-        ? await (
-            await import("@/lib/pdf")
-          ).extractPdf(input.file, (done, total) => onStage?.("extracting", { done, total }))
-        : null;
+    const prepared = await prepareMedia(input.file, input.kind as PreparableKind, (done, total) =>
+      onStage?.("extracting", { done, total }),
+    );
+    sha256 = prepared.sha256;
+    const { frames, pdf } = prepared;
     if (pdf && !pdf.pages.length) throw new ApiError("empty pdf", "upload");
-    const extraction = input.kind === "video" ? await extractAudioWithProbe(input.file) : null;
-    const audio = extraction?.wav ?? null;
-    audioProbe = extraction?.probe ?? null;
+    const audio = prepared.audio?.wav ?? null;
+    audioProbe = prepared.audio?.probe ?? null;
 
     onStage?.("uploading");
     const ext = (
       input.file.name.split(".").pop() || (input.kind === "video" ? "mp4" : "jpg")
     ).toLowerCase();
     filePath = `${folder}/original.${ext}`;
-    const { error } = await supabase.storage
-      .from("media")
-      .upload(filePath, input.file, { contentType: input.file.type || undefined, upsert: false });
-    if (error) throw new ApiError(error.message, "upload");
+    const { file } = input;
 
     const assets = frames.map((f) => ({
       path: `${folder}/frames/${String(Math.round(f.t * 1000)).padStart(7, "0")}.jpg`,
@@ -505,7 +547,30 @@ ${input.textContent}`,
     } else if (pdf) {
       thumbPath = `${folder}/pages/0001.jpg`;
     }
-    await uploadAll(assets);
+    // The analysis reads the frames, pages and audio track; it opens the original only when the browser could not make a
+    // usable, clearly audible track. Then the original goes first, as before; otherwise it follows while the check runs.
+    const readsOriginal =
+      !opts.originalInBackground ||
+      !assets.length ||
+      // A name or type that storage might refuse must fail here, before anything is created or analysed.
+      !file.type ||
+      !/^[a-z0-9]{2,5}$/.test(ext) ||
+      (input.kind === "video" &&
+        !(
+          frames.length &&
+          audio &&
+          audioProbe?.has_audio &&
+          audioProbe.stats.p95_db > AUDIBLE_DB &&
+          // 16 kHz, 16 bit, mono: a track much shorter than the clip makes the server open the original.
+          audio.size / 32_000 >= (input.durationSeconds ?? 0) * 0.6
+        ));
+    if (readsOriginal) await Promise.all([uploadAll(assets), uploadOriginal(filePath, file)]);
+    else {
+      follows = { id, userId: input.userId, path: filePath, file, savedAt: Date.now() };
+      // Kept before the check exists: from here on, closing the tab does not lose the file.
+      const [, kept] = await Promise.all([uploadAll(assets), keepFile(follows)]);
+      keptHere = kept !== null;
+    }
   }
 
   onStage?.("saving");
@@ -535,10 +600,141 @@ ${input.textContent}`,
     audio_probe: audioProbe as unknown as Json,
     thumbnail_path: thumbPath,
   });
-  if (error) fail(error);
+  if (error) {
+    if (follows) void dropFile(id);
+    fail(error);
+  }
 
   void triggerAnalysis(id);
+  if (follows) {
+    const file = follows;
+    void uploadLock(id, () => finishOriginal(file, keptHere));
+  }
   return id;
+}
+
+/** One tab at a time sends a file; another tab's turn comes only when this one is finished or closed. */
+async function uploadLock(id: string, work: () => Promise<void>): Promise<void> {
+  const locks = navigator.locks as LockManager | undefined;
+  if (locks) await locks.request(`saleem-original-${id}`, work);
+  else await work();
+}
+
+/** Sends the original in the background and lets the check go on. The file is let go only when both are done. */
+const finishOriginal = (f: KeptFile, recoverable: boolean): Promise<void> =>
+  trackOriginal(
+    f.id,
+    async () => {
+      await uploadOriginal(f.path, f.file, f);
+      await resumeAfterUpload(f.id);
+      void dropFile(f.id);
+    },
+    recoverable,
+  ).catch((e: Error) => console.warn("[upload] original not stored:", e.message));
+
+/** How long a kept file may be without its check (another tab is just creating it). */
+const CREATING_MS = 10 * 60_000;
+/** A free lock is granted at once; after this another tab is sending the file. */
+const LOCK_FREE_MS = 500;
+
+/**
+ * SALEEM was opened again: uploads that a closed tab cut short go on (their files were kept in this browser). Never
+ * starts a paid analysis: it only sends files, and lets a check that was waiting for one go on from its stored analysis.
+ * Returns how many uploads go on here (not those another open tab is still sending). Throws when the server could not be
+ * asked: until it was, no page may say that the file is not here.
+ */
+export async function recoverOriginals(userId: string): Promise<number> {
+  const files = await keptFiles(userId);
+  let started = 0;
+  if (files.length) {
+    const { data, error } = await supabase
+      .from("submissions")
+      .select("id, status, error_message, media_deleted_at")
+      .in(
+        "id",
+        files.map((f) => f.id),
+      );
+    if (error) throw new ApiError(error.message, "network");
+    const wanted = files.filter((f) => {
+      const s = data.find((x) => x.id === f.id);
+      const over =
+        s?.status === "done" || s?.error_message === "cancelled_by_user" || s?.media_deleted_at;
+      if (s ? over : Date.now() - f.savedAt > CREATING_MS) void dropFile(f.id);
+      return s && !over;
+    });
+    await Promise.all(
+      wanted.map((f) => {
+        const turn = new Promise<void>((next) => {
+          void uploadLock(f.id, async () => {
+            // Another tab may have finished it while this one waited for its turn.
+            const still = await keptFile(f.id);
+            const sent = still && finishOriginal(still, true);
+            if (sent) started++;
+            next();
+            await sent;
+          });
+        });
+        return Promise.race([turn, new Promise((r) => setTimeout(r, LOCK_FREE_MS))]);
+      }),
+    );
+  }
+  setRecovered();
+  return started;
+}
+
+/** Stored on a check whose analysis is finished and which waits for its original file (analyze/index.ts). */
+export const UPLOAD_INCOMPLETE = "code:upload_incomplete";
+
+/** The check stopped only because its file was missing (the watchdog may have closed it during a very slow upload). */
+export const resumesAfterUpload = (s: { status: string; error_message: string | null }) =>
+  (s.status === "queued" || s.status === "failed") &&
+  (s.error_message === UPLOAD_INCOMPLETE || s.error_message === "code:stuck_timeout");
+
+/**
+ * The original is stored: a check that stopped to wait for it goes on from its stored analysis. A running check notices
+ * by itself, and one that failed for another reason is not started again (that would be a new paid request).
+ */
+async function resumeAfterUpload(id: string): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    const { data, error } = await supabase
+      .from("submissions")
+      .select("status, error_message")
+      .eq("id", id)
+      .maybeSingle();
+    if (!error && (!data || !resumesAfterUpload(data))) return;
+    if (!error && (await triggerAnalysis(id))) return;
+    // The connection failed, not the check: without this it would wait for a file that is already there.
+    if (attempt >= RESUME_RETRY_MS.length) throw new ApiError("could not resume", "network");
+    await new Promise((r) => setTimeout(r, RESUME_RETRY_MS[attempt]));
+  }
+}
+const RESUME_RETRY_MS = [2_000, 5_000, 15_000, 30_000];
+
+/** Real durations of the reader's own latest finished checks of one kind (RLS decides which they can see). */
+export async function fetchRecentDurations(
+  kind: SubmissionKind,
+): Promise<{ clip: number | null; seconds: number }[]> {
+  const { data, error } = await supabase
+    .from("submissions")
+    .select("duration_seconds, analysis_runs(status, durations_ms, started_at)")
+    .eq("kind", kind)
+    .eq("status", "done")
+    .eq("is_demo", false)
+    .order("created_at", { ascending: false })
+    .limit(12);
+  if (error) fail(error);
+  return (data ?? []).flatMap((s) => {
+    const run = [...(s.analysis_runs ?? [])]
+      .filter((r) => r.status === "done")
+      .sort((a, b) => b.started_at.localeCompare(a.started_at))[0];
+    const d = run?.durations_ms as { total?: number; llm?: number; transcribe?: number } | null;
+    const ms = Number(d?.total);
+    // A resumed run counts only its last part: not how long a check takes.
+    const whole = Boolean(d?.llm && (kind !== "video" || d.transcribe));
+    return whole && Number.isFinite(ms) && ms > 0
+      ? [{ clip: s.duration_seconds, seconds: ms / 1000 }]
+      : [];
+  });
 }
 
 export async function cancelSubmission(id: string): Promise<void> {
@@ -563,9 +759,7 @@ export const startFailed = (submissionId: string) => failedStarts.has(submission
  * is remembered so the processing page can offer a retry immediately.
  */
 export async function triggerAnalysis(submissionId: string): Promise<boolean> {
-  const { error } = await supabase.functions.invoke("analyze", {
-    body: { submission_id: submissionId },
-  });
+  const { error } = await invokeFunction("analyze", { submission_id: submissionId });
   if (error) {
     failedStarts.add(submissionId);
     console.warn("[analyze] invoke failed:", error.message);

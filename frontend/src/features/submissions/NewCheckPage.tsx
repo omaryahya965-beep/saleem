@@ -67,6 +67,7 @@ import { emptyContext, type ContextValue } from "@/features/promotions/model";
 import { useOrgPicker } from "@/features/libraries/orgPicker";
 import { useUsage } from "@/features/settings/UsageMeter";
 import type { InspectedMedia } from "@/lib/media";
+import { prepareMedia } from "@/lib/prepare";
 import { cn } from "@/lib/utils";
 import { UploadArea } from "./UploadArea";
 import {
@@ -459,6 +460,7 @@ export function NewCheckPage() {
           setStage(st);
           setStageDetail(detail ?? null);
         },
+        { originalInBackground: true },
       );
       if (!created || !promotionId) return upload;
       const pid = promotionId;
@@ -776,7 +778,11 @@ export function NewCheckPage() {
                       <UploadArea
                         kind={kind}
                         value={media}
-                        onChange={(m) => setMedia(m)}
+                        onChange={(m) => {
+                          setMedia(m);
+                          // Frames, audio and hash are made while the form is filled in (on this device only).
+                          if (m) void prepareMedia(m.file, m.kind).catch(() => {});
+                        }}
                         invalid={errors.includes("file")}
                         describedBy={errors.includes("file") ? errorId("file") : undefined}
                       />

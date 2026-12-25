@@ -3,6 +3,7 @@
 // SECURITY DEFINER RPCs that check the caller.
 import type { Database } from "@/types/supabase";
 import { supabase } from "@/lib/supabase";
+import { invokeFunction } from "./functions";
 import { ApiError, sha256Hex, type Submission } from "./data";
 
 type Tables = Database["public"]["Tables"];
@@ -331,7 +332,7 @@ export async function updateRule(id: string, patch: Tables["rules"]["Update"]) {
 }
 export const rerunSubmission = async (sid: string) => {
   check(await supabase.rpc("rerun_submission", { _sid: sid }));
-  const { error } = await supabase.functions.invoke("analyze", { body: { submission_id: sid } });
+  const { error } = await invokeFunction("analyze", { submission_id: sid });
   if (error) throw error;
 };
 

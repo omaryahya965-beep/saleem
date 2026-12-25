@@ -32,6 +32,7 @@ import {
   ESSENTIAL_PERSONAS,
   INDIVIDUAL_DEMO,
   signInAsPersona,
+  wakeSignIn,
   type DemoPersona,
 } from "@/lib/api/auth";
 import { enterDemoWorkspace } from "@/features/libraries/workspace";
@@ -72,6 +73,7 @@ export function DemoRolePicker({
     if (initial && window.innerWidth < 1024)
       sectionRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
   }, [initial]);
+  useEffect(wakeSignIn, []);
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<string | null>(null);
   const [showAdvanced, setShowAdvanced] = useState(false);

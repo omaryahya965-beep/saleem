@@ -45,17 +45,28 @@ export function useSubmissions(p: SubmissionListParams, enabled = true) {
 }
 
 /** Polls the submission while the pipeline runs (real progress from the backend). */
-/** How often a check is asked about: a running one every 1.5 s, one that nobody has started every 10 s. */
+/** How often a check is asked about: a running one every second, one just sent every 1.5 s, one nobody started every 10 s. */
 export const followEvery = (
-  s: { status: string; heartbeat_at: string | null; attempts: number; created_at: string },
+  s: {
+    status: string;
+    heartbeat_at: string | null;
+    attempts: number;
+    created_at: string;
+    progress?: number;
+  },
   now = Date.now(),
-): number =>
-  s.status === "queued" &&
-  !s.heartbeat_at &&
-  !s.attempts &&
-  now - new Date(s.created_at).getTime() > 60_000
-    ? 10_000
-    : 1_500;
+): number => {
+  if (
+    s.status === "queued" &&
+    !s.heartbeat_at &&
+    !s.attempts &&
+    now - new Date(s.created_at).getTime() > 60_000
+  )
+    return 10_000;
+  // The report is being written: it is a moment away, so ask sooner than during the long stages.
+  if (s.status === "analyzing") return (s.progress ?? 0) >= 95 ? 500 : 1_000;
+  return 1_500;
+};
 
 export function useSubmissionStatus(id: string) {
   return useQuery({
@@ -72,6 +83,20 @@ export function useSubmissionStatus(id: string) {
         : q.state.error
           ? false
           : 1500,
+  });
+}
+
+/** Fetches the reference data of every report ahead of time (same cache entries as fetchReportCached). */
+export function warmReportReferences(qc: QueryClient) {
+  void qc.prefetchQuery({
+    queryKey: qk.rulebook,
+    queryFn: fetchRulebook,
+    staleTime: REFERENCE_STALE,
+  });
+  void qc.prefetchQuery({
+    queryKey: ["sources"],
+    queryFn: fetchSources,
+    staleTime: REFERENCE_STALE,
   });
 }
 

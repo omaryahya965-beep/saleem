@@ -93,17 +93,34 @@ export interface DemoHome {
   role: string;
 }
 
+const BASE = import.meta.env.VITE_SUPABASE_URL || "http://127.0.0.1:54321";
+const DEMO_LOGIN_URL = `${BASE}/functions/v1/demo-login${
+  FUNCTIONS_REGION ? `?forceFunctionRegion=${encodeURIComponent(FUNCTIONS_REGION)}` : ""
+}`;
+
+let woken = false;
+/**
+ * PERF: after a quiet while, the first request to the sign-in function and to the auth service each takes about a second
+ * longer (measured in production, 2026-12-25: 1.37 s, then 0.4 s). A visitor who opens the sign-in page sends that first
+ * request while still reading, not after pressing the button. Once per page load, only for a visitor who is there: it
+ * starts no session, reads nothing and does not count towards any demo limit (the function answers OPTIONS at once).
+ */
+export function wakeSignIn() {
+  if (woken) return;
+  woken = true;
+  const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? "";
+  void fetch(DEMO_LOGIN_URL, { method: "OPTIONS" }).catch(() => {});
+  // The publishable key is public; in the address it saves the browser a permission request.
+  void fetch(`${BASE}/auth/v1/settings?apikey=${encodeURIComponent(key)}`).catch(() => {});
+}
+
 /**
  * PERF: a plain request, without the headers the Supabase client adds. They carry nothing here (the function is public by
  * design, its URL names the region), but with them the browser first asks permission, and for functions that question
  * goes all the way to the database's region: a whole round trip, about 0.35 s, before every demo sign-in.
  */
 async function requestDemoToken(persona: DemoPersona | typeof INDIVIDUAL_DEMO): Promise<string> {
-  const base = import.meta.env.VITE_SUPABASE_URL || "http://127.0.0.1:54321";
-  const region = FUNCTIONS_REGION
-    ? `?forceFunctionRegion=${encodeURIComponent(FUNCTIONS_REGION)}`
-    : "";
-  const res = await fetch(`${base}/functions/v1/demo-login${region}`, {
+  const res = await fetch(DEMO_LOGIN_URL, {
     method: "POST",
     body: JSON.stringify({ persona }), // a string is sent as text/plain: no permission request
   });
@@ -267,4 +284,11 @@ export async function signOut() {
   const { data } = await auth.getSession();
   const demo = data.session?.user.app_metadata?.["demo"] === true;
   await auth.signOut(demo ? { scope: "local" } : undefined);
+  // Files kept for unfinished uploads belong to the account that leaves.
+  const [{ dropAllFiles }, { forgetOriginals }] = await Promise.all([
+    import("./keptFiles"),
+    import("./originals"),
+  ]);
+  forgetOriginals();
+  await dropAllFiles();
 }

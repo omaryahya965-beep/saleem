@@ -31,6 +31,7 @@ import { AppSidebar, NAV_ICONS, NavDrawer, isActive } from "./AppSidebar";
 import { PageTitleContext } from "./pageMeta";
 import { useQueueBadge } from "./useQueueBadge";
 import { usePreloadSections } from "./usePreloadSections";
+import { useRecoverUploads } from "./useRecoverUploads";
 import { DemoBanner } from "./DemoBanner";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 import { ActionBarContext } from "./MobileActionBar";
@@ -250,6 +251,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
     picker.orgId || "personal",
     pathname === "/dashboard",
   );
+  useRecoverUploads(user?.id ?? null);
   const queueBadge = useQueueBadge(picker.orgId || null, picker.role, user?.id ?? null);
   const badges = queueBadge.data ? { queue: queueBadge.data } : undefined;
   // Browser tab title: a page's own (usePageTitle), else the active nav entry, else the brand.

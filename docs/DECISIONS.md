@@ -1174,3 +1174,13 @@ Per-stream notes: `docs/transformation/notes/*.md`.
   appropriate usage limit; returning a saved result does not. (2) A resubmitted advertisement gets a new review period,
   while the first submission date and the whole review history are kept. (3) The database stays in Sydney until real
   measurements from Saudi Arabia exist. See `qa/FUTURE_IMPROVEMENTS.md`.
+- **D276. A check starts before its original file is stored (2026-12-25, Round 4).** Only on the new-check page, and only when the
+  analysis does not need the original. The report is published only once the original is stored; until then the check waits
+  as `queued` with `code:upload_incomplete` and goes on from its stored analysis, without a second paid request.
+- **D277. An unfinished original is kept in the browser (2026-12-25).** IndexedDB, only until storage has it, at most a day, only for
+  the account that chose it, deleted at sign-out. Files above 6 MB are sent in parts (TUS, no new dependency), so a reopened
+  SALEEM sends only what is missing. The page never says that an upload goes on after it is closed.
+- **D278. A silent fallback model is asked again after 45 s (2026-12-25).** With the real model 8 of 93 requests never answered. The
+  main model keeps its longer limit: it really needed up to 70 s.
+- **D279. The compact answer format stays off (2026-12-25).** `ANALYSIS_PROFILE=compact` exists for tests only, until a real comparison
+  on the main model shows no loss of findings or evidence.

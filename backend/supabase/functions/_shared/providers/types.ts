@@ -152,6 +152,8 @@ export interface AnalysisEngine {
   /** `ledger` collects every provider attempt of the job (metering, cost, provider trace). */
   analyzeV2(req: AnalysisRequestV2, ledger?: Ledger): Promise<AnalysisResultV2>;
   transcribe(audio: Blob, fileName: string, ledger?: Ledger, opts?: TranscribeOptions): Promise<TranscriptionResult>;
+  /** Optional: starts loading frames that a later analyzeV2 will need. Never throws. */
+  prefetchFrames?(frames: FrameInput[]): void;
 }
 
 export class ProviderError extends Error {

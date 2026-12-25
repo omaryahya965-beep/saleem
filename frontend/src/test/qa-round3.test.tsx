@@ -113,12 +113,14 @@ describe("an advertisement nobody has checked", () => {
     panel(false);
     expect(screen.getByRole("heading")).toHaveTextContent(ar.me.ad.leadRunning);
   });
-  it("is asked about every 10 s, a running or just sent check every 1.5 s", () => {
+  it("is asked about every 10 s, a just sent check every 1.5 s, a running one every second", () => {
     const old = version({ created_at: "2026-11-01T00:00:00Z" });
     expect(followEvery(old)).toBe(10_000);
     expect(followEvery(version())).toBe(1_500);
     expect(followEvery({ ...old, attempts: 1 })).toBe(1_500);
-    expect(followEvery({ ...old, status: "analyzing" })).toBe(1_500);
+    // Round 4: was 1.5 s. The finished report is noticed sooner; the last step is asked about twice a second.
+    expect(followEvery({ ...old, status: "analyzing" })).toBe(1_000);
+    expect(followEvery({ ...old, status: "analyzing", progress: 95 })).toBe(500);
   });
 });
 
