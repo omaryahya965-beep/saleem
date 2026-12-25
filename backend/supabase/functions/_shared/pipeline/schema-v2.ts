@@ -87,6 +87,17 @@ export const ANALYSIS_SCHEMA_V2 = {
   },
 } as const;
 
+/** Compact answer (AnalysisProfile "compact"): the same content, with the passed rules listed by code only. */
+export const ANALYSIS_SCHEMA_V2_COMPACT = {
+  ...ANALYSIS_SCHEMA_V2,
+  required: ["schema_version", "classification", "signals", "ocr", "claims_detected", "findings", "rule_results", "passed_rules"],
+  properties: {
+    ...ANALYSIS_SCHEMA_V2.properties,
+    rule_results: { ...ANALYSIS_SCHEMA_V2.properties.rule_results, description: "Only the listed rules that failed or could not be verified." },
+    passed_rules: { type: "array", description: "Codes of the listed rules that were evaluated and passed.", items: { type: "string" } },
+  },
+} as const;
+
 export interface ModelRuleResult {
   rule_code: string;
   outcome: (typeof OUTCOMES)[number];
@@ -117,7 +128,9 @@ const s = (v: unknown, where: string) => {
 /** Validates parsed JSON against schema v2. Clamps confidence and times; throws SchemaError otherwise. */
 export function validateAnalysisV2(raw: unknown, duration: number | null): ModelOutputV2 {
   if (!isObj(raw)) throw new SchemaError("root must be an object");
-  onlyKeys(raw, ANALYSIS_SCHEMA_V2.required, "root");
+  onlyKeys(raw, ANALYSIS_SCHEMA_V2_COMPACT.required, "root");
+  if (raw.passed_rules !== undefined && !(Array.isArray(raw.passed_rules) && raw.passed_rules.every((c) => typeof c === "string")))
+    throw new SchemaError("passed_rules must be an array of rule codes");
   if (raw.schema_version !== 2) throw new SchemaError("schema_version must be 2");
   const c = raw.classification;
   if (!isObj(c)) throw new SchemaError("classification must be an object");
@@ -163,6 +176,12 @@ export function validateAnalysisV2(raw: unknown, duration: number | null): Model
     if (!(OUTCOMES as readonly string[]).includes(r.outcome as string)) throw new SchemaError(`rule_results[${i}].outcome invalid`);
     return { rule_code: s(r.rule_code, `rule_results[${i}].rule_code`).toUpperCase(), outcome: r.outcome as ModelRuleResult["outcome"], reason: typeof r.reason === "string" ? r.reason : "" };
   });
+
+  // Compact answers: a listed code is a passed rule, unless the model also reported it as something else (that wins). A
+  // rule in neither list stays unanswered, and the rule engine records it as not evaluated, never as passed.
+  const answered = new Set([...rule_results.map((r) => r.rule_code), ...findings.map((f) => f.rule_code)]);
+  for (const c of new Set(((raw.passed_rules as string[] | undefined) ?? []).map((x) => x.trim().toUpperCase())))
+    if (c && !answered.has(c)) rule_results.push({ rule_code: c, outcome: "passed", reason: "" });
 
   const ocr = (raw.ocr as unknown[])
     .filter(isObj)

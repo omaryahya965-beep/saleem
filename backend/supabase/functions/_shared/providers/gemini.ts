@@ -79,7 +79,9 @@ export class GeminiAdapter implements ProviderAdapter {
   }
 
   async generate(req: GenerateRequest<unknown>, parts: ContentPart[], timeoutMs: number): Promise<AdapterAnswer> {
-    if (JSON.stringify(parts).length + req.system.length > 16 * 1024 * 1024) inputError("Gemini request exceeds the inline request budget");
+    // Length of what is sent, without serialising up to 16 MB of base64 just to measure it.
+    const size = parts.reduce((n, p) => n + ("media" in p ? p.media.data.length : p.text.length), req.system.length);
+    if (size > 16 * 1024 * 1024) inputError("Gemini request exceeds the inline request budget");
     const ctrl = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let response: GenerateContentResponse;

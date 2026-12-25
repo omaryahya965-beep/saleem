@@ -100,6 +100,15 @@
       "fileDeletedBody": "The ad's file was deleted when its storage period ended, before it was checked. Upload it again to check it.",
       "uploadAgain": "Upload the file again",
       "notStartedBody": "The ad is saved but its check has not started. Start it now and the result appears here within minutes.",
+      "keepOpen": "The check has started while the original file finishes uploading. Keep this page open until the upload is done.",
+      "keepOpenKept": "The check has started while the original file finishes uploading. Keep SALEEM open until the upload is done. If you close it, the upload stops, and it continues when you open SALEEM again in this browser within a day.",
+      "uploadContinues": "SALEEM is finishing an upload that was interrupted. Keep it open until the upload is done.",
+      "fileNotSent": "The original file could not be uploaded. The check is saved, and the report will not appear until the file is uploaded.",
+      "fileElsewhere": "The check is finished and is waiting for the original file. If it is still uploading in another window, keep that window open. If you uploaded it from another browser or device, open SALEEM there to finish; otherwise upload the file again.",
+      "waitingTitle": "Waiting for the original file",
+      "sendAgain": "Send the file again",
+      "alongside": "Preparing the scenes at the same time",
+      "usual": "Your similar checks usually took about {time}",
       "startNow": "Check it now"
     },
     "new": {

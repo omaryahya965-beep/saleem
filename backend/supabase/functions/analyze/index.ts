@@ -20,17 +20,17 @@ import { ocrToOnScreen, type ModelOutputV2 } from "../_shared/pipeline/schema-v2
 import { matchCarryForward, type PrevFinding } from "../_shared/pipeline/carry.ts";
 import { selectRules, type RuleOverride } from "../_shared/rules/applicability.ts";
 import type { LibClaim, LibDisclaimer } from "../_shared/claims/match.ts";
-import { PROMPT_VERSION, SchemaError } from "../_shared/pipeline/schema.ts";
+import { analysisProfile, promptVersion, SchemaError } from "../_shared/pipeline/schema.ts";
 import { analysisEngine, primaryModel, testProviderMode } from "../_shared/providers/index.ts";
 import { ProviderError, type AnalysisEngine } from "../_shared/providers/types.ts";
 import { errorToken } from "../_shared/providers/errors.ts";
 import { Ledger, type LedgerSnapshot } from "../_shared/providers/ledger.ts";
 import { TEST_MODEL } from "../_shared/providers/deterministic.ts";
-import { reserve, settle, type Reservation } from "../_shared/usage.ts";
+import { noteSpending, reserve, settle, type Reservation } from "../_shared/usage.ts";
 import { MEDIA_PATH_ERROR, mediaPathsValid } from "../_shared/media/paths.ts";
 import { runDeterministicChecks } from "../_shared/rules/deterministic.ts";
 import type { AudioMode, AudioProbe } from "../_shared/rules/speech.ts";
-import { ASSESSED, runTranscription, type TranscriptionOutcome, type TranscriptionStatus } from "../_shared/pipeline/transcription.ts";
+import { ASSESSED, runTranscription, TRANSCRIPTION_VERSION, type ReusableTranscript, type TranscriptionOutcome, type TranscriptionStatus } from "../_shared/pipeline/transcription.ts";
 import type { AnalysisContext, Finding, OnScreenText, RuleRow, SubmissionData, TranscriptSegment } from "../_shared/types.ts";
 import { corsHeaders, json, log } from "../_shared/http.ts";
 import { evidencePath, pixelateRgba } from "../_shared/media/blur.ts";
@@ -52,31 +52,95 @@ const HEARTBEAT_EVERY_MS = 15_000;
 type Db = SupabaseClient;
 
 class Cancelled extends Error {}
+/** Another worker has taken this check over (cancelled and retried, or presumed dead): stop, and touch nothing. */
+class Superseded extends Error {}
+/** The analysis is stored, the advertisement's own file is still being uploaded: the check waits, it has not failed. */
+class OriginalPending extends Error {}
+/** The advertisement's own file never arrived: no report without its original. */
+class OriginalMissing extends Error {}
+const UPLOAD_INCOMPLETE = "code:upload_incomplete";
 
 /** Stored in submissions.error_message as a code the UI translates (Arabic/English). */
 function errorMessageFor(e: unknown): string {
   if (e instanceof ProviderError && e.info) return errorToken(e.info.code);
   if (e instanceof ProviderError) return errorToken("unknown");
   if (e instanceof SchemaError) return errorToken("invalid_output");
+  if (e instanceof OriginalMissing) return UPLOAD_INCOMPLETE;
   return "code:pipeline_unexpected";
 }
 
-async function setProgress(db: Db, id: string, patch: Record<string, unknown>) {
-  await db.from("submissions").update({ ...patch, heartbeat_at: new Date().toISOString() }).eq("id", id);
+/**
+ * Moves the submission forward and refreshes the heartbeat, unless the user cancelled it or another worker claimed it
+ * (every claim raises `attempts`). One conditional statement, so neither a cancellation nor a newer worker's result can
+ * be overwritten by a late stage of this one.
+ */
+async function setProgress(db: Db, sub: SubV2, patch: Record<string, unknown>) {
+  for (let attempt = 1; ; attempt++) {
+    const { data, error } = await db.from("submissions").update({ ...patch, heartbeat_at: new Date().toISOString() }).eq("id", sub.id).eq("attempts", sub.attempts ?? 0)
+      .or(`error_message.is.null,error_message.neq.${CANCELLED}`).select("id").maybeSingle();
+    if (data) return;
+    if (!error) break;
+    // Progress is cosmetic, an outcome is not: a report that is ready must not stay «in progress».
+    if (patch.status !== "done" && patch.status !== "queued") return;
+    if (attempt >= 3) throw error;
+    await new Promise((r) => setTimeout(r, 500 * attempt));
+  }
+  const { data: now } = await db.from("submissions").select("attempts").eq("id", sub.id).maybeSingle();
+  throw now && now.attempts !== (sub.attempts ?? 0) ? new Superseded() : new Cancelled();
 }
 
-async function assertNotCancelled(db: Db, id: string) {
-  const { data } = await db.from("submissions").select("status, error_message").eq("id", id).single();
-  if (data?.status === "failed" && data.error_message === CANCELLED) throw new Cancelled();
+/** How long the pipeline waits at the very end for an original file the browser is still uploading. */
+const ORIGINAL_WAIT_MS = 30_000;
+/** How long after its creation a version's original can still be uploading. */
+const UPLOAD_WINDOW_MS = 15 * 60_000;
+
+/** The stored original of the submission is there (metadata only, nothing is downloaded). */
+async function originalStored(db: Db, path: string): Promise<boolean> {
+  const at = path.lastIndexOf("/");
+  for (let attempt = 1; ; attempt++) {
+    const { data, error } = await db.storage.from("media").list(path.slice(0, at), { limit: 10, search: path.slice(at + 1) });
+    // A failed lookup is not a missing file.
+    if (!error || attempt >= 3) return (data ?? []).some((f) => f.name === path.slice(at + 1));
+    await new Promise((r) => setTimeout(r, 300 * attempt));
+  }
+}
+
+/** A worker that was replaced during a long provider call must not write over its successor's run or transcript. */
+async function assertOwner(db: Db, sub: SubV2) {
+  const { data } = await db.from("submissions").select("attempts").eq("id", sub.id).maybeSingle();
+  if (data && data.attempts !== (sub.attempts ?? 0)) throw new Superseded();
+}
+
+/**
+ * Waits for an original the browser is still sending. When it takes longer, the check is put back in the queue with a
+ * note and this worker stops (OriginalPending): the browser starts it again once the file is stored, and it goes on from
+ * the stored analysis. False: the file is missing and no upload can still be running.
+ */
+async function waitForOriginal(db: Db, sub: SubV2, path: string): Promise<boolean> {
+  const { created_at, media_deleted_at } = sub as SubV2 & { created_at?: string; media_deleted_at?: string | null };
+  if (await originalStored(db, path)) return true;
+  if (media_deleted_at || Date.now() - new Date(created_at ?? 0).getTime() > UPLOAD_WINDOW_MS) return false;
+  for (const until = Date.now() + ORIGINAL_WAIT_MS; Date.now() < until;) {
+    await new Promise((r) => setTimeout(r, 1_000));
+    if (await originalStored(db, path)) return true;
+    await setProgress(db, sub, {});
+  }
+  await setProgress(db, sub, { status: "queued", error_message: UPLOAD_INCOMPLETE });
+  // Stored between the last look and the note: the browser saw a running check and will not start it again.
+  if (!(await originalStored(db, path))) throw new OriginalPending("the original file is still being uploaded");
+  await setProgress(db, sub, { status: "analyzing", error_message: null });
+  return true;
 }
 
 /**
  * Stores a pixelated copy of every evidence frame and points the frame row at it (blurred = true).
  * Frames can show people, including minors, so no unblurred evidence ever reaches the browser.
- * A frame that cannot be blurred is unlinked from its findings instead of being shown raw.
+ * Returns the frames that could not be blurred: the caller unlinks them from the findings once those are stored, so a
+ * raw frame is never shown (unlinking here could run before the findings existed and change nothing).
  */
-async function blurEvidenceFrames(db: Db, folder: string, frameIds: string[]) {
-  if (!frameIds.length) return;
+async function blurEvidenceFrames(db: Db, folder: string, frameIds: string[]): Promise<string[]> {
+  const failed: string[] = [];
+  if (!frameIds.length) return failed;
   const { data: rows } = await db.from("frames").select("id, image_path, blurred").in("id", frameIds);
   await Promise.all((rows ?? []).filter((row) => !row.blurred).map(async (row) => {
     try {
@@ -87,12 +151,36 @@ async function blurEvidenceFrames(db: Db, folder: string, frameIds: string[]) {
       const path = evidencePath(folder, row.id);
       const up = await db.storage.from("media").upload(path, await img.encodeJPEG(70), { contentType: "image/jpeg", upsert: true });
       if (up.error) throw up.error;
-      await db.from("frames").update({ image_path: path, blurred: true }).eq("id", row.id);
+      const stored = await db.from("frames").update({ image_path: path, blurred: true }).eq("id", row.id);
+      if (stored.error) throw stored.error;
     } catch (e) {
       log("evidence_blur_failed", { frame_id: row.id, error: String((e as Error)?.message ?? e).slice(0, 200) });
-      await db.from("findings").update({ evidence_frame_id: null }).eq("evidence_frame_id", row.id);
+      failed.push(row.id as string);
     }
   }));
+  return failed;
+}
+
+/**
+ * The transcript of an earlier version of the SAME advertisement whose audio is byte for byte the same (hashes computed
+ * by the server from the stored files), made by the same instruction and by the model in use now. Anything uncertain,
+ * partial or flagged for review is transcribed again. A caption-only revision then pays for no second transcription.
+ */
+async function reusableTranscript(db: Db, sub: SubV2, hash: string, model: string | null): Promise<ReusableTranscript | null> {
+  if (!sub.promotion_id || !model) return null;
+  const { data: versions } = await db.from("submissions").select("id").eq("promotion_id", sub.promotion_id).eq("status", "done").neq("id", sub.id)
+    .order("created_at", { ascending: false }).limit(5);
+  const ids = (versions ?? []).map((v) => v.id as string);
+  if (!ids.length) return null;
+  const { data: runs } = await db.from("analysis_runs").select("submission_id, transcription:step_outputs->transcription, version:step_outputs->>transcription_version")
+    .in("submission_id", ids).eq("status", "done").order("started_at", { ascending: false }).limit(10);
+  const match = ((runs ?? []) as unknown as { submission_id: string; version: string | null; transcription: Partial<TranscriptionOutcome> | null }[]).find((r) =>
+    r.version === TRANSCRIPTION_VERSION && r.transcription?.audio_sha256 === hash && r.transcription.status === "completed" && !r.transcription.review && r.transcription.model === model);
+  if (!match) return null;
+  const { data: row } = await db.from("transcripts").select("segments, uncertain_segments").eq("submission_id", match.submission_id).maybeSingle();
+  const segments = (row?.segments as TranscriptSegment[] | undefined) ?? [];
+  if (!segments.length || row?.uncertain_segments) return null;
+  return { segments, provider: match.transcription!.provider!, model: match.transcription!.model!, seconds: 0 };
 }
 
 async function listFrames(db: Db, folder: string): Promise<{ t: number; path: string }[]> {
@@ -150,7 +238,7 @@ async function notifyUser(db: Db, sub: SubmissionData & { user_id: string; title
 // ---------------------------------------------------------------------------------------------
 // v2 helpers: context, rule rows, legacy model output, carry-forward
 // ---------------------------------------------------------------------------------------------
-type SubV2 = SubmissionData & { user_id: string; parent_id?: string | null; promotion_id?: string | null; org_id?: string | null; version_no?: number | null };
+type SubV2 = SubmissionData & { user_id: string; attempts?: number | null; parent_id?: string | null; promotion_id?: string | null; org_id?: string | null; version_no?: number | null };
 
 /** Review timeline + metrics: analysis_done / analysis_failed (service role). Never throws. */
 async function analysisEvent(db: Db, sub: { id: string; promotion_id?: string | null; org_id?: string | null }, type: string, payload: Record<string, unknown>) {
@@ -364,7 +452,9 @@ async function carryForwardFindings(db: Db, submissionId: string, previousId: st
   log("carry_forward", { submission_id: submissionId, run_id: runId, carried: res.carriedFrom.filter(Boolean).length, resolved: res.resolved.length, reappeared_after_decision: res.previousDecisions.length });
 }
 
-async function runPipeline(db: Db, sub: SubV2, runId: string, engine: AnalysisEngine, ledger: Ledger) {
+/** `runRow`: the run row as just created or resumed. */
+async function runPipeline(db: Db, sub: SubV2, runRow: Record<string, unknown>, engine: AnalysisEngine, ledger: Ledger) {
+  const runId = runRow.id as string;
   const folder = `${sub.user_id}/${sub.id}`;
   const durations: Record<string, number> = {};
   const pipelineStart = Date.now();
@@ -378,48 +468,81 @@ async function runPipeline(db: Db, sub: SubV2, runId: string, engine: AnalysisEn
     }
   };
 
-  const { data: runRow } = await db.from("analysis_runs").select("*").eq("id", runId).single();
-  const outputs: Record<string, unknown> = (runRow?.step_outputs as Record<string, unknown>) ?? {};
-  const saveRun = (patch: Record<string, unknown>) => db.from("analysis_runs").update(patch).eq("id", runId);
+  const outputs: Record<string, unknown> = (runRow.step_outputs as Record<string, unknown>) ?? {};
+  // Writes to the run row happen strictly in the order they were asked for, each with the values of that moment, so a
+  // caller that has nothing to wait for can go on (the next stage never waits for bookkeeping).
+  let lastWrite: Promise<unknown> = Promise.resolve();
+  const saveRun = (patch: Record<string, unknown>): Promise<unknown> => {
+    const body = JSON.parse(JSON.stringify(patch)) as Record<string, unknown>;
+    lastWrite = lastWrite.then(async () => {
+      const { error } = await db.from("analysis_runs").update(body).eq("id", runId);
+      if (error) log("run_save_failed", { run_id: runId, error: error.message.slice(0, 200) });
+    });
+    return lastWrite;
+  };
   // Provider attempts are accumulated across resumes, so cost and metering cover the whole job.
   ledger.restore(outputs.ledger as LedgerSnapshot | undefined);
   const keepLedger = () => { outputs.ledger = ledger.toJSON(); };
 
-  // LLM inputs (rules, frame list + rows, signed URLs) do not depend on the transcript:
-  // prepare them while transcription runs.
+  // Everything the model needs besides the transcript (rules, context, frames) is prepared while transcription runs,
+  // and so are the libraries the rule engine reads afterwards.
+  const usesFrames = sub.kind !== "text";
   const prepared = timed("prepare", async () => {
     let rulesQuery = db.from("rules").select("*").eq("is_active", true).order("code");
-    if (runRow?.rulebook_version_id) rulesQuery = rulesQuery.eq("rulebook_version_id", runRow.rulebook_version_id);
-    const [{ data: rulesData, error: rulesErr }, frames, { count: frameRows }] = await Promise.all([
+    if (runRow.rulebook_version_id) rulesQuery = rulesQuery.eq("rulebook_version_id", runRow.rulebook_version_id);
+    const loadFrames = async () => {
+      if (!usesFrames) return { frames: [], signed: [] };
+      const [frames, { count: frameRows }] = await Promise.all([
+        sub.kind === "pdf" ? listPages(db, folder) : listFrames(db, folder),
+        db.from("frames").select("id", { count: "exact", head: true }).eq("submission_id", sub.id),
+      ]);
+      const store = async () => {
+        if (!frames.length || frameRows) return;
+        await db.from("frames").insert(frames.map((f) => ({ submission_id: sub.id, t_seconds: f.t, image_path: f.path, ...(sub.kind === "pdf" ? { page_no: f.t } : {}) })));
+      };
+      const sign = async () => {
+        if (!frames.length || outputs.llm_done) return [];
+        const { data } = await db.storage.from("media").createSignedUrls(frames.map((f) => f.path), 900);
+        const signed = (data ?? []) as { signedUrl?: string | null }[];
+        engine.prefetchFrames?.(frames.map((f, i) => ({ t: f.t, url: signed[i]?.signedUrl ?? "" })).filter((f) => f.url));
+        return signed;
+      };
+      const [signed] = await Promise.all([sign(), store()]);
+      return { frames, signed };
+    };
+    const context = loadContext(db, sub);
+    const [{ data: rulesData, error: rulesErr }, { data: sourceRows }, media, ctx, internal, library, hasOriginal] = await Promise.all([
       rulesQuery,
-      sub.kind === "text" ? Promise.resolve([]) : sub.kind === "pdf" ? listPages(db, folder) : listFrames(db, folder),
-      db.from("frames").select("id", { count: "exact", head: true }).eq("submission_id", sub.id),
+      db.from("regulatory_sources").select("id, status"),
+      loadFrames(),
+      context,
+      // Phase 6.7: the organisation's approved internal-policy rules (INT-*), when the feature is on.
+      context.then((c) => loadInternalRules(db, c.orgId)),
+      context.then((c) => loadLibrary(db, c.orgId, sub.promotion_id ?? null)),
+      sub.file_path && !(sub as SubV2 & { media_deleted_at?: string | null }).media_deleted_at ? originalStored(db, sub.file_path) : Promise.resolve(true),
     ]);
     if (rulesErr) throw rulesErr;
-    const ctx = await loadContext(db, sub);
-    const sources = new Map(((await db.from("regulatory_sources").select("id, status")).data ?? []).map((s) => [s.id as string, s.status as string]));
+    const sources = new Map((sourceRows ?? []).map((s) => [s.id as string, s.status as string]));
     const ruleRows = ((rulesData ?? []) as Record<string, unknown>[]).map((r) => toRuleRow(r, sources));
-    // Phase 6.7: the organisation's approved internal-policy rules (INT-*), when the feature is on.
-    ruleRows.push(...internalRuleRows(await loadInternalRules(db, ctx.orgId)));
-    const [, signedRes] = await Promise.all([
-      frames.length && !frameRows
-        ? db.from("frames").insert(frames.map((f) => ({ submission_id: sub.id, t_seconds: f.t, image_path: f.path, ...(sub.kind === "pdf" ? { page_no: f.t } : {}) })))
-        : Promise.resolve(null),
-      frames.length && !outputs.llm_done
-        ? db.storage.from("media").createSignedUrls(frames.map((f) => f.path), 900)
-        : Promise.resolve({ data: [] }),
-    ]);
-    return { ruleRows, ctx, frames, signed: (signedRes?.data ?? []) as { signedUrl?: string | null }[] };
+    ruleRows.push(...internalRuleRows(internal));
+    return { ruleRows, ctx, library, hasOriginal, ...media };
   });
   prepared.catch(() => {}); // awaited below; avoids an unhandled rejection while transcription runs
 
+  // Tried again long after its creation without its original: no report can come of it, so nothing is paid for it.
+  const { created_at, media_deleted_at } = sub as SubV2 & { created_at?: string; media_deleted_at?: string | null };
+  if (!outputs.llm_done && sub.file_path && !media_deleted_at && Date.now() - new Date(created_at ?? 0).getTime() > UPLOAD_WINDOW_MS && !(await originalStored(db, sub.file_path)))
+    throw new OriginalMissing("the original file was not uploaded");
+
   // ---- 1. Transcribe (VIDEO bug, 2026-11-29: _shared/pipeline/transcription.ts) --------------------------------
-  await setProgress(db, sub.id, { status: "transcribing", current_step: "transcribe", progress: 10 });
   let segments: TranscriptSegment[] = [];
   let asrSeconds = Number(outputs.asr_seconds ?? 0);
   let audioMode: AudioMode | null = (outputs.audio_mode as AudioMode | undefined) ?? null;
   let transcription = (outputs.transcription as Partial<TranscriptionOutcome> | undefined) ?? null;
-  const { data: existing } = await db.from("transcripts").select("segments, provider").eq("submission_id", sub.id).maybeSingle();
+  const [, { data: existing }] = await Promise.all([
+    setProgress(db, sub, { status: "transcribing", current_step: "transcribe", progress: 10 }),
+    sub.kind === "video" ? db.from("transcripts").select("segments, provider").eq("submission_id", sub.id).maybeSingle() : Promise.resolve({ data: null }),
+  ]);
   const stored = ((existing?.segments as TranscriptSegment[] | undefined) ?? []);
   if (stored.length) {
     // A real transcript of this version (an earlier run, a resume, or seeded demo data): reused, never re-billed.
@@ -438,7 +561,7 @@ async function runPipeline(db: Db, sub: SubV2, runId: string, engine: AnalysisEn
     // An empty stored row («no speech», or the old test engine's / skipped placeholders) is never reused: it may be
     // the very «no speech» this fix is about. The clip is transcribed again.
     outputs.transcription = { status: "transcribing" };
-    await saveRun({ step_outputs: outputs });
+    void saveRun({ step_outputs: outputs });
     const outcome = await timed("transcribe", () => runTranscription({
       audioPath: sub.audio_path ?? null,
       filePath: sub.file_path ?? null,
@@ -447,12 +570,22 @@ async function runPipeline(db: Db, sub: SubV2, runId: string, engine: AnalysisEn
       engine,
       ledger,
       download: async (path) => {
+        // The original is only read when the browser's track is unusable; it may still be on its way.
+        if (path === sub.file_path) {
+          await assertOwner(db, sub);
+          keepLedger();
+          void saveRun({ step_outputs: { ...outputs, transcription: { status: "transcribing" } } });
+          await waitForOriginal(db, sub, path);
+        }
         const { data, error } = await db.storage.from("media").download(path);
         if (error) log("media_download_failed", { submission_id: sub.id, path_kind: path.endsWith("audio.wav") ? "client_wav" : "original", error: error.message.slice(0, 120) });
         return data ?? null;
       },
       log: (event, data) => log(event, { submission_id: sub.id, ...data }),
+      reuse: (hash) => reusableTranscript(db, sub, hash, primaryModel(env)?.model ?? null),
     }));
+    await assertOwner(db, sub);
+    outputs.transcription_version = TRANSCRIPTION_VERSION;
     segments = outcome.segments;
     audioMode = outcome.audioMode;
     asrSeconds = outcome.seconds;
@@ -477,7 +610,7 @@ async function runPipeline(db: Db, sub: SubV2, runId: string, engine: AnalysisEn
       // A stale empty row (e.g. the old test engine's «no speech») must not outlive a run that could not assess speech.
       await db.from("transcripts").delete().eq("submission_id", sub.id);
     }
-    if (outcome.provider) await saveRun({ asr_model: outcome.model, asr_provider: outcome.provider });
+    if (outcome.provider) void saveRun({ asr_model: outcome.model, asr_provider: outcome.provider });
     outputs.asr_dropped = outcome.dropped.slice(0, 20);
     if (outcome.model) outputs.asr_model = outcome.model;
     log("transcription_done", { submission_id: sub.id, status: transcription.status, source: outcome.source, segments: segments.length, provider: outcome.provider, answers: outcome.answers.length, evidence: outcome.evidence });
@@ -491,16 +624,16 @@ async function runPipeline(db: Db, sub: SubV2, runId: string, engine: AnalysisEn
     outputs.asr_seconds = asrSeconds;
     outputs.audio_mode = audioMode;
     keepLedger();
-    await saveRun({ audio_mode: audioMode, step_outputs: outputs });
+    void saveRun({ audio_mode: audioMode, step_outputs: outputs });
   }
   (sub as SubmissionData).audio_mode = audioMode;
   // Uncertain speech (flagged by the transcriber or low segment confidence) is never confirmed evidence.
   const speechNeedsReview = outputs.speech_review === true || segments.some((s) => s.uncertain);
-  await assertNotCancelled(db, sub.id);
 
   // ---- 2. Frames + vision/reasoning model (v2: context + applicable rules only) -------------
-  const [, { ruleRows, ctx, frames, signed }] = await Promise.all([
-    setProgress(db, sub.id, { status: "analyzing", current_step: "llm", progress: 40 }),
+  // A cancellation during transcription stops here, before the analysis request is sent.
+  const [, { ruleRows, ctx, frames, signed, library, hasOriginal }] = await Promise.all([
+    setProgress(db, sub, { status: "analyzing", current_step: "llm", progress: 40 }),
     prepared,
   ]);
   const selection = selectRules(ctx, ruleRows);
@@ -515,8 +648,8 @@ async function runPipeline(db: Db, sub: SubV2, runId: string, engine: AnalysisEn
     // Resumed run: reuse the stored model output (v2), or map a v1 output from an older run (§7.7).
     modelOutput = (outputs.llm_v2 as ModelOutputV2 | undefined) ?? fromV1Output((outputs.llm_findings as Finding[]) ?? []);
     modelStatus = (outputs.llm_status as typeof modelStatus | undefined) ?? (modelOutput ? "ok" : "invalid");
-    onScreen = (runRow?.on_screen_text as OnScreenText[]) ?? [];
-    framesAnalyzed = Number(runRow?.frames_count ?? 0);
+    onScreen = (runRow.on_screen_text as OnScreenText[]) ?? [];
+    framesAnalyzed = Number(runRow.frames_count ?? 0);
   } else {
     const frameInputs = frames
       .map((f, i) => ({ t: f.t, url: signed[i]?.signedUrl ?? "" }))
@@ -543,6 +676,7 @@ async function runPipeline(db: Db, sub: SubV2, runId: string, engine: AnalysisEn
     outputs.frame_times = frameTimes;
     outputs.llm_attempts = analysis.attempts;
     keepLedger();
+    await assertOwner(db, sub);
     const saved = saveRun({
       llm_model: analysis.model,
       llm_provider: analysis.provider,
@@ -561,7 +695,6 @@ async function runPipeline(db: Db, sub: SubV2, runId: string, engine: AnalysisEn
       ]),
     );
   }
-  await assertNotCancelled(db, sub.id);
   const llmFindings = modelOutput?.findings ?? [];
 
   // PDF: text layer per page, else the model's OCR of that page, else unreadable (coverage, case 10).
@@ -572,6 +705,7 @@ async function runPipeline(db: Db, sub: SubV2, runId: string, engine: AnalysisEn
   const pdfOcrPages: OnScreenText[] = [];
   const pdfStats = { total: frames.length, textLayer: 0, ocrOnly: 0, unreadable: 0 };
   if (sub.kind === "pdf") {
+    const pageTexts: PromiseLike<unknown>[] = [];
     for (const f of frames) {
       const layer = pdfLayer.find((p) => p.page === f.t)?.text.trim() ?? "";
       const ocr = (modelOutput?.ocr ?? []).filter((o) => o.page === f.t || o.t === f.t).map((o) => o.text).join("\n").trim();
@@ -580,9 +714,10 @@ async function runPipeline(db: Db, sub: SubV2, runId: string, engine: AnalysisEn
       else pdfStats.unreadable++;
       if (layer) pdfPageTexts.push({ page: f.t, text: layer });
       else if (ocr) pdfOcrPages.push({ t: f.t, text: ocr });
-      await db.from("frames").update({ ocr_text: layer || ocr || null, text_source: layer ? "text_layer" : ocr ? "model_ocr" : null })
-        .eq("submission_id", sub.id).eq("page_no", f.t);
+      pageTexts.push(db.from("frames").update({ ocr_text: layer || ocr || null, text_source: layer ? "text_layer" : ocr ? "model_ocr" : null })
+        .eq("submission_id", sub.id).eq("page_no", f.t).then((r) => r));
     }
+    await Promise.all(pageTexts);
   }
 
   // ---- 3. Rule engine v2: checks, product facts, merge, rule checks, coverage ---------------
@@ -595,7 +730,7 @@ async function runPipeline(db: Db, sub: SubV2, runId: string, engine: AnalysisEn
       legacy: { submission: sub, segments, onScreen, audioMode },
       model: modelOutput,
       modelStatus,
-      library: await loadLibrary(db, ctx.orgId, sub.promotion_id ?? null),
+      library,
       media: {
         transcriptionFailed: Boolean(outputs.transcription_failed),
         framesTotal: sub.kind === "text" ? 0 : frames.length,
@@ -614,7 +749,7 @@ async function runPipeline(db: Db, sub: SubV2, runId: string, engine: AnalysisEn
   // ---- 4. Persist ------------------------------------------------------------------------
   const [, { data: frameIndex }] = await timed("progress_95", () =>
     Promise.all([
-      setProgress(db, sub.id, { current_step: "merge", progress: 95 }),
+      setProgress(db, sub, { current_step: "merge", progress: 95 }),
       db.from("frames").select("id, t_seconds").eq("submission_id", sub.id),
     ]),
   );
@@ -628,6 +763,21 @@ async function runPipeline(db: Db, sub: SubV2, runId: string, engine: AnalysisEn
   const evidenceIds = [...new Set(merged.mergedFindings.map(frameOf).filter((x): x is string => Boolean(x)))];
   // Blur runs alongside the findings writes; it finishes before "done" so thumbnails are never missing or unblurred.
   const blurred = timed("blur", () => blurEvidenceFrames(db, folder, evidenceIds));
+  blurred.catch(() => {}); // awaited below, unless the check stops to wait for its original
+  // Every provider attempt of the job (transcription, batches, failed attempts, fallbacks, earlier resumes). A model
+  // without a verified price (cost.ts, no PRICE_* override) makes the cost null — never $0.
+  const cost = ledger.cost(env);
+  if (cost === null) outputs.cost_unknown = { models: [...new Set(ledger.trace.filter((t) => t.ok).map((t) => t.model))] };
+  keepLedger();
+
+  // The browser may start the analysis while the original file is still uploading (the model inputs were there). The
+  // report is only published with its original, and until then no finding of it exists anywhere.
+  if (!hasOriginal) await timed("original_wait", async () => {
+    void saveRun({ step_outputs: outputs, cost_usd: cost === null ? null : Number(cost.toFixed(5)) });
+    if (!(await waitForOriginal(db, sub, sub.file_path!))) throw new OriginalMissing("the original file was not uploaded");
+  });
+
+  // Rows of an earlier attempt at this run, if any.
   await timed("findings_delete", async () => {
     await db.from("rule_checks").delete().eq("run_id", runId);
     await db.from("findings").delete().eq("run_id", runId);
@@ -680,24 +830,21 @@ async function runPipeline(db: Db, sub: SubV2, runId: string, engine: AnalysisEn
     }
     await saveRun({ coverage: result.coverage, context_snapshot: ctx });
   });
-  // Carry-forward against the previous version (Phase 4 compare view reads it).
-  if (sub.parent_id && insertedIds.length) await timed("carry_forward", () => carryForwardFindings(db, sub.id, sub.parent_id!, runId, insertedIds, merged.mergedFindings));
 
-  await Promise.all([
+  const [unblurred] = await Promise.all([
     blurred,
     timed("compliance_log", async () => await db.from("compliance_logs").upsert({ submission_id: sub.id, content_hash: sub.sha256 ?? "", generated_at: new Date().toISOString() })),
   ]);
-  // Every provider attempt of the job (transcription, batches, failed attempts, fallbacks, earlier resumes). A model
-  // without a verified price (cost.ts, no PRICE_* override) makes the cost null — never $0.
-  const cost = ledger.cost(env);
-  if (cost === null) outputs.cost_unknown = { models: [...new Set(ledger.trace.filter((t) => t.ok).map((t) => t.model))] };
-  keepLedger();
+  if (unblurred.length) await db.from("findings").update({ evidence_frame_id: null }).eq("run_id", runId).in("evidence_frame_id", unblurred);
+  // Carry-forward against the previous version (Phase 4 compare view reads it). After the wait: a version
+  // without a report must not resolve anything.
+  if (sub.parent_id && insertedIds.length) await timed("carry_forward", () => carryForwardFindings(db, sub.id, sub.parent_id!, runId, insertedIds, merged.mergedFindings));
 
-  const tSave = Date.now();
-  const doneRun = saveRun({
+  // The run is complete before the submission says so: a report opened on «done» is never missing its run.
+  await timed("save_run", () => saveRun({
     status: "done",
     finished_at: new Date().toISOString(),
-    durations_ms: { ...(runRow?.durations_ms as object), ...durations },
+    durations_ms: { ...(runRow.durations_ms as object), ...durations },
     cost_usd: cost === null ? null : Number(cost.toFixed(5)),
     step_outputs: {
       ...outputs,
@@ -709,8 +856,8 @@ async function runPipeline(db: Db, sub: SubV2, runId: string, engine: AnalysisEn
       discount_codes: det.discountCodes,
       authorities: authorityCoverage(ctx, ruleRows, result, Boolean((sub as SubV2 & { ai_used?: boolean | null }).ai_used)),
     },
-  });
-  await timed("set_done", () => setProgress(db, sub.id, {
+  }));
+  await timed("set_done", () => setProgress(db, sub, {
     status: "done",
     progress: 100,
     current_step: "done",
@@ -718,8 +865,6 @@ async function runPipeline(db: Db, sub: SubV2, runId: string, engine: AnalysisEn
     analyzed_at: new Date().toISOString(),
     error_message: null,
   }));
-  await doneRun;
-  durations.save_run = Date.now() - tSave;
   durations.total = Date.now() - pipelineStart;
   // After "done" (the report is already visible): seal the log and notify in parallel.
   await Promise.all([
@@ -728,7 +873,7 @@ async function runPipeline(db: Db, sub: SubV2, runId: string, engine: AnalysisEn
     timed("review_event", () => analysisEvent(db, sub, "analysis_done", { overall_status: merged.overallStatus, coverage: result.coverage.status })),
   ]);
   // Post-done timings (saveRun already happened) are appended so the tail is fully measured.
-  await saveRun({ durations_ms: { ...(runRow?.durations_ms as object), ...durations } });
+  await saveRun({ durations_ms: { ...(runRow.durations_ms as object), ...durations } });
   await saveProviderTrace(db, runId, ledger);
   log("pipeline_done", { submission_id: sub.id, status: merged.overallStatus, findings: merged.mergedFindings.length, cost_usd: cost, durations });
 }
@@ -796,16 +941,22 @@ Deno.serve(async (req: Request) => {
   // --- Auth: verify the JWT and resolve the user (the gateway also verifies the signature).
   const token = req.headers.get("Authorization")?.replace(/^Bearer\s+/i, "");
   if (!token) return json({ error: "missing authorization" }, 401);
-  const { data: auth, error: authErr } = await db.auth.getUser(token);
+  const session = db.auth.getUser(token);
+  session.catch(() => {});
+  const body = await req.json().catch(() => ({}));
+  // Looked up beside the session check (one round trip instead of two); nothing is used or answered before it passes.
+  const wanted = typeof body?.submission_id === "string" ? body.submission_id : null;
+  const [{ data: auth, error: authErr }, lookup] = await Promise.all([
+    session,
+    wanted ? db.from("submissions").select("*").eq("id", wanted).maybeSingle() : Promise.resolve(null),
+  ]);
   if (authErr || !auth.user) return json({ error: "invalid session" }, 401);
   const userId = auth.user.id;
 
-  const body = await req.json().catch(() => ({}));
   if (body && typeof body.try_rule === "object") return await tryRule(db, userId, body.try_rule);
-  const submissionId = typeof body.submission_id === "string" ? body.submission_id : null;
-  if (!submissionId) return json({ error: "submission_id is required" }, 400);
+  if (!wanted || !lookup) return json({ error: "submission_id is required" }, 400);
 
-  const { data: sub, error: subErr } = await db.from("submissions").select("*").eq("id", submissionId).maybeSingle();
+  const { data: sub, error: subErr } = lookup;
   if (subErr) return json({ error: "lookup failed" }, 500);
   if (!sub || sub.user_id !== userId || sub.is_demo) return json({ error: "not found" }, 404);
   if (sub.status === "done") return json({ status: "done" }, 200);
@@ -830,8 +981,8 @@ Deno.serve(async (req: Request) => {
 
   // Another worker is active if the heartbeat is fresh (idempotent re-invocation). Cheap pre-check only: the atomic
   // claim below is what actually prevents two workers.
-  const fresh = sub.heartbeat_at && Date.now() - new Date(sub.heartbeat_at).getTime() < STALE_HEARTBEAT_MS;
-  if (fresh && !["queued", "failed"].includes(sub.status)) return json({ status: "running" }, 202);
+  const alive = sub.heartbeat_at && Date.now() - new Date(sub.heartbeat_at).getTime() < STALE_HEARTBEAT_MS;
+  if (alive && !["queued", "failed"].includes(sub.status)) return json({ status: "running" }, 202);
 
   // C1: one reservation per submission (ref = submission id). A resume or a browser retry reuses it, so it is
   // counted once, and it goes through the same plan, demo and hourly limits as a new analysis.
@@ -850,12 +1001,15 @@ Deno.serve(async (req: Request) => {
   const { data: claimed, error: claimErr } = await db.from("submissions")
     .update({ status: "transcribing", error_message: null, attempts: (sub.attempts ?? 0) + 1, heartbeat_at: new Date().toISOString() })
     .eq("id", sub.id)
+    .eq("attempts", sub.attempts ?? 0)
     .neq("status", "done")
     .or(`status.in.(queued,failed),heartbeat_at.is.null,heartbeat_at.lt."${staleBefore}"`)
     .select("id")
     .maybeSingle();
   if (claimErr) return json({ error: "lookup failed" }, 500);
   if (!claimed) return json({ status: "running" }, 202);
+  // From here on this worker is attempt n; every write to the submission checks that it still is.
+  sub.attempts = (sub.attempts ?? 0) + 1;
 
   const [{ data: version }, latestRun] = await Promise.all([
     db.from("rulebook_versions").select("id, version_label").eq("is_active", true).limit(1).maybeSingle(),
@@ -865,8 +1019,9 @@ Deno.serve(async (req: Request) => {
   // --- Run row: reuse the latest unfinished run so steps resume.
   const testMode = testProviderMode(env);
   const primary = primaryModel(env);
-  let run = latestRun.data;
-  if (!run || run.status === "done") {
+  let run: Record<string, unknown> | null = latestRun.data;
+  const fresh = !run || run.status === "done";
+  if (!run || fresh) {
     const created = await db
       .from("analysis_runs")
       .insert({
@@ -878,9 +1033,9 @@ Deno.serve(async (req: Request) => {
         llm_provider: testMode ? "test" : primary?.provider ?? null,
         asr_model: sub.kind === "video" ? (testMode ? TEST_MODEL : primary?.model ?? null) : null,
         asr_provider: sub.kind === "video" ? (testMode ? "test" : primary?.provider ?? null) : null,
-        prompt_version: PROMPT_VERSION,
+        prompt_version: promptVersion(analysisProfile(env)),
       })
-      .select("id, status")
+      .select("*")
       .single();
     if (created.error) {
       await settle(db, env, reserved.reservation, { status: "failed", failure: "run_create_failed" });
@@ -889,28 +1044,43 @@ Deno.serve(async (req: Request) => {
     }
     run = created.data;
   } else {
-    await db.from("analysis_runs").update({ status: "running", error: null }).eq("id", run.id);
+    const resumed = await db.from("analysis_runs").update({ status: "running", error: null }).eq("id", run.id).select("*").single();
+    if (resumed.error) {
+      await settle(db, env, reserved.reservation, { status: "failed", failure: "run_resume_failed" });
+      await failSubmission("code:pipeline_unexpected");
+      return json({ error: "could not resume run" }, 500);
+    }
+    run = resumed.data as Record<string, unknown>;
   }
+  const runRow = run!;
+  const runId = runRow.id as string;
 
-  log("pipeline_start", { submission_id: sub.id, user_id: userId, run_id: run.id, attempt: (sub.attempts ?? 0) + 1, kind: sub.kind, reused_reservation: reserved.reservation.reused });
+  log("pipeline_start", { submission_id: sub.id, user_id: userId, run_id: runId, attempt: sub.attempts, kind: sub.kind, reused_reservation: reserved.reservation.reused });
 
   const ledger = new Ledger();
   // Keep the heartbeat fresh while a long provider call runs (transcription and analysis can each take minutes), so a
   // re-invocation never mistakes this live worker for a dead one and starts a second, duplicate set of provider calls.
   const beat = setInterval(() => {
-    db.from("submissions").update({ heartbeat_at: new Date().toISOString() }).eq("id", sub.id).in("status", ["transcribing", "analyzing"])
+    db.from("submissions").update({ heartbeat_at: new Date().toISOString() }).eq("id", sub.id).eq("attempts", sub.attempts).in("status", ["transcribing", "analyzing"])
       .then(({ error }) => { if (error) log("heartbeat_failed", { submission_id: sub.id, error: error.message.slice(0, 200) }); });
   }, HEARTBEAT_EVERY_MS);
-  const work = runPipeline(db, sub, run.id, engine, ledger).finally(() => clearInterval(beat)).then(
+  const work = runPipeline(db, sub, runRow, engine, ledger).finally(() => clearInterval(beat)).then(
     () => settle(db, env, reserved.reservation, { status: "succeeded", ledger }),
     async (e) => {
-      await settle(db, env, reserved.reservation, { status: "failed", ledger, failure: e instanceof Cancelled ? "cancelled" : e instanceof ProviderError ? e.info?.code ?? "provider" : "pipeline" });
-      await saveProviderTrace(db, run!.id, ledger);
-      if (e instanceof Cancelled) {
-        await db.from("analysis_runs").update({ status: "failed", error: CANCELLED, finished_at: new Date().toISOString() }).eq("id", run!.id);
-        log("pipeline_cancelled", { submission_id: sub.id });
+      if (e instanceof Superseded || e instanceof OriginalPending) {
+        // Not an outcome: the allowance stays reserved for the worker that finishes this check. What was already spent is
+        // noted on it, for the case that nobody ever does.
+        if (e instanceof OriginalPending) await noteSpending(db, env, reserved.reservation, ledger);
+        log(e instanceof Superseded ? "pipeline_superseded" : "pipeline_waits_for_original", { submission_id: sub.id, attempt: sub.attempts });
         return;
       }
+      const closeCancelled = async () => {
+        await settle(db, env, reserved.reservation, { status: "failed", ledger, failure: "cancelled" });
+        await saveProviderTrace(db, runId, ledger);
+        await db.from("analysis_runs").update({ status: "failed", error: CANCELLED, finished_at: new Date().toISOString() }).eq("id", runId);
+        log("pipeline_cancelled", { submission_id: sub.id });
+      };
+      if (e instanceof Cancelled) return await closeCancelled();
       const message = errorMessageFor(e);
       log("pipeline_failed", {
         submission_id: sub.id,
@@ -921,17 +1091,26 @@ Deno.serve(async (req: Request) => {
         provider_request_id: e instanceof ProviderError ? (e.info?.requestId ?? null) : null,
         attempts: ledger.attempts,
       });
-      await db.from("analysis_runs").update({ status: "failed", error: (e as Error)?.message?.slice(0, 1000) ?? "unknown" }).eq("id", run!.id);
+      // Only the worker that owns the check may fail it, never a finished or cancelled one, and nobody is told otherwise.
+      const { data: failedNow, error: failErr } = await db.from("submissions").update({ status: "failed", error_message: message }).eq("id", sub.id).eq("attempts", sub.attempts)
+        .neq("status", "done").or(`error_message.is.null,error_message.neq.${CANCELLED}`).select("id").maybeSingle();
+      if (!failErr && !failedNow) {
+        const { data: now } = await db.from("submissions").select("attempts, status").eq("id", sub.id).maybeSingle();
+        if (now?.attempts !== sub.attempts) return; // its successor closes the run
+        return now?.status === "done" ? await settle(db, env, reserved.reservation, { status: "succeeded", ledger }) : await closeCancelled();
+      }
+      await settle(db, env, reserved.reservation, { status: "failed", ledger, failure: e instanceof ProviderError ? e.info?.code ?? "provider" : "pipeline" });
+      await saveProviderTrace(db, runId, ledger);
+      await db.from("analysis_runs").update({ status: "failed", error: (e as Error)?.message?.slice(0, 1000) ?? "unknown" }).eq("id", runId);
       await notifyUser(db, sub, false, null);
       await analysisEvent(db, sub, "analysis_failed", { error: message });
-      await db.from("submissions").update({ status: "failed", error_message: message }).eq("id", sub.id).or(`error_message.is.null,error_message.neq.${CANCELLED}`);
     },
   );
 
   if (typeof EdgeRuntime !== "undefined") {
     EdgeRuntime.waitUntil(work);
-    return json({ status: "accepted", run_id: run.id }, 202);
+    return json({ status: "accepted", run_id: runId }, 202);
   }
   await work;
-  return json({ status: "finished", run_id: run.id }, 200);
+  return json({ status: "finished", run_id: runId }, 200);
 });

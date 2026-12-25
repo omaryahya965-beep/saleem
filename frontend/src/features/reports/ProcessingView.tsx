@@ -2,7 +2,7 @@
 // kind of content, elapsed time, and the only action that makes sense now (cancel). Failures are shown as failures,
 // with the stored reason, the stage where it stopped, automatic retry for transient provider errors, and a manual retry.
 import { Link } from "@tanstack/react-router";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, CircleX, Play, RotateCcw, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button, Dialog, Page, Spinner, toast } from "@/components/ui";
@@ -10,16 +10,32 @@ import { formatClock, useI18n, type TKey } from "@/i18n";
 import { useAuth } from "@/lib/api/auth";
 import {
   cancelSubmission,
+  fetchRecentDurations,
+  resumesAfterUpload,
   retrySubmission,
   startAnalysis,
   startFailed,
+  UPLOAD_INCOMPLETE,
   type Submission,
 } from "@/lib/api/data";
 import { cn } from "@/lib/utils";
-import { analysisNeverStarted, analysisStartStalled, fileGone, pipelineErrorText } from "./model";
-import { qk } from "@/lib/api/hooks";
+import {
+  analysisNeverStarted,
+  analysisStartStalled,
+  fileGone,
+  pipelineErrorText,
+  usualDuration,
+} from "./model";
+import { qk, warmReportReferences } from "@/lib/api/hooks";
+import {
+  originalRecoverable,
+  retryOriginal,
+  useOriginalsRecovered,
+  useOriginalState,
+} from "@/lib/api/originals";
 
-const STEPS = ["upload", "transcribe", "deterministic", "llm", "merge"] as const;
+/** The order the pipeline really works in (analyze/index.ts): the rule engine runs on what the analysis read. */
+const STEPS = ["upload", "transcribe", "llm", "deterministic", "merge"] as const;
 type StepKey = (typeof STEPS)[number];
 
 /** Stage labels that match the content: «transcribing speech» only for video. */
@@ -54,7 +70,8 @@ const AUTO_RETRY_DELAYS_S = [30, 60, 120, 180, 300];
 const autoRetries = new Map<string, number>();
 
 function stepIndex(sub: Submission): number {
-  if (sub.status === "queued") return 1;
+  // A check that waits for its original file has finished everything else.
+  if (sub.status === "queued" && sub.error_message !== UPLOAD_INCOMPLETE) return 1;
   const i = STEPS.findIndex((s) => s === sub.current_step);
   return i < 0 ? (sub.current_step === "done" ? STEPS.length : 1) : i;
 }
@@ -68,7 +85,8 @@ function useNow(intervalMs: number) {
   return now;
 }
 
-function Ring({ value, failed }: { value: number; failed: boolean }) {
+/** The filled arc is what is finished; the turning segment only says that the current stage is still working. */
+function Ring({ value, failed, idle }: { value: number; failed: boolean; idle: boolean }) {
   const r = 52;
   const c = 2 * Math.PI * r;
   return (
@@ -90,6 +108,24 @@ function Ring({ value, failed }: { value: number; failed: boolean }) {
           )}
         />
       </svg>
+      {!failed && !idle && (
+        <svg
+          viewBox="0 0 120 120"
+          className="absolute inset-0 animate-spin [animation-duration:2.4s] motion-reduce:hidden"
+          aria-hidden="true"
+        >
+          <circle
+            cx="60"
+            cy="60"
+            r={r}
+            fill="none"
+            strokeWidth="8"
+            strokeLinecap="round"
+            strokeDasharray={`${c * 0.06} ${c}`}
+            className="stroke-green/40"
+          />
+        </svg>
+      )}
       {failed ? (
         <CircleX aria-hidden="true" className="size-10 text-red" />
       ) : (
@@ -100,6 +136,20 @@ function Ring({ value, failed }: { value: number; failed: boolean }) {
       )}
     </div>
   );
+}
+
+/**
+ * How long this reader's last finished checks of the same kind took, from start to report (median, seconds). Shown only
+ * when there are at least three: an estimate comes from real checks or is not shown.
+ */
+function useUsualDuration(sub: Submission, enabled: boolean): number | null {
+  const q = useQuery({
+    queryKey: ["usual-duration", sub.kind, sub.user_id],
+    queryFn: () => fetchRecentDurations(sub.kind),
+    enabled,
+    staleTime: 10 * 60_000,
+  });
+  return usualDuration(q.data ?? [], sub.duration_seconds);
 }
 
 export function ProcessingView({ submission: sub }: { submission: Submission }) {
@@ -114,6 +164,19 @@ export function ProcessingView({ submission: sub }: { submission: Submission }) 
   const progress = failed ? sub.progress : Math.max(sub.progress, 3);
   const isOwner = Boolean(user && sub.user_id === user.id);
   const gone = fileGone(sub);
+  // The original file can still be on its way while the check already runs (only this tab knows).
+  const original = useOriginalState(sub.id);
+  const waitsForFile = sub.status === "queued" && sub.error_message === UPLOAD_INCOMPLETE;
+  // Not sent from this tab, or not here at all: nothing moves until the file arrives, and the page must not say it does.
+  // Right after opening SALEEM the page first looks whether this browser kept the file (recoverOriginals).
+  const looked = useOriginalsRecovered();
+  const fileMissing =
+    !failed && (original === "failed" || (waitsForFile && !original && (looked || !isOwner)));
+  const usual = useUsualDuration(sub, !failed);
+  // The rulebook and sources the report shows are fetched now, so the report opens as soon as it is ready.
+  useEffect(() => {
+    if (!failed) warmReportReferences(qc);
+  }, [failed, qc]);
 
   const elapsed = Math.max(0, (now - new Date(sub.created_at).getTime()) / 1000);
   const slow = elapsed > 240;
@@ -131,13 +194,33 @@ export function ProcessingView({ submission: sub }: { submission: Submission }) 
   });
 
   const retry = useMutation({
-    mutationFn: () => retrySubmission(sub.id),
+    mutationFn: async () => {
+      // The original that failed to upload is still in this tab: it is sent again first, which also resumes a check that
+      // was only waiting for it.
+      if (original === "failed") await retryOriginal(sub.id);
+      const waited = original === "failed" && resumesAfterUpload(sub);
+      if (failed && !waited) await retrySubmission(sub.id);
+    },
     onSuccess: () => {
       toast.message(t("processing.retrying"));
       void refresh();
     },
     onError: () => toast.error(t("errors.generic")),
   });
+
+  // The file has just been stored, or could not be: the check may have gone on.
+  useEffect(() => {
+    if (original === "stored") void qc.invalidateQueries({ queryKey: qk.submission(sub.id) });
+  }, [original, qc, sub.id]);
+
+  // The file is stored, yet the check still waits: ask it to go on (harmless when it already does).
+  const stuck = isOwner && waitsForFile && original === "stored";
+  const { mutate: goOn } = useMutation({ mutationFn: () => startAnalysis(sub.id) });
+  useEffect(() => {
+    if (!stuck) return;
+    const timer = setInterval(() => goOn(), 10_000);
+    return () => clearInterval(timer);
+  }, [stuck, goOn]);
 
   // A temporary provider failure retries itself (the run resumes: upload, frames and transcript are kept).
   const autoCount = autoRetries.get(sub.id) ?? 0;
@@ -219,22 +302,30 @@ export function ProcessingView({ submission: sub }: { submission: Submission }) 
         data-state={failed ? (cancelled ? "cancelled" : "failed") : "running"}
       >
         <div className="flex flex-col items-center gap-4 px-5 pt-8 pb-6 text-center sm:px-10 sm:pt-10">
-          <Ring value={progress} failed={failed} />
+          <Ring value={progress} failed={failed} idle={waitsForFile && fileMissing} />
           <div className="flex flex-col gap-1.5">
             <h1 className="text-2xl font-bold sm:text-3xl" aria-live="polite">
               {cancelled
                 ? t("processing.cancelledTitle")
                 : failed
                   ? t("processing.failedTitle")
-                  : t("flow.processing.title")}
+                  : t(waitsForFile ? "flow.processing.waitingTitle" : "flow.processing.title")}
             </h1>
-            <p className="prose-measure text-fg-muted">
-              {failed
-                ? cancelled
-                  ? t("flow.processing.cancelledBody")
-                  : t("processing.failedBody", { stage: failedStage })
-                : t("flow.processing.subtitle")}
-            </p>
+            {!fileMissing && (
+              <p className="prose-measure text-fg-muted">
+                {failed
+                  ? cancelled
+                    ? t("flow.processing.cancelledBody")
+                    : t("processing.failedBody", { stage: failedStage })
+                  : t(
+                      original === "uploading"
+                        ? originalRecoverable(sub.id)
+                          ? "flow.processing.keepOpenKept"
+                          : "flow.processing.keepOpen"
+                        : "flow.processing.subtitle",
+                    )}
+              </p>
+            )}
             {sub.title && (
               <p className="mt-1 inline-flex self-center rounded-full bg-sunken px-3 py-1 text-sm font-medium text-fg">
                 <bdi>{sub.title}</bdi>
@@ -276,6 +367,30 @@ export function ProcessingView({ submission: sub }: { submission: Submission }) 
           </div>
         )}
 
+        {fileMissing && (
+          <div
+            role="alert"
+            data-testid="file-missing"
+            className="mx-5 flex flex-col gap-3 rounded-md border border-red/20 bg-red-bg/60 p-4 text-sm sm:mx-10 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <p className="text-fg">
+              {t(original ? "flow.processing.fileNotSent" : "flow.processing.fileElsewhere")}
+            </p>
+            {isOwner && original && (
+              <Button icon={<RotateCcw />} loading={retry.isPending} onClick={() => retry.mutate()}>
+                {t("flow.processing.sendAgain")}
+              </Button>
+            )}
+            {isOwner && !original && (
+              <Button asChild variant="secondary">
+                <Link to="/new" search={sub.promotion_id ? { promotion: sub.promotion_id } : {}}>
+                  {t("flow.processing.uploadAgain")}
+                </Link>
+              </Button>
+            )}
+          </div>
+        )}
+
         {stalled && (
           <div
             role="alert"
@@ -303,16 +418,14 @@ export function ProcessingView({ submission: sub }: { submission: Submission }) 
           aria-label={t("processing.progressLabel")}
         >
           {STEPS.map((key, i) => {
-            const state =
-              failed && i === current
-                ? cancelled
-                  ? "upcoming"
-                  : "failed"
-                : i < current
-                  ? "done"
-                  : i === current && !failed
-                    ? "current"
-                    : "upcoming";
+            const reached =
+              i < current ? "done" : i === current && !failed ? "current" : "upcoming";
+            let state: "done" | "current" | "failed" | "upcoming" = reached;
+            if (failed && i === current) state = cancelled ? "upcoming" : "failed";
+            else if (key === "upload" && fileMissing) state = "failed";
+            else if (key === "upload" && !failed && original === "uploading") state = "current";
+            // The report is written once the file is here, not now.
+            else if (key === "merge" && waitsForFile) state = "upcoming";
             return (
               <li
                 key={key}
@@ -351,6 +464,11 @@ export function ProcessingView({ submission: sub }: { submission: Submission }) 
                   )}
                 >
                   {t(stepLabel(key, sub.kind))}
+                  {state === "current" && key === "transcribe" && sub.kind === "video" && (
+                    <span className="block text-xs font-normal text-fg-muted">
+                      {t("flow.processing.alongside")}
+                    </span>
+                  )}
                 </span>
                 {state === "current" && (
                   <span className="text-xs text-green">{t("flow.processing.now")}</span>
@@ -379,6 +497,7 @@ export function ProcessingView({ submission: sub }: { submission: Submission }) 
                   <Button
                     icon={<RotateCcw />}
                     loading={retry.isPending}
+                    disabled={original === "uploading"}
                     onClick={() => retry.mutate()}
                   >
                     {t("processing.retry")}
@@ -390,6 +509,11 @@ export function ProcessingView({ submission: sub }: { submission: Submission }) 
             <>
               <p className="tabular text-xs text-fg-muted">
                 {t("flow.processing.elapsed", { time: formatClock(elapsed) })}
+                {usual !== null && !slow && (
+                  <span className="ms-2" data-testid="usual-duration">
+                    {t("flow.processing.usual", { time: formatClock(usual) })}
+                  </span>
+                )}
                 {slow && <span className="ms-2 text-amber-text">{t("processing.slow")}</span>}
               </p>
               {isOwner && (

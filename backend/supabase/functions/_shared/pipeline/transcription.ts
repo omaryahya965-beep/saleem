@@ -60,6 +60,8 @@ export interface TranscriptionOutcome {
   answers: ProviderAnswer[];
   dropped: FilterResult["dropped"];
   wav: { valid: boolean; seconds: number; peak_db: number; active_ratio: number } | null;
+  /** SHA-256 of the audio bytes the server read (never the browser's word), so a later version can reuse this work. */
+  audio_sha256: string | null;
   /** Persist a transcripts row (a transcript, or an assessed «no speech»). Unassessed states store nothing. */
   store: boolean;
 }
@@ -75,7 +77,19 @@ export interface TranscriptionInput {
   /** Storage download; null when the object is missing or unreadable. */
   download: (path: string) => Promise<Blob | null>;
   log?: (event: string, data: Record<string, unknown>) => void;
+  /**
+   * An accepted transcript of exactly these audio bytes, made earlier for the same advertisement; null when there is
+   * none. Called with the hash of the bytes this run read from storage.
+   */
+  reuse?: (audioSha256: string) => Promise<ReusableTranscript | null>;
 }
+
+export interface ReusableTranscript { segments: TranscriptSegment[]; provider: string; model: string; seconds: number }
+
+/** Changes when the transcription instruction or schema changes: transcripts made with another one are not reused. */
+export const TRANSCRIPTION_VERSION = "t1-2026-11";
+
+const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 
 /** Above every provider's limit (OpenAI 25 MB; Gemini inline 8 MiB). */
 export const MAX_TRANSCRIPTION_BYTES = 25 * 1024 * 1024;
@@ -96,7 +110,7 @@ function failureCode(e: unknown): string {
 function base(partial: Partial<TranscriptionOutcome> & Pick<TranscriptionOutcome, "status">): TranscriptionOutcome {
   return {
     assessed: ASSESSED.has(partial.status), audioMode: null, segments: [], review: false, source: null, provider: null, model: null,
-    seconds: 0, reason: null, evidence: [], answers: [], dropped: [], wav: null, store: false, ...partial,
+    seconds: 0, reason: null, evidence: [], answers: [], dropped: [], wav: null, audio_sha256: null, store: false, ...partial,
   };
 }
 
@@ -166,6 +180,15 @@ export async function runTranscription(input: TranscriptionInput): Promise<Trans
       fileName = o.name;
     }
   }
+  const audioSha = hex(await crypto.subtle.digest("SHA-256", await audio.arrayBuffer()));
+  const known = await input.reuse?.(audioSha).catch(() => null);
+  if (known?.segments.length) {
+    evidence.push("same_audio_as_earlier_version");
+    return base({
+      status: "completed", audioMode: "speech", segments: known.segments, source, provider: known.provider, model: known.model,
+      reason: "reused_same_audio", evidence, wav: wavSummary, audio_sha256: audioSha, store: true,
+    });
+  }
   if (audio.size > MAX_TRANSCRIPTION_BYTES) return base({ status: "provider_failed", reason: "too_large", source, evidence, wav: wavSummary });
 
   // ---- 3. Transcription with verification --------------------------------------------------------------------
@@ -205,7 +228,7 @@ export async function runTranscription(input: TranscriptionInput): Promise<Trans
     ...(result.refused ?? []).map((r) => ({ provider: r.provider, model: r.model, segments: r.scored.length, words: words(r.scored), refused: r.refused_reason ?? "refused" })),
     ...(result.refused_reason ? [] : [{ provider: result.provider, model: result.model, segments: result.scored.length, words: words(result.scored), refused: null }]),
   ];
-  const common = { source, provider: result.provider, model: result.model, seconds: result.seconds, answers, wav: wavSummary };
+  const common = { source, provider: result.provider, model: result.model, seconds: result.seconds, answers, wav: wavSummary, audio_sha256: source === "client_wav" ? audioSha : null };
   const a = assessTranscript(result.scored, assessmentEvidence);
   const noAudioHint = input.probe?.has_audio === false && source === "original";
 

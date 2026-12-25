@@ -36,7 +36,8 @@ export function personalResult(p: Pick<PromotionListItem, "current">): {
   if (!v) return { key: "none", tone: "neutral" };
   if (v.status === "failed") return { key: "failed", tone: "violation" };
   // D219: a version that was uploaded but never sent for analysis is «not checked», not «being checked».
-  if (v.status === "queued") return { key: "unchecked", tone: "neutral" };
+  // One that was started (it waits for its original file, or for a worker) is followed, not started.
+  if (v.status === "queued" && !v.attempts) return { key: "unchecked", tone: "neutral" };
   if (v.status !== "done") return { key: "running", tone: "processing" };
   if (v.overall_status === "ready") return { key: "ready", tone: "ready" };
   if (v.overall_status === "needs_fixes") return { key: "needs_fixes", tone: "violation" };

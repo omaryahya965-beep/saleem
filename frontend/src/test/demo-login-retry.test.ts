@@ -7,7 +7,7 @@ const verifyOtp = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/supabase", () => ({
   supabase: { auth: { verifyOtp } },
 }));
-import { signInAsPersona } from "@/lib/api/auth";
+import { signInAsPersona, wakeSignIn } from "@/lib/api/auth";
 
 const cancelled = {
   error: { code: "otp_expired", message: "Email link is invalid or has expired" },
@@ -62,6 +62,18 @@ describe("demo sign-in", () => {
     request.mockResolvedValue(new Response("<html>", { status: 502 }));
     await expect(signInAsPersona("owner")).rejects.toThrow("demo_failed");
     expect(request).toHaveBeenCalledTimes(2);
+    expect(verifyOtp).not.toHaveBeenCalled();
+  });
+
+  it("opening the sign-in page wakes both services once, without asking for a session", async () => {
+    wakeSignIn();
+    wakeSignIn();
+    expect(
+      request.mock.calls.map(([url, init]) => [new URL(String(url)).pathname, init?.method]),
+    ).toEqual([
+      ["/functions/v1/demo-login", "OPTIONS"],
+      ["/auth/v1/settings", undefined],
+    ]);
     expect(verifyOtp).not.toHaveBeenCalled();
   });
 });

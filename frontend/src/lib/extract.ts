@@ -2,7 +2,7 @@
 //  • frames: 1 per second (max 60) + first + last, long side ≤ 768 px, JPEG
 //  • audio: mono 16 kHz 16-bit PCM WAV (≈ 1.9 MB per minute)
 
-import { grabFrame, resolveDuration, seek } from "./media";
+import { resolveDuration, seek } from "./media";
 import { NO_AUDIO_PROBE, probeSpeech, type SpeechProbe } from "./speech";
 
 export const FRAME_MAX_SIDE = 768;
@@ -28,6 +28,41 @@ export function frameTimes(duration: number): number[] {
   return [...times].sort((a, b) => a - b);
 }
 
+/**
+ * Two samples whose most changed 8×8 block changed by at most this (mean of the block, 0–255) show the same still picture
+ * and differ only by video compression noise. Measured on synthetic clips (qa/round-4/VIDEO_ANALYSIS_REPORT.md): settled
+ * still pictures change by at most 2.8; the faintest disclaimer tried, 9 px text at 20 % opacity (hardly readable),
+ * changes its block by at least 4.6. Camera footage is above 80.
+ */
+export const SAME_PICTURE = 3;
+
+/**
+ * True when two pictures of the same size (RGBA bytes) are the same still picture. Decided block by block: an average
+ * over the whole picture would hide a small line of text appearing in a corner.
+ */
+export function samePicture(
+  a: Uint8ClampedArray,
+  b: Uint8ClampedArray,
+  width: number,
+  height: number,
+): boolean {
+  for (let y = 0; y < height; y += 8)
+    for (let x = 0; x < width; x += 8) {
+      const right = Math.min(x + 8, width);
+      const bottom = Math.min(y + 8, height);
+      let sum = 0;
+      for (let yy = y; yy < bottom; yy++)
+        for (let p = (yy * width + x) * 4, end = (yy * width + right) * 4; p < end; p += 4)
+          sum += Math.max(
+            Math.abs(a[p]! - b[p]!),
+            Math.abs(a[p + 1]! - b[p + 1]!),
+            Math.abs(a[p + 2]! - b[p + 2]!),
+          );
+      if (sum > SAME_PICTURE * (right - x) * (bottom - y)) return false;
+    }
+  return true;
+}
+
 export async function extractFrames(
   file: File,
   onProgress?: (done: number, total: number) => void,
@@ -45,10 +80,26 @@ export async function extractFrames(
     });
     const times = frameTimes(await resolveDuration(video));
     const frames: ExtractedFrame[] = [];
+    // The last picture that was kept, and its image. A sample that shows the same picture carries the same bytes: the
+    // server then sends it to the model once, with the time it stays on screen. Compared with the picture that was kept,
+    // not with the previous sample, so a slow change adds up and is never missed. Every sample keeps its own time.
+    let kept: { pixels: Uint8ClampedArray; blob: Blob } | null = null;
+    const canvas = document.createElement("canvas");
+    const scale = Math.min(1, FRAME_MAX_SIDE / Math.max(video.videoWidth, video.videoHeight));
+    canvas.width = Math.round(video.videoWidth * scale);
+    canvas.height = Math.round(video.videoHeight * scale);
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
     for (const [i, t] of times.entries()) {
       await seek(video, t);
-      const blob = await grabFrame(video, FRAME_MAX_SIDE, 0.78);
-      if (blob) frames.push({ t, blob });
+      ctx?.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const pixels = ctx?.getImageData(0, 0, canvas.width, canvas.height).data ?? null;
+      if (kept && pixels && samePicture(kept.pixels, pixels, canvas.width, canvas.height)) {
+        frames.push({ t, blob: kept.blob });
+      } else {
+        const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", 0.78));
+        if (blob) frames.push({ t, blob });
+        kept = blob && pixels ? { pixels, blob } : null;
+      }
       onProgress?.(i + 1, times.length);
     }
     return frames;

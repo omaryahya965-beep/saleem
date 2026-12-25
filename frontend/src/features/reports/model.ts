@@ -178,6 +178,24 @@ export function analysisStartStalled(
   return requestFailed || nowMs - new Date(sub.created_at).getTime() > START_STALL_MS;
 }
 
+export interface CheckDuration {
+  /** Length of the clip, null for text, images and documents. */
+  clip: number | null;
+  /** Seconds from the start of the check to its report. */
+  seconds: number;
+}
+
+/** Median of comparable finished checks (clips of a similar length), or null when fewer than three exist. */
+export function usualDuration(done: CheckDuration[], clip: number | null): number | null {
+  const near = done
+    .filter((d) => !clip || !d.clip || (d.clip >= clip / 2 && d.clip <= clip * 2))
+    .map((d) => d.seconds)
+    .sort((a, b) => a - b);
+  if (near.length < 3) return null;
+  const mid = Math.floor(near.length / 2);
+  return near.length % 2 ? near[mid]! : (near[mid - 1]! + near[mid]!) / 2;
+}
+
 /** The advertisement's file was deleted by the retention rule, so a check can no longer be started or repeated. */
 export const fileGone = (s: { kind?: string | null; media_deleted_at?: string | null }): boolean =>
   Boolean(s.media_deleted_at) && s.kind !== "text";

@@ -2,6 +2,7 @@
 import { useQuery } from "@tanstack/react-query";
 import type { Database } from "@/types/supabase";
 import { supabase } from "@/lib/supabase";
+import { invokeFunction } from "./functions";
 import { ApiError } from "./data";
 
 type Tables = Database["public"]["Tables"];
@@ -165,8 +166,8 @@ export type TryResult =
 
 /** Runs one company rule on an analysed version without saving anything (the analyze function, text only). */
 export async function tryRule(ruleId: string, submissionId: string): Promise<TryResult> {
-  const { data, error } = await supabase.functions.invoke("analyze", {
-    body: { try_rule: { rule_id: ruleId, submission_id: submissionId } },
+  const { data, error } = await invokeFunction("analyze", {
+    try_rule: { rule_id: ruleId, submission_id: submissionId },
   });
   if (error) throw new ApiError(error.message);
   return data as TryResult;

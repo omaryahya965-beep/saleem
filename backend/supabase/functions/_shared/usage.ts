@@ -12,6 +12,7 @@
 // User-facing refusal codes (one form everywhere): `code:<reason>` in an HTTP error body or submissions.error_message,
 // with reason one of demo_quota | quota_exceeded | rate_limited | plan_feature_missing | usage_unavailable.
 // Ask SALEEM keeps its existing 200 response with `limited: <reason>` (bare), which its page already translates.
+import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.117.3";
 import type { Ledger } from "./providers/ledger.ts";
 import { testProviderMode } from "./providers/deterministic.ts";
 
@@ -138,4 +139,17 @@ export async function settle(db: RpcClient, env: (k: string) => string | undefin
   } catch (e) {
     console.warn(JSON.stringify({ event: "ai_settle_failed", usage_id: reservation.usageId, error: String((e as Error)?.message ?? e).slice(0, 200) }));
   }
+}
+
+/**
+ * Notes what a job has spent so far on its open reservation, which stays open. When nobody finishes the job, the clean-up
+ * of abandoned reservations closes it with its real consumption instead of with none. Never throws.
+ */
+export async function noteSpending(db: SupabaseClient, env: (k: string) => string | undefined, reservation: Reservation, l: Ledger): Promise<void> {
+  if (reservation.usageId === null || !l.attempts) return;
+  const { error } = await db.from("ai_usage").update({
+    provider: l.answered?.provider ?? null, model: l.answered?.model ?? null, attempts: l.attempts, fallback: l.fallback,
+    tokens: l.tokens(), est_cost_usd: l.cost(env), trace: l.trace,
+  }).eq("id", reservation.usageId).eq("status", "reserved");
+  if (error) console.warn(JSON.stringify({ event: "ai_note_failed", usage_id: reservation.usageId, error: error.message.slice(0, 200) }));
 }

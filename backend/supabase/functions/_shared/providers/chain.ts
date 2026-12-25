@@ -29,9 +29,23 @@ export const FALLBACK_RESERVE_MS = 25_000;
 /** No attempt gets less than this (or the remaining deadline, if shorter): a real answer needs time. */
 export const MIN_ATTEMPT_MS = 30_000;
 
+/**
+ * Ceiling of one transcription attempt while another link can still answer. Clips are at most 90 s and real answers took
+ * 3–11 s (2026-11-29); a request that hung used to hold the whole analysis for 60–94 s before the next link was asked.
+ * The last usable link keeps REQUEST_TIMEOUT_MS.
+ */
+export const TRANSCRIBE_ATTEMPT_MS = 45_000;
+
+/**
+ * Ceiling of the first attempt on a fallback model while a whole second one still fits. Measured with the real Gemini
+ * 3.1 Flash-Lite (2026-12-25): 79 of 82 answers took 1–13 s, the others 19, 38 and 61 s, and 8 requests never answered and
+ * held the check until the limit; asked again, they were answered in 2–10 s.
+ */
+export const FALLBACK_ATTEMPT_MS = 45_000;
+
 /** Timeout of one attempt: the request ceiling, minus what the untried later links need, never below the floor. */
-export function attemptTimeout(remaining: number, laterLinks: number): number {
-  return Math.min(REQUEST_TIMEOUT_MS, remaining, Math.max(MIN_ATTEMPT_MS, remaining - laterLinks * FALLBACK_RESERVE_MS));
+export function attemptTimeout(remaining: number, laterLinks: number, ceiling = REQUEST_TIMEOUT_MS): number {
+  return Math.min(laterLinks > 0 ? ceiling : REQUEST_TIMEOUT_MS, remaining, Math.max(MIN_ATTEMPT_MS, remaining - laterLinks * FALLBACK_RESERVE_MS));
 }
 
 export interface ChainOptions {
@@ -82,6 +96,8 @@ interface RunOptions<R> {
   eligible: (link: ProviderAdapter) => boolean;
   attempt: (link: ProviderAdapter, retry: SchemaError | null, timeoutMs: number) => Promise<{ value: R; usage: TokenUsage }>;
   audio?: boolean;
+  /** Attempt ceiling while later links remain (default REQUEST_TIMEOUT_MS). */
+  ceiling?: number;
 }
 
 export class ProviderChain {
@@ -163,6 +179,7 @@ export class ProviderChain {
         rounds: 3,
         schemaRetries: 1,
         audio: true,
+        ceiling: TRANSCRIBE_ATTEMPT_MS,
         eligible: (link) => link.transcribes(mime),
         attempt: async (link, _retry, timeoutMs) => {
           const r = await link.transcribe(audio, fileName, timeoutMs);
@@ -227,8 +244,10 @@ export class ProviderChain {
           const later = round === 0
             ? o.links.slice(index + 1).filter((l) => !excluded.has(linkKey(l)) && !skippedProviders.has(l.provider) && o.eligible(l) && !this.breaker.blocked(linkKey(l))).length
             : 0;
+          // Measured for Gemini's fallback model only, and useless without a second round.
+          const patience = index > 0 && link.provider === "gemini" && o.rounds > 1 && round === 0 && remaining >= 2 * FALLBACK_ATTEMPT_MS ? FALLBACK_ATTEMPT_MS : REQUEST_TIMEOUT_MS;
           try {
-            const r = await o.attempt(link, retry, attemptTimeout(remaining, later));
+            const r = await o.attempt(link, retry, Math.min(patience, attemptTimeout(remaining, later, o.ceiling)));
             this.breaker.success(key);
             ledger.record({ provider: link.provider, model: link.model, ok: true, failure: null, duration_ms: this.now() - t0 }, r.usage, { audio: o.audio });
             const fallback = index > 0;

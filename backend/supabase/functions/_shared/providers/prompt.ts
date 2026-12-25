@@ -1,5 +1,6 @@
 import type { AnalysisContext, RuleRow, SubmissionData, TranscriptSegment } from "../types.ts";
 import { effectiveStatus } from "../rules/status.ts";
+import type { AnalysisProfile } from "../pipeline/schema.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Prompt v2 (04_AI_PIPELINE §6.3): context block, only applicable model-evaluated rules, ad content
@@ -24,6 +25,12 @@ Instructions:
 - Approved product facts in the context are DATA from the organisation, not claims made by the ad.
 - claims_detected: quote every factual or comparative claim the ad makes (rankings, "lowest", "first", customer counts, percentages, awards), exactly as written or spoken; [] if none.`;
 
+const EVERY_RULE = "- For every listed rule return one rule_results entry: passed, failed (with at least one finding) or unable_to_verify (with a short reason, e.g. the needed element is not visible in the material you received).";
+const EVERY_RULE_COMPACT = "- Evaluate every listed rule and account for each one exactly once: put its code in passed_rules when it passed; otherwise return a rule_results entry, failed (with at least one finding) or unable_to_verify (with a short reason, e.g. the needed element is not visible in the material you received). Never list a rule you did not evaluate as passed.";
+
+export const systemPrompt = (profile: AnalysisProfile): string =>
+  profile === "compact" ? SYSTEM_PROMPT_V2.replace(EVERY_RULE, EVERY_RULE_COMPACT) : SYSTEM_PROMPT_V2;
+
 const FINDING_GUIDE: Record<string, string> = {
   potential_risk: "potential_risk",
   missing_required: "missing_required",
@@ -42,13 +49,17 @@ export function buildUserPromptV2(
   rules: RuleRow[],
   frameTimes: number[],
   batch: { index: number; total: number },
+  profile: AnalysisProfile = "standard",
 ): string {
   const facts = ctx.product?.status === "approved" ? JSON.stringify(ctx.product.keyFacts) : "none (no approved product)";
   const rulesList = modelRules(rules)
     .map((r) => `- ${r.code} · ${r.title_ar} / ${r.title_en}${effectiveStatus(r) === "advisory" ? " [advisory]" : ""}${r.article_ref ? ` (article ${r.article_ref})` : ""}\n  summary: ${r.summary_en ?? r.summary_ar ?? ""}\n  on fail: ${FINDING_GUIDE[r.finding_type_on_fail ?? ""] ?? "potential_risk"}, default severity ${r.default_severity}\n  ${r.llm_instructions}`)
     .join("\n");
   const transcript = segments.length ? segments.map((s) => `[${s.start.toFixed(1)}–${s.end.toFixed(1)}]${s.uncertain ? " [unclear]" : ""} ${esc(s.text)}`).join("\n") : "(no speech)";
-  return `Context (data):
+  const rulesBlock = `Rules to evaluate:
+${rulesList || "(none)"}`;
+  const compact = profile === "compact";
+  return `${compact ? `${rulesBlock}\n\n` : ""}Context (data):
 - sector: ${ctx.sector ?? "n/a"} · communication type: ${ctx.communicationType} · channels: ${ctx.channels.join(", ") || "n/a"}
 - distribution: ${ctx.distribution ?? "n/a"} · audience: ${ctx.audience.join(", ")} · paid: ${ctx.isPaid ?? "n/a"} · kind: ${sub.kind} · duration_s: ${sub.duration_seconds ?? "n/a"}
 - product: ${ctx.product ? `${ctx.product.nameAr} (${ctx.product.productType}, regulator ${ctx.product.regulator}, status ${ctx.product.status})` : "none"}
@@ -65,8 +76,5 @@ ${transcript}
 
 ${sub.kind === "pdf" ? `PDF pages attached in order: ${frameTimes.join(", ")}. Use evidence.page and ocr.page for the page number; read pages that have no text layer.` : frameTimes.length ? `Frames attached in order, at seconds: ${frameTimes.map((t) => t.toFixed(1)).join(", ")}${batch.total > 1 ? ` (batch ${batch.index + 1} of ${batch.total}; report only what these frames and the transcript show)` : ""}` : "No frames attached."}
 
-Rules to evaluate:
-${rulesList || "(none)"}
-
-Return JSON matching the schema (schema_version 2).`;
+${compact ? "" : `${rulesBlock}\n\n`}Return JSON matching the schema (schema_version 2).`;
 }
